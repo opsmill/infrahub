@@ -14,7 +14,7 @@ from infrahub.core.order import OrderByEntry, OrderModel
 from infrahub.core.query.node import NodeGetListQuery
 from infrahub.core.query.subquery import build_subquery_order
 from infrahub.core.registry import registry
-from infrahub.core.schema import AttributeSchema, NodeSchema, RelationshipSchema, SchemaRoot
+from infrahub.core.schema import AttributeSchema, DropdownChoice, NodeSchema, RelationshipSchema, SchemaRoot
 from infrahub.core.timestamp import Timestamp
 from tests.helpers.query_plan import explain_plan_operators
 
@@ -36,6 +36,15 @@ SCHEMA = SchemaRoot(
                 AttributeSchema(name="name", kind="Text"),
                 AttributeSchema(name="rack_unit", kind="Number", optional=True),
                 AttributeSchema(name="notes", kind="TextArea", optional=True),
+                AttributeSchema(
+                    name="status",
+                    kind="Dropdown",
+                    optional=True,
+                    choices=[
+                        DropdownChoice(name="active", label="In use"),
+                        DropdownChoice(name="maintenance", label="Out of service"),
+                    ],
+                ),
             ],
             relationships=[
                 RelationshipSchema(
@@ -109,6 +118,7 @@ PEER_ORDER_CASES = [
     PeerOrderCase(name="text_of_a_shared_peer", kind=PORT_KIND, relationship="device", order_by="name__value"),
     PeerOrderCase(name="number_with_nulls", kind=PORT_KIND, relationship="device", order_by="rack_unit__value"),
     PeerOrderCase(name="text_too_large_for_an_index", kind=PORT_KIND, relationship="device", order_by="notes__value"),
+    PeerOrderCase(name="label_of_a_dropdown", kind=PORT_KIND, relationship="device", order_by="status__label"),
     PeerOrderCase(name="peer_of_the_same_kind", kind=PORT_KIND, relationship="neighbor", order_by="name__value"),
     PeerOrderCase(name="several_peers_per_node", kind=DEVICE_KIND, relationship="ports", order_by="name__value"),
     PeerOrderCase(name="parent_in_a_hierarchy", kind="LocationRack", relationship="parent", order_by="name__value"),
@@ -125,6 +135,7 @@ class SortKeysCase:
 
 SORT_KEYS_CASES = [
     SortKeysCase(name="peer_first", fields=("device__name__value", "name__value"), groups_nodes=True),
+    SortKeysCase(name="label_of_a_peer_first", fields=("device__status__label", "name__value"), groups_nodes=False),
     SortKeysCase(name="attribute_first", fields=("name__value", "device__name__value"), groups_nodes=False),
     SortKeysCase(
         name="creation_time_first", fields=("node_metadata__created_at", "device__name__value"), groups_nodes=False
@@ -219,9 +230,15 @@ class TestOrderByPeerAttribute:
     ) -> PeerOrderDataset:
         main = default_branch_scope_class
         devices: dict[str, Node] = {}
-        for name, rack_unit in (("leaf1", 7), ("leaf2", None), ("spine1", 3), ("spine2", 9), ("unused", 1)):
+        for name, rack_unit, status in (
+            ("leaf1", 7, "maintenance"),
+            ("leaf2", None, "active"),
+            ("spine1", 3, "maintenance"),
+            ("spine2", 9, "active"),
+            ("unused", 1, None),
+        ):
             device = await Node.init(db=db, schema=DEVICE_KIND, branch=main)
-            await device.new(db=db, name=name, rack_unit=rack_unit, notes=f"notes of {name}")
+            await device.new(db=db, name=name, rack_unit=rack_unit, notes=f"notes of {name}", status=status)
             await device.save(db=db)
             devices[name] = device
 

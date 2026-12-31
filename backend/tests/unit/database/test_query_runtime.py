@@ -22,6 +22,7 @@ class QueryRuntimeCase:
     query_type: QueryType | None = QueryType.READ
     default_runtime: Neo4jRuntime = Neo4jRuntime.SLOTTED
     configs: dict[str, QueryConfig] = field(default_factory=dict)
+    db_type: DatabaseType = DatabaseType.NEO4J
 
 
 QUERY_RUNTIME_CASES = [
@@ -47,6 +48,12 @@ QUERY_RUNTIME_CASES = [
         configs={"another_query": QueryConfig(neo4j_runtime=Neo4jRuntime.PIPELINED)},
         expected=Neo4jRuntime.SLOTTED,
     ),
+    QueryRuntimeCase(
+        name="runtime_of_this_query_on_memgraph",
+        db_type=DatabaseType.MEMGRAPH,
+        configs={QUERY_NAME: QueryConfig(neo4j_runtime=Neo4jRuntime.PIPELINED)},
+        expected=Neo4jRuntime.SLOTTED,
+    ),
 ]
 
 
@@ -56,7 +63,7 @@ async def test_the_runtime_of_a_query(driver: AsyncDriver, case: QueryRuntimeCas
     db = InfrahubDatabase(
         driver=driver,
         mode=mode,
-        db_type=DatabaseType.NEO4J,
+        db_type=case.db_type,
         default_neo4j_runtime=case.default_runtime,
         queries_names_to_config=case.configs,
     )
