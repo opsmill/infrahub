@@ -4,23 +4,30 @@ import asyncio
 import threading
 import time
 from collections.abc import Awaitable, Callable
+from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
 
 from infrahub import config
-from infrahub.log import get_logger
+from infrahub.message_bus.types import KVTTL
 from infrahub.services.adapters.cache import InfrahubCache
-from infrahub.services.component import refresh_worker_heartbeat
 
 if TYPE_CHECKING:
-    from infrahub.components import ComponentType
-    from infrahub.services.protocols import InfrahubLogger
+    from collections.abc import AsyncGenerator
+
+    from infrahub.services.protocols import HeartbeatWriter, InfrahubLogger
+
+HEARTBEAT_EXPIRY = KVTTL.FIFTEEN
+"""Seconds after its last write at which a heartbeat key expires; a process with no heartbeat key is read as stopped."""
 
 HEARTBEAT_INTERVAL_SECONDS = 5.0
-"""Seconds between the start of two refreshes; the heartbeat key expires 15 seconds after the last one.
+"""Seconds between the start of two refreshes of a heartbeat key, which is a third of ``HEARTBEAT_EXPIRY``.
 
 Three beats per expiry rather than one and a half: a beat that fails or times out still leaves room
 for the next one to write the key before the current one expires.
 """
+
+FIRST_BEAT_TIMEOUT_SECONDS = HEARTBEAT_INTERVAL_SECONDS * 3
+"""Longest wait for the first heartbeat of a thread, which leaves time for a first try that fails and for the next one."""
 
 RETRY_BACKOFF_FRACTION = 0.2
 """Fraction of an interval to wait after a failed beat, rather than the full interval."""
@@ -43,15 +50,15 @@ async def build_heartbeat_cache() -> InfrahubCache:
 
 
 class WorkerHeartbeat:
-    """Publish this worker's liveness from a dedicated thread running its own event loop.
+    """Publish this process's liveness from a dedicated thread running its own event loop.
 
-    The heartbeat key expires 15 seconds after its last refresh, and it is the only thing that
-    protects a distributed lock a live worker holds: the deadlock cleanup deletes any old lock whose
-    holder has left the active-worker set. An asyncio schedule on the main loop cannot promise that
-    refresh, because a CPU-bound stretch in a flow (no ``await`` for tens of seconds) starves every
-    other task on that loop, so the worker looks dead while it is merely busy. A thread stays
-    independent of the main loop; a pure-Python stall still releases the interpreter lock every few
-    milliseconds, which is all the refresh needs.
+    The heartbeat key expires ``HEARTBEAT_EXPIRY`` seconds after its last refresh, and it is the only
+    thing that protects a distributed lock a live process holds: the deadlock cleanup deletes any old
+    lock whose holder has left the active-worker set. An asyncio schedule on the main loop cannot
+    promise that refresh, because a CPU-bound stretch in a flow (no ``await`` for tens of seconds)
+    starves every other task on that loop, so the worker looks dead while it is merely busy. A thread
+    stays independent of the main loop; a pure-Python stall still releases the interpreter lock every
+    few milliseconds, which is all the refresh needs.
 
     The thread opens its own cache connection (see ``build_heartbeat_cache``). A beat that fails
     closes that connection and the next beat opens a fresh one through the factory, so a cache
@@ -68,18 +75,21 @@ class WorkerHeartbeat:
 
     def __init__(
         self,
-        component_type: ComponentType,
+        writer: HeartbeatWriter,
         cache_factory: CacheFactory,
+        log: InfrahubLogger,
         interval_seconds: float = HEARTBEAT_INTERVAL_SECONDS,
-        log: InfrahubLogger | None = None,
+        first_beat_timeout_seconds: float = FIRST_BEAT_TIMEOUT_SECONDS,
     ) -> None:
-        self.component_type = component_type
+        self.writer = writer
         self.cache_factory = cache_factory
+        self.log = log
         self.interval_seconds = interval_seconds
+        self.first_beat_timeout_seconds = first_beat_timeout_seconds
         self.beat_timeout_seconds = interval_seconds
         self.retry_backoff_seconds = interval_seconds * RETRY_BACKOFF_FRACTION
-        self.log = log or get_logger()
         self._stop_requested = threading.Event()
+        self._has_beaten = threading.Event()
         self._thread: threading.Thread | None = None
 
     @property
@@ -96,8 +106,23 @@ class WorkerHeartbeat:
         if self.running:
             return
         self._stop_requested.clear()
+        self._has_beaten.clear()
         self._thread = threading.Thread(target=self._run, name=THREAD_NAME, daemon=True)
         self._thread.start()
+
+    @asynccontextmanager
+    async def beating(self) -> AsyncGenerator[bool]:
+        """Run the heartbeat thread for the duration of the block, and stop it when the block ends or raises.
+
+        The block starts once the first heartbeat is written, or after ``first_beat_timeout_seconds`` without
+        one, and receives whether that heartbeat was written: a lock that this process takes before its first
+        heartbeat reads as the lock of a process that stopped. Both waits for the thread run off the event loop.
+        """
+        self.start()
+        try:
+            yield await asyncio.to_thread(self._has_beaten.wait, self.first_beat_timeout_seconds)
+        finally:
+            await asyncio.to_thread(self.stop)
 
     def stop(self, timeout_seconds: float = 5.0) -> None:
         """Ask the thread to exit and wait for it.
@@ -119,9 +144,7 @@ class WorkerHeartbeat:
             return
         self._thread.join(timeout=timeout_seconds)
         if self._thread.is_alive():
-            self.log.warning(
-                "Worker heartbeat thread still running after the stop timeout", timeout_seconds=timeout_seconds
-            )
+            self.log.warning("Heartbeat thread still running after the stop timeout", timeout_seconds=timeout_seconds)
             return
         self._thread = None
 
@@ -142,15 +165,13 @@ class WorkerHeartbeat:
                 try:
                     if cache is None:
                         cache = await asyncio.wait_for(self.cache_factory(), timeout=self.beat_timeout_seconds)
-                    await asyncio.wait_for(
-                        refresh_worker_heartbeat(cache=cache, component_type=self.component_type),
-                        timeout=self.beat_timeout_seconds,
-                    )
+                    await asyncio.wait_for(self.writer.write(cache=cache), timeout=self.beat_timeout_seconds)
+                    self._has_beaten.set()
                 # Top-level boundary of the thread: a beat that fails or times out leaves the heartbeat
                 # running, and abandons its connection because a cancelled command can leave a response
                 # unread on it.
                 except Exception:
-                    self.log.exception("Worker heartbeat refresh failed")
+                    self.log.exception("Heartbeat refresh failed")
                     if cache is not None:
                         await self._close_quietly(cache=cache)
                         cache = None
@@ -166,7 +187,7 @@ class WorkerHeartbeat:
         # A client that just failed a refresh may fail to close as well; the connection is being
         # abandoned either way, so this is logged rather than allowed to end the thread.
         except Exception:
-            self.log.exception("Worker heartbeat cache connection could not be closed")
+            self.log.exception("Heartbeat cache connection could not be closed")
 
     async def _sleep_until(self, deadline: float) -> None:
         while not self._stop_requested.is_set():

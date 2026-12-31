@@ -3,19 +3,23 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
-from infrahub.core.branch.enums import TERMINAL_BRANCH_STATUSES, BranchStatus
+from infrahub.core.branch.enums import STATUSES_THAT_ACCEPT_A_REBASE, TERMINAL_BRANCH_STATUSES, BranchStatus
 from infrahub.core.branch.filters import BranchListFilters
-from infrahub.core.constants import GLOBAL_BRANCH_NAME
+from infrahub.core.constants import GLOBAL_BRANCH_NAME, NULL_VALUE
 from infrahub.core.constants.database import DatabaseEdgeType
 from infrahub.core.query import Query, QueryType
 from infrahub.core.query.standard_node import StandardNodeGetListQuery
 from infrahub.core.timestamp import Timestamp
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from collections.abc import Generator, Sequence
     from datetime import datetime
 
+    from infrahub.core.query import QueryResult
     from infrahub.database import InfrahubDatabase
+
+REBASE_PREVIOUS_FROM_PROPERTY = "rebase_previous_from"
+"""The edge property that holds the `from` that an edge of a branch had before the rebase of the branch moved it."""
 
 type TimestampProperty = Literal["branched_from", "created_at", "updated_at"]
 type TimestampBound = Literal["after", "before"]
@@ -276,6 +280,186 @@ CALL (n) {
         self.add_to_query(query=query)
 
 
+def _branch_edge_reads(edge_filter: str, returned: str) -> str:
+    """Return one read of the edges of a branch for each edge type, joined so that the reads give one list of rows.
+
+    Naming each edge type lets its `branch` index serve the read, so the cost follows the edges of the branch instead
+    of every edge of the graph.
+
+    Args:
+        edge_filter: The conditions on the edge `r` that follow the condition on its branch.
+        returned: The variables that each read returns, among the edge `r`, its start `s` and its end `d`.
+
+    """
+    return "UNION ALL".join(
+        """
+    MATCH (s)-[r:%(edge_type)s]->(d)
+    USING INDEX SEEK r:%(edge_type)s(branch)
+    WHERE r.branch = $branch_name
+    %(edge_filter)s
+    RETURN %(returned)s
+"""
+        % {"edge_type": edge_type.value, "edge_filter": edge_filter, "returned": returned}
+        for edge_type in DatabaseEdgeType
+    )
+
+
+class RebaseEdgePassQuery(Query):
+    """One pass of a rebase over the edges of a branch, which returns the number of edges that it changed as `nbr_edges`.
+
+    Each batch of edges commits on its own, so the query needs an auto-commit transaction.
+    """
+
+    type: QueryType = QueryType.WRITE
+    insert_return: bool = False
+    insert_limit: bool = False
+
+    def get_nbr_edges_changed(self) -> int:
+        """Return the number of edges that the pass moved, restored, deleted or removed the stored start time from."""
+        result = self.get_result()
+        if result is None:
+            return 0
+        return result.get_as_type(label="nbr_edges", return_type=int)
+
+
+class RebaseMoveEdgesQuery(RebaseEdgePassQuery):
+    """Set the start time of each edge of a branch that is open at the rebase time to that time, and store its earlier start time on the edge.
+
+    An edge is open at the rebase time when it has no end time, or an end time at or after the rebase time. The query
+    leaves an edge that starts at or after the rebase time, and an edge that already holds a stored start time, so a
+    second run moves only what the first run left. Each batch of edges commits on its own, so the query needs an
+    auto-commit transaction.
+    """
+
+    name: str = "rebase-move-edges"
+
+    def __init__(self, branch_name: str, rebase_at: Timestamp, batch_size: int) -> None:
+        super().__init__()
+        self.params["branch_name"] = branch_name
+        self.params["at"] = rebase_at.to_string()
+        self.params["batch_size"] = batch_size
+        edge_filter = """
+        AND r.%(previous_from)s IS NULL
+        AND r.from < $at
+        // one condition on `to`, because the planner can answer an OR with two reads of the index
+        AND coalesce(r.to, $at) >= $at
+        """ % {"previous_from": REBASE_PREVIOUS_FROM_PROPERTY}
+        query = """
+CALL () {
+%(edge_reads)s
+}
+CALL (r) {
+    SET r.%(previous_from)s = r.from
+    SET r.from = $at
+    RETURN count(r) AS nbr_edges_of_row
+} IN TRANSACTIONS OF $batch_size ROWS
+RETURN sum(nbr_edges_of_row) AS nbr_edges
+        """ % {
+            "edge_reads": _branch_edge_reads(edge_filter=edge_filter, returned="r"),
+            "previous_from": REBASE_PREVIOUS_FROM_PROPERTY,
+        }
+        self.add_to_query(query)
+        self.return_labels = ["nbr_edges"]
+
+
+class RebaseStartTimesRestoreQuery(RebaseEdgePassQuery):
+    """Set the start time of each edge of a branch that holds a stored start time back to that time, and remove the stored start time.
+
+    Each batch of edges commits on its own, so the query needs an auto-commit transaction.
+    """
+
+    name: str = "rebase-start-times-restore"
+
+    def __init__(self, branch_name: str, batch_size: int) -> None:
+        super().__init__()
+        self.params["branch_name"] = branch_name
+        self.params["batch_size"] = batch_size
+        query = """
+CALL () {
+%(edge_reads)s
+}
+CALL (r) {
+    SET r.from = r.%(previous_from)s
+    REMOVE r.%(previous_from)s
+    RETURN count(r) AS nbr_edges_of_row
+} IN TRANSACTIONS OF $batch_size ROWS
+RETURN sum(nbr_edges_of_row) AS nbr_edges
+        """ % {
+            "edge_reads": _branch_edge_reads(
+                edge_filter="AND r.%s IS NOT NULL" % REBASE_PREVIOUS_FROM_PROPERTY, returned="r"
+            ),
+            "previous_from": REBASE_PREVIOUS_FROM_PROPERTY,
+        }
+        self.add_to_query(query)
+        self.return_labels = ["nbr_edges"]
+
+
+class RebaseClosedEdgesDeleteQuery(RebaseEdgePassQuery):
+    """Delete each edge of a branch that ends before the rebase time, and each vertex that this leaves with no edge.
+
+    The batch that deletes the last edge of a vertex deletes the vertex, so a run that stops leaves no vertex without
+    an edge for the next run. Each batch of edges commits on its own, so the query needs an auto-commit transaction.
+    """
+
+    name: str = "rebase-closed-edges-delete"
+
+    def __init__(self, branch_name: str, rebase_at: Timestamp, batch_size: int) -> None:
+        super().__init__()
+        self.params["branch_name"] = branch_name
+        self.params["at"] = rebase_at.to_string()
+        self.params["batch_size"] = batch_size
+        query = """
+CALL () {
+%(edge_reads)s
+}
+CALL (r, s, d) {
+    DELETE r
+    WITH s, d
+    UNWIND [s, d] AS v
+    WITH DISTINCT v
+    // every "no owner" write on any branch ends at this vertex
+    WHERE NOT v:NoOwner
+    AND NOT EXISTS { MATCH (v)--() }
+    DELETE v
+    RETURN count(v) AS nbr_vertices_of_row
+} IN TRANSACTIONS OF $batch_size ROWS
+RETURN count(*) AS nbr_edges
+        """ % {"edge_reads": _branch_edge_reads(edge_filter="AND r.to < $at", returned="r, s, d")}
+        self.add_to_query(query)
+        self.return_labels = ["nbr_edges"]
+
+
+class RebaseStartTimesRemoveQuery(RebaseEdgePassQuery):
+    """Remove the stored start time from each edge of a branch that holds one.
+
+    Each batch of edges commits on its own, so the query needs an auto-commit transaction.
+    """
+
+    name: str = "rebase-start-times-remove"
+
+    def __init__(self, branch_name: str, batch_size: int) -> None:
+        super().__init__()
+        self.params["branch_name"] = branch_name
+        self.params["batch_size"] = batch_size
+        query = """
+CALL () {
+%(edge_reads)s
+}
+CALL (r) {
+    REMOVE r.%(previous_from)s
+    RETURN count(r) AS nbr_edges_of_row
+} IN TRANSACTIONS OF $batch_size ROWS
+RETURN sum(nbr_edges_of_row) AS nbr_edges
+        """ % {
+            "edge_reads": _branch_edge_reads(
+                edge_filter="AND r.%s IS NOT NULL" % REBASE_PREVIOUS_FROM_PROPERTY, returned="r"
+            ),
+            "previous_from": REBASE_PREVIOUS_FROM_PROPERTY,
+        }
+        self.add_to_query(query)
+        self.return_labels = ["nbr_edges"]
+
+
 @dataclass(frozen=True)
 class BranchGetIdsByNameQueryResult:
     name: str
@@ -314,6 +498,343 @@ class BranchGetIdsByNameQuery(Query):
                 name=result.get_as_type("name", str),
                 uuid=result.get_as_type("uuid", str),
             )
+
+
+@dataclass(frozen=True)
+class BranchGetRebaseStartedQueryResult:
+    name: str
+    rebase_started_at: Timestamp
+
+
+class BranchGetRebaseStartedQuery(Query):
+    """Read the name and the start time of the rebase of each branch that holds one, in the order of the branch names.
+
+    A branch with the status `DELETING` is left out, because nothing ends the rebase of a branch that is being deleted.
+    """
+
+    name: str = "branch-get-rebase-started"
+    type: QueryType = QueryType.READ
+
+    def __init__(self) -> None:
+        super().__init__(order_by=["name"])
+        self.params["null_value"] = NULL_VALUE
+        self.params["deleting_status"] = BranchStatus.DELETING.value
+        query = """
+        MATCH (n:Branch)
+        WHERE n.rebase_started_at IS NOT NULL AND n.rebase_started_at <> $null_value
+        AND n.status <> $deleting_status
+        WITH n.name AS name, n.rebase_started_at AS rebase_started_at
+        """
+        self.add_to_query(query)
+        self.return_labels = ["name", "rebase_started_at"]
+
+    def get_data(self) -> Generator[BranchGetRebaseStartedQueryResult]:
+        for result in self.get_results():
+            yield BranchGetRebaseStartedQueryResult(
+                name=result.get_as_type("name", str),
+                rebase_started_at=Timestamp(result.get_as_type("rebase_started_at", str)),
+            )
+
+
+@dataclass(frozen=True)
+class BranchRebaseStateQueryResult:
+    """The properties of a `Branch` vertex that a write of the state of a rebase sets, as the database holds them after that write."""
+
+    status: BranchStatus
+    status_before_rebase: BranchStatus | None
+    rebase_started_at: str | None
+    branched_from: str
+    schema_hash: str | None
+    """The schema hash of the branch, as the JSON text that the vertex stores."""
+
+    updated_at: str | None
+    updated_by: str | None
+
+
+class BranchRebaseStateWriteQuery(Query):
+    """A write of the status of one branch with the properties of its rebase, which reads no other vertex.
+
+    The statement takes the write lock of the `Branch` vertex with a property that it sets and removes, then matches
+    the vertex again, so it reads the values that the last committed write stored and no other write changes them
+    before it commits. It sets only the properties that the change of state owns, and returns them as stored.
+    """
+
+    type: QueryType = QueryType.WRITE
+    insert_limit: bool = False
+
+    def __init__(self, branch_uuid: str, updated_at: Timestamp, updated_by: str) -> None:
+        super().__init__()
+        self.params["uuid"] = branch_uuid
+        self.params["updated_at"] = updated_at.to_string()
+        self.params["updated_by"] = updated_by
+        self.params["null_value"] = NULL_VALUE
+        self.add_to_query("""
+        MATCH (candidate:Branch {uuid: $uuid})
+        SET candidate._write_lock = true
+        REMOVE candidate._write_lock
+        WITH candidate.uuid AS locked_id
+        MATCH (n:Branch {uuid: locked_id})
+        """)
+        self.return_labels = [
+            "n.status AS status",
+            "n.status_before_rebase AS status_before_rebase",
+            "n.rebase_started_at AS rebase_started_at",
+            "n.branched_from AS branched_from",
+            "n.schema_hash AS schema_hash",
+            "n.updated_at AS updated_at",
+            "n.updated_by AS updated_by",
+        ]
+
+    def get_stored_state(self) -> BranchRebaseStateQueryResult | None:
+        """Return what the database holds for the branch after the statement, or none when it holds no vertex of that ID."""
+        result = self.get_result()
+        if result is None:
+            return None
+        status_before_rebase = _read_stored_text(result=result, label="status_before_rebase")
+        return BranchRebaseStateQueryResult(
+            status=BranchStatus(result.get_as_type(label="status", return_type=str)),
+            status_before_rebase=None if status_before_rebase is None else BranchStatus(status_before_rebase),
+            rebase_started_at=_read_stored_text(result=result, label="rebase_started_at"),
+            branched_from=result.get_as_type(label="branched_from", return_type=str),
+            schema_hash=_read_stored_text(result=result, label="schema_hash"),
+            updated_at=_read_stored_text(result=result, label="updated_at"),
+            updated_by=_read_stored_text(result=result, label="updated_by"),
+        )
+
+
+def _read_stored_text(result: QueryResult, label: str) -> str | None:
+    """Return a text property of a `Branch` vertex, or none when the vertex holds no value or the text that stands for none."""
+    value = result.get_as_optional_type(label=label, return_type=str)
+    return None if value == NULL_VALUE else value
+
+
+@dataclass(frozen=True)
+class RebaseStateStartQueryResult:
+    state: BranchRebaseStateQueryResult
+    has_earlier_start_time: bool
+    """The branch already held the start time of a rebase, so the statement wrote nothing."""
+
+    is_status_accepted: bool
+    """A rebase can start on a branch of the stored status; when it cannot, the statement wrote nothing."""
+
+    is_at_later_than_branched_from: bool
+    """The start time given is later than the `branched_from` of the branch; when it is not, the statement wrote nothing."""
+
+
+class RebaseStateStartQuery(BranchRebaseStateWriteQuery):
+    """Store the status of a branch as its status from before a rebase, then set `NEED_REBASE` and the start time of the rebase.
+
+    The statement writes nothing for a branch that already holds a start time, nothing for a branch that is merged,
+    deleted or in one of these operations, and nothing when the start time given is not later than the
+    `branched_from` of the branch. The two times are compared as times, not as text.
+    """
+
+    name: str = "rebase-state-start"
+
+    def __init__(self, branch_uuid: str, started_at: Timestamp, updated_at: Timestamp, updated_by: str) -> None:
+        super().__init__(branch_uuid=branch_uuid, updated_at=updated_at, updated_by=updated_by)
+        self.params["started_at"] = started_at.to_string()
+        self.params["need_rebase_status"] = BranchStatus.NEED_REBASE.value
+        self.params["accepted_statuses"] = [status.value for status in STATUSES_THAT_ACCEPT_A_REBASE]
+        self.add_to_query("""
+        WITH n,
+            (n.rebase_started_at IS NOT NULL AND n.rebase_started_at <> $null_value) AS has_earlier_start_time,
+            n.status IN $accepted_statuses AS is_status_accepted,
+            coalesce(datetime($started_at) > datetime(n.branched_from), false) AS is_at_later_than_branched_from
+        FOREACH (_ IN CASE
+            WHEN NOT has_earlier_start_time AND is_status_accepted AND is_at_later_than_branched_from THEN [1]
+            ELSE []
+        END |
+            SET n.status_before_rebase = n.status
+            SET n.status = $need_rebase_status,
+                n.rebase_started_at = $started_at,
+                n.updated_at = $updated_at,
+                n.updated_by = $updated_by
+        )
+        """)
+        self.return_labels.extend(["has_earlier_start_time", "is_status_accepted", "is_at_later_than_branched_from"])
+
+    def get_data(self) -> RebaseStateStartQueryResult | None:
+        """Return what the statement decided and what the database holds afterwards, or none when it holds no vertex of that ID."""
+        state = self.get_stored_state()
+        result = self.get_result()
+        if state is None or result is None:
+            return None
+        return RebaseStateStartQueryResult(
+            state=state,
+            has_earlier_start_time=result.get_as_type(label="has_earlier_start_time", return_type=bool),
+            is_status_accepted=result.get_as_type(label="is_status_accepted", return_type=bool),
+            is_at_later_than_branched_from=result.get_as_type(label="is_at_later_than_branched_from", return_type=bool),
+        )
+
+
+@dataclass(frozen=True)
+class RebaseStateRestoreQueryResult:
+    state: BranchRebaseStateQueryResult
+    has_status_before_rebase: bool
+    """The branch held a status from before a rebase; when it held none, the statement wrote nothing."""
+
+
+class RebaseStateRestoreQuery(BranchRebaseStateWriteQuery):
+    """Give a branch the status that it stores from before its rebase, and clear that status and the start time of the rebase.
+
+    With a `branched_from`, the statement also sets it on the branch. The statement writes nothing for a branch that
+    stores no status from before a rebase.
+    """
+
+    name: str = "rebase-state-restore"
+
+    def __init__(
+        self, branch_uuid: str, branched_from: Timestamp | None, updated_at: Timestamp, updated_by: str
+    ) -> None:
+        """Build the statement.
+
+        Args:
+            branch_uuid: The ID of the branch.
+            branched_from: The `branched_from` to set on the branch; with none, the branch keeps the one that it stores.
+            updated_at: The time of the write.
+            updated_by: The account that the write is recorded for.
+
+        """
+        super().__init__(branch_uuid=branch_uuid, updated_at=updated_at, updated_by=updated_by)
+        branched_from_write = ""
+        if branched_from is not None:
+            self.params["branched_from"] = branched_from.to_string()
+            branched_from_write = "SET n.branched_from = $branched_from"
+        self.add_to_query(
+            """
+        WITH n, (n.status_before_rebase IS NOT NULL AND n.status_before_rebase <> $null_value) AS has_status_before_rebase
+        FOREACH (_ IN CASE WHEN has_status_before_rebase THEN [1] ELSE [] END |
+            SET n.status = n.status_before_rebase
+            SET n.status_before_rebase = $null_value,
+                n.rebase_started_at = $null_value,
+                n.updated_at = $updated_at,
+                n.updated_by = $updated_by
+            %(branched_from_write)s
+        )
+        """
+            % {"branched_from_write": branched_from_write}
+        )
+        self.return_labels.append("has_status_before_rebase")
+
+    def get_data(self) -> RebaseStateRestoreQueryResult | None:
+        """Return what the statement decided and what the database holds afterwards, or none when it holds no vertex of that ID."""
+        state = self.get_stored_state()
+        result = self.get_result()
+        if state is None or result is None:
+            return None
+        return RebaseStateRestoreQueryResult(
+            state=state,
+            has_status_before_rebase=result.get_as_type(label="has_status_before_rebase", return_type=bool),
+        )
+
+
+class RebaseStateEndQuery(BranchRebaseStateWriteQuery):
+    """Give a branch that moved to its rebase time its status and its schema hash, and clear the two properties of the rebase.
+
+    The branch becomes `OPEN`, unless the status that it stores from before the rebase is one of the statuses to keep,
+    which the branch then gets back.
+    """
+
+    name: str = "rebase-state-end"
+
+    def __init__(
+        self,
+        branch_uuid: str,
+        schema_hash: str,
+        kept_statuses_before_rebase: Sequence[BranchStatus],
+        updated_at: Timestamp,
+        updated_by: str,
+    ) -> None:
+        """Build the statement.
+
+        Args:
+            branch_uuid: The ID of the branch.
+            schema_hash: The schema hash of the branch after the rebase, as the JSON text that the vertex stores.
+            kept_statuses_before_rebase: The statuses from before the rebase that the branch gets back in place of
+                `OPEN`.
+            updated_at: The time of the write.
+            updated_by: The account that the write is recorded for.
+
+        """
+        super().__init__(branch_uuid=branch_uuid, updated_at=updated_at, updated_by=updated_by)
+        self.params["schema_hash"] = schema_hash
+        self.params["kept_statuses"] = [status.value for status in kept_statuses_before_rebase]
+        self.params["open_status"] = BranchStatus.OPEN.value
+        self.add_to_query("""
+        SET n.status = CASE WHEN n.status_before_rebase IN $kept_statuses THEN n.status_before_rebase ELSE $open_status END
+        SET n.schema_hash = $schema_hash,
+            n.status_before_rebase = $null_value,
+            n.rebase_started_at = $null_value,
+            n.updated_at = $updated_at,
+            n.updated_by = $updated_by
+        """)
+
+
+class BranchStatusOutsideRebaseSetQuery(BranchRebaseStateWriteQuery):
+    """Set the status that a writer other than a rebase gives a branch.
+
+    For a branch that holds the start time of a rebase, the statement stores the status as the status from before the
+    rebase and leaves the status of the branch, so that a restore of the branch gives it the status given here.
+    """
+
+    name: str = "branch-status-outside-rebase-set"
+
+    def __init__(self, branch_uuid: str, status: BranchStatus, updated_at: Timestamp, updated_by: str) -> None:
+        super().__init__(branch_uuid=branch_uuid, updated_at=updated_at, updated_by=updated_by)
+        self.params["status"] = status.value
+        self.add_to_query("""
+        WITH n, (n.rebase_started_at IS NOT NULL AND n.rebase_started_at <> $null_value) AS has_start_time
+        FOREACH (_ IN CASE WHEN has_start_time THEN [1] ELSE [] END | SET n.status_before_rebase = $status)
+        FOREACH (_ IN CASE WHEN has_start_time THEN [] ELSE [1] END | SET n.status = $status)
+        SET n.updated_at = $updated_at, n.updated_by = $updated_by
+        """)
+
+
+class BranchUpdateQuery(Query):
+    """Save the properties of an existing branch, except those that a rebase of the branch owns.
+
+    The statement keeps the start time of a rebase and the status from before that rebase as the database holds them,
+    and keeps the stored status while the branch holds a start time, because the writer can have read the branch
+    before the rebase started. It takes the write lock of the `Branch` vertex with a property that it sets and
+    removes, then matches the vertex again, so no rebase starts or ends between its read and its write.
+    """
+
+    name: str = "branch-update"
+    type: QueryType = QueryType.WRITE
+    insert_limit: bool = False
+
+    def __init__(self, branch_uuid: str, properties: dict[str, Any]) -> None:
+        """Build the statement.
+
+        Args:
+            branch_uuid: The ID of the branch.
+            properties: Every property of the branch as the vertex stores it, which replaces the stored properties.
+
+        """
+        super().__init__()
+        self.params["uuid"] = branch_uuid
+        self.params["properties"] = properties
+        self.params["null_value"] = NULL_VALUE
+        self.add_to_query("""
+        MATCH (candidate:Branch {uuid: $uuid})
+        SET candidate._write_lock = true
+        REMOVE candidate._write_lock
+        WITH candidate.uuid AS locked_id
+        MATCH (n:Branch {uuid: locked_id})
+        WITH n,
+            n.rebase_started_at AS rebase_started_at,
+            n.status_before_rebase AS status_before_rebase,
+            CASE
+                WHEN n.rebase_started_at IS NOT NULL AND n.rebase_started_at <> $null_value THEN n.status
+                ELSE $properties.status
+            END AS status
+        SET n = $properties
+        SET n.rebase_started_at = rebase_started_at,
+            n.status_before_rebase = status_before_rebase,
+            n.status = status
+        """)
+        self.return_labels = ["n"]
 
 
 class BranchNodeGetListQuery(StandardNodeGetListQuery):

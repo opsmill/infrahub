@@ -3,10 +3,16 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING
 
+from infrahub.core.timestamp import Timestamp
 from tests.helpers.constants import LOCK_WAIT_TIMEOUT_SECONDS
 
 if TYPE_CHECKING:
     from tests.adapters.lock import LockTimeline
+
+
+def build_lock_token(worker_id: str) -> str:
+    """Return the token that the cache holds for a lock while the worker holds the lock."""
+    return f"{Timestamp().to_string()}::{worker_id}"
 
 
 async def wait_until_waiting(timeline: LockTimeline, name: str) -> None:

@@ -12,6 +12,7 @@ from infrahub.core.migrations.graph.m063_template_number_pool_cleanup import Mig
 from infrahub.core.migrations.shared import MigrationInput
 from infrahub.core.node import Node
 from infrahub.core.schema import NodeSchema, SchemaRoot
+from tests.helpers.branch_rebase import rebase_branch_graph
 from tests.helpers.test_app import TestInfrahubApp
 
 if TYPE_CHECKING:
@@ -218,7 +219,7 @@ class TestMigration063(TestInfrahubApp):
             migration = Migration063()
             await migration.execute(migration_input=MigrationInput(db=dbs))
 
-        await test_branch.rebase(db=db)
+        await rebase_branch_graph(db=db, branch=test_branch)
 
         async with db.start_session() as dbs:
             migration = Migration063()

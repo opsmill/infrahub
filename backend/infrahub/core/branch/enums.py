@@ -12,3 +12,9 @@ class BranchStatus(InfrahubStringEnum):
 
 
 TERMINAL_BRANCH_STATUSES: tuple[BranchStatus, ...] = (BranchStatus.MERGED, BranchStatus.DELETING)
+
+STATUSES_THAT_ACCEPT_A_REBASE: tuple[BranchStatus, ...] = (
+    BranchStatus.OPEN,
+    BranchStatus.NEED_REBASE,
+    BranchStatus.NEED_UPGRADE_REBASE,
+)

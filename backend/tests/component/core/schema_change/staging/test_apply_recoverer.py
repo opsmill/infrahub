@@ -55,6 +55,7 @@ from tests.adapters.cache import MemoryCache
 from tests.adapters.worker_liveness import StaticWorkerLiveness
 from tests.component.core.merge.helpers import WorkerStoppedError
 from tests.component.core.schema_change.helpers import STOPPED_APPLY_GRACE_PERIOD_SECONDS, pinned_apply_grace_period
+from tests.helpers.lock import build_lock_token
 from tests.helpers.schema_change import (
     attribute_migration,
     read_schema_change_records,
@@ -75,7 +76,6 @@ from .helpers import (
     MigrationCounterThatStops,
     SeededApply,
     UpdateExecutorThatStopsBeforeTheFinalStep,
-    lock_token,
     seed_stopped_apply,
 )
 
@@ -202,7 +202,7 @@ async def _apply_until_the_worker_stops(
     assert announcer.announcements == []
     # The local locks of the applier were released with the stack, while those of a stopped worker stay held.
     for key in [*_apply_lock_keys(branch_name=branch.name), GLOBAL_SCHEMA_LOCK_KEY]:
-        await cache.set(key=key, value=lock_token(STOPPED_WORKER_ID))
+        await cache.set(key=key, value=build_lock_token(STOPPED_WORKER_ID))
 
 
 def _build_recoverer(db: InfrahubDatabase, cache: MemoryCache, grace_period_seconds: int) -> StagedApplyRecoverer:

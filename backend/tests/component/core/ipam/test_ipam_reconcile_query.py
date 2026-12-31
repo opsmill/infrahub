@@ -19,6 +19,7 @@ from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
 from infrahub.dependencies.registry import get_component_registry
+from tests.helpers.branch_rebase import rebase_branch_graph
 
 
 def randomized_branch_name(branch_name: str) -> str:
@@ -410,7 +411,7 @@ async def test_branch_updates_respected(
     assert data.calculated_parent_uuid == new_parent_branch.id
     assert data.calculated_children_uuids == ()
 
-    await branch2.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=branch2)
 
     query = await IPPrefixReconcileQuery.init(
         db=db, branch=branch2, ip_value=ipaddress.ip_network("10.10.0.0/22"), namespace=ns1_id

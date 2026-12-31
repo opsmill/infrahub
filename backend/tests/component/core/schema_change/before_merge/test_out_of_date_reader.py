@@ -13,6 +13,7 @@ from infrahub.core.schema_change.factory import (
 from infrahub.database.validation import verify_graph
 from tests.component.core.merge.helpers import WIDGET_KIND, WIDGET_NAME, calculate_before_merge, components_of_a_merge
 from tests.component.core.schema_change.helpers import STAGING_USER_ID, load_schema_file
+from tests.helpers.branch_rebase import rebase_branch_graph
 from tests.helpers.schema_load import store_default_branch_schema, widget_file
 from tests.node_creation import create_and_save
 
@@ -71,7 +72,7 @@ class TestBeforeMergeOutOfDateReader:
         self, db: InfrahubDatabase, branch: Branch, reader: BeforeMergeOutOfDateReader, impact: SchemaChangeImpact
     ) -> None:
         current = await Branch.get_by_name(db=db, name=branch.name)
-        await current.rebase(db=db)
+        await rebase_branch_graph(db=db, branch=current)
         assert await reader.read(impact=impact) is True
         assert await build_before_merge_result_repository(db=db).get(branch=branch.name) == impact
         await verify_graph(db=db)

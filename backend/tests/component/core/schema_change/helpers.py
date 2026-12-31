@@ -1,13 +1,11 @@
 from __future__ import annotations
 
-import asyncio
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from infrahub_sdk.uuidt import UUIDT
 
-from infrahub import config
 from infrahub.core.constants import SYSTEM_USER_ID, SchemaPathType
 from infrahub.core.migrations.query.selection import MigrationKindCount
 from infrahub.core.path import SchemaPath
@@ -40,6 +38,7 @@ from infrahub.core.schema_change.replay.planner import PlannedStep, StoredSchema
 from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
 from infrahub.core.schema_change.submitted_candidate import build_candidate_from_submitted_schemas
 from infrahub.core.timestamp import Timestamp
+from tests.helpers.grace_period import pinned_grace_period
 from tests.helpers.schema_change import SEEDED_SUMMARY, attribute_migration, derived_cause, stated_cause
 from tests.helpers.schema_load import build_direct_coordinator
 
@@ -774,32 +773,8 @@ def apply_record_ids(*, records: Mapping[str, StoredSchemaChangeRecord], started
     ]
 
 
-BLOCKED_TRANSACTION_MAX_POLLS = 200
-BLOCKED_TRANSACTION_POLL_SECONDS = 0.05
 WAITING_WRITE_DEADLINE_SECONDS = 30
 """How long a write that waited for a lock may take to end once the transaction holding the lock ended."""
-
-
-async def wait_for_a_blocked_transaction(*, db: InfrahubDatabase) -> None:
-    """Return once a transaction of the database waits for a lock that another transaction holds.
-
-    Raises:
-        AssertionError: When no transaction waits for a lock after every poll.
-
-    """
-    for _ in range(BLOCKED_TRANSACTION_MAX_POLLS):
-        results = await db.execute_query(
-            query="""
-            SHOW TRANSACTIONS YIELD status
-            WHERE status STARTS WITH 'Blocked'
-            RETURN count(*) AS nbr_blocked
-            """,
-            name="test_schema_change_blocked_transactions",
-        )
-        if int(results[0].get("nbr_blocked")) > 0:
-            return
-        await asyncio.sleep(BLOCKED_TRANSACTION_POLL_SECONDS)
-    raise AssertionError("No transaction waited for a lock")
 
 
 STOPPED_APPLY_AGE_HOURS = 1
@@ -812,12 +787,8 @@ STOPPED_APPLY_GRACE_PERIOD_SECONDS = 60
 @contextmanager
 def pinned_apply_grace_period(seconds: int = STOPPED_APPLY_GRACE_PERIOD_SECONDS) -> Generator[None]:
     """Hold the grace period of an apply at `seconds` whatever the environment sets, by default below the hour since a stopped apply started."""
-    original = config.SETTINGS.main.merge_failure_grace_period_seconds
-    config.SETTINGS.main.merge_failure_grace_period_seconds = seconds
-    try:
+    with pinned_grace_period(seconds=seconds):
         yield
-    finally:
-        config.SETTINGS.main.merge_failure_grace_period_seconds = original
 
 
 class RegistrySchemaReader(BranchRegistrySchemaReader):

@@ -13,6 +13,7 @@ from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.validators.attribute.enum import AttributeEnumChecker, AttributeEnumUpdateValidatorQuery
 from infrahub.core.validators.model import SchemaConstraintValidatorRequest
 from infrahub.database import InfrahubDatabase
+from tests.helpers.branch_rebase import rebase_branch_graph
 
 
 async def test_query_new_choice_value(
@@ -99,7 +100,7 @@ async def test_query_update_on_branch(
 ) -> None:
     car_accord_main.color.value = "#654654"
     await car_accord_main.save(db=db)
-    await branch.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=branch)
     car = await NodeManager.get_one(id=car_accord_main.id, db=db, branch=branch)
     car.color.value = "#123123"
     await car.save(db=db)
@@ -126,7 +127,7 @@ async def test_query_delete_on_branch(
 ) -> None:
     car_accord_main.color.value = "#654654"
     await car_accord_main.save(db=db)
-    await branch.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=branch)
     car = await NodeManager.get_one(id=car_accord_main.id, db=db, branch=branch)
     await car.delete(db=db)
 
@@ -155,7 +156,7 @@ async def test_validator(
     car_camry_main: Node,
     car_prius_main: Node,
 ) -> None:
-    await branch.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=branch)
     car = await NodeManager.get_one(id=car_accord_main.id, db=db, branch=branch)
     car.color.value = "#123123"
     await car.save(db=db)

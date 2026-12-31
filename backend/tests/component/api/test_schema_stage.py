@@ -28,7 +28,8 @@ from tests.adapters.cache import MemoryCache
 from tests.adapters.event import MemoryInfrahubEvent
 from tests.adapters.workflow import ContextRecordingWorkflow
 from tests.component.core.schema_change.helpers import pinned_apply_grace_period
-from tests.component.core.schema_change.staging.helpers import STOPPED_WORKER_ID, lock_token, seed_stopped_apply
+from tests.component.core.schema_change.staging.helpers import STOPPED_WORKER_ID, seed_stopped_apply
+from tests.helpers.lock import build_lock_token
 from tests.helpers.permissions import define_permissions
 from tests.helpers.schema_change import read_schema_change_records
 from tests.helpers.schema_load import build_operation_dropping_candidate_builder, schema_file
@@ -397,7 +398,7 @@ async def test_stage_is_refused_after_an_apply_stopped_and_keeps_the_staged_chan
     assert portal is not None
     await seed_stopped_apply(db=db, cache=MemoryCache(), branch_name=BRANCH_NAME, lock_holder=None)
     lock_key = get_lock_cache_key(name=BRANCH_NAME, namespace=SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE)
-    portal.call(partial(application.service.cache.set, key=lock_key, value=lock_token(STOPPED_WORKER_ID)))
+    portal.call(partial(application.service.cache.set, key=lock_key, value=build_lock_token(STOPPED_WORKER_ID)))
     before = await read_schema_change_records(db=db)
 
     try:

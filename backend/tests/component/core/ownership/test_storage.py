@@ -18,6 +18,7 @@ from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
 from infrahub.database.validation import verify_graph
 from infrahub.exceptions import QueryError
+from tests.helpers.branch_rebase import rebase_branch_graph
 from tests.helpers.ownership import USER_ID, create_groups, set_owners
 from tests.helpers.schema.ownership import MIXED_SUPPORT_SCHEMA
 
@@ -516,7 +517,7 @@ async def test_write_on_branch_hides_inherited_edge_to_an_owner_that_the_branch_
     branch = await create_branch(branch_name="branch2", db=db)
     await set_owners(db=db, branch=default_branch, node_id=person.id, owner_ids=owners)
     await set_owners(db=db, branch=branch, node_id=person.id, owner_ids=owners)
-    await branch.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=branch)
     assert await _read(db=db, branch=branch, node_id=person.id) == StoredOwnerState(owner_ids=owners)
 
     await set_owners(db=db, branch=branch, node_id=person.id, owner_ids=None)

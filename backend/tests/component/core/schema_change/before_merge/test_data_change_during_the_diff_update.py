@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from infrahub.core.diff.coordinator import DiffCoordinator
+from infrahub.core.diff.update_requester import BranchDiffUpdateRequester
 from infrahub.core.initialization import create_branch
 from infrahub.core.schema import SchemaRoot
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_IMPACT_COUNT_CONCURRENCY
@@ -79,9 +80,10 @@ async def test_data_change_after_the_diff_update_sets_data_changed(
         registry_reloader=WorkerBranchRegistryReloader(db=db),
         migration_counter=MigrationImpactCounter(database=db, concurrency=SCHEMA_CHANGE_IMPACT_COUNT_CONCURRENCY),
     )
-    assert isinstance(runner.diff_coordinator, DiffCoordinator)
-    diff_updater = DiffUpdaterFollowedByADataChange(coordinator=runner.diff_coordinator, db=db)
-    runner.diff_coordinator = diff_updater
+    diff_coordinator = runner.diff_update_requester.diff_coordinator
+    assert isinstance(diff_coordinator, DiffCoordinator)
+    diff_updater = DiffUpdaterFollowedByADataChange(coordinator=diff_coordinator, db=db)
+    runner.diff_update_requester = BranchDiffUpdateRequester(diff_coordinator=diff_updater)
     impact_id = await repository.start(branch=branch.name, at=Timestamp(), user_id="user", expected_impact_id=None)
     assert impact_id is not None
 

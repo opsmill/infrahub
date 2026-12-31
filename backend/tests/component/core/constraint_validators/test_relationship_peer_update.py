@@ -14,6 +14,7 @@ from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.validators.model import SchemaConstraintValidatorRequest
 from infrahub.core.validators.relationship.peer import RelationshipPeerChecker, RelationshipPeerUpdateValidatorQuery
 from infrahub.database import InfrahubDatabase
+from tests.helpers.branch_rebase import rebase_branch_graph
 
 
 @pytest.fixture
@@ -169,7 +170,7 @@ async def test_query(
 async def test_query_no_relationships(
     db: InfrahubDatabase, branch: Branch, car_accord_main: Node, car_volt_main: Node, person_john_main: Node
 ) -> None:
-    await branch.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=branch)
     car_schema = registry.schema.get(name="TestCar", duplicate=False)
     owner_rel = car_schema.get_relationship(name="owner")
     owner_rel.optional = True
@@ -292,7 +293,7 @@ async def test_query_switch_from_node_to_generic_success(
 async def test_query_switch_from_node_to_generic_failure(
     db: InfrahubDatabase, branch: Branch, car_person_generic_data: dict[str, Node]
 ) -> None:
-    await branch.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=branch)
     p_1 = await NodeManager.get_one(db=db, id=car_person_generic_data["p_1"].id, branch=branch)
     e_car = await NodeManager.get_one(db=db, id=car_person_generic_data["e_car"].id, branch=branch)
     g_car = await Node.init(db=db, schema="TestGazCar", branch=branch)
@@ -353,7 +354,7 @@ async def test_query_update_on_branch_success(
     await g_car.new(db=db, name="GCar", nbr_seats=3, mpg=29, owner=p_1)
     await g_car.save(db=db)
 
-    await branch.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=branch)
     p_1 = await NodeManager.get_one(db=db, id=p_1.id, branch=branch)
     e_car = await NodeManager.get_one(db=db, id=car_person_generic_data["e_car"].id, branch=branch)
     await p_1.cars.update(db=db, data=[e_car])
@@ -387,7 +388,7 @@ async def test_query_update_on_branch_failure(
     await g_car.new(db=db, name="GCar", nbr_seats=3, mpg=29, owner=p_2)
     await g_car.save(db=db)
 
-    await branch.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=branch)
     p_1 = await NodeManager.get_one(db=db, id=car_person_generic_data["p_1"].id, branch=branch)
     e_car = await NodeManager.get_one(db=db, id=car_person_generic_data["e_car"].id, branch=branch)
     await p_1.cars.update(db=db, data=[e_car, g_car])
@@ -446,7 +447,7 @@ async def test_query_delete_on_branch(
     await p_1.cars.update(db=db, data=[*p_1.cars, g_car])
     await p_1.save(db=db)
 
-    await branch.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=branch)
     p_1 = await NodeManager.get_one(db=db, id=p_1.id, branch=branch)
     await p_1.delete(db=db)
 

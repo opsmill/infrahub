@@ -16,10 +16,13 @@ from tests.helpers.utils import start_neo4j_container
 
 
 async def start_db_and_create_default_branch(
-    neo4j_image: str, load_indexes: bool, queries_names_to_config: dict[str, QueryConfig] | None = None
+    neo4j_image: str,
+    load_indexes: bool,
+    queries_names_to_config: dict[str, QueryConfig] | None = None,
+    neo4j_env: dict[str, str] | None = None,
 ) -> tuple[InfrahubDatabaseProfiler, Branch]:
     # Start database and create db profiler
-    neo4j_container = start_neo4j_container(neo4j_image)
+    neo4j_container = start_neo4j_container(neo4j_image, extra_env=neo4j_env)
     config.SETTINGS.database.port = int(neo4j_container.get_exposed_port(PORT_BOLT_NEO4J))
     db = InfrahubDatabaseProfiler(
         mode=InfrahubDatabaseMode.DRIVER, driver=await get_db(), queries_names_to_config=queries_names_to_config

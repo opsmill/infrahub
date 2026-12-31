@@ -10,6 +10,7 @@ from infrahub.core.validators.attribute.unique import (
 )
 from infrahub.core.validators.model import SchemaConstraintValidatorRequest
 from infrahub.database import InfrahubDatabase
+from tests.helpers.branch_rebase import rebase_branch_graph
 
 
 async def test_query_no_violations(
@@ -46,7 +47,7 @@ async def test_query_with_violations(
     car_volt_main: Node,
     person_john_main: Node,
 ) -> None:
-    await branch.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=branch)
     car = await Node.init(db=db, schema="TestCar", branch=branch)
     await car.new(db=db, name="New Accord", nbr_seats=5, is_electric=False, owner=person_john_main.id)
     await car.save(db=db)
@@ -107,7 +108,7 @@ async def test_query_no_violations_update_in_branch(
     car_accord_main.name.value = "New Accord"
     await car_accord_main.save(db=db)
 
-    await branch.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=branch)
     car = await Node.init(db=db, schema="TestCar", branch=branch)
     await car.new(db=db, name="New Accord", nbr_seats=5, is_electric=False, owner=person_john_main.id)
     await car.save(db=db)
@@ -141,7 +142,7 @@ async def test_query_no_violations_deleted_node(
     car_accord_main.name.value = "New Accord"
     await car_accord_main.save(db=db)
 
-    await branch.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=branch)
     car = await Node.init(db=db, schema="TestCar", branch=branch)
     await car.new(db=db, name="New Accord", nbr_seats=5, is_electric=False, owner=person_john_main.id)
     await car.save(db=db)
@@ -170,7 +171,7 @@ async def test_validator(
     car_volt_main: Node,
     person_john_main: Node,
 ) -> None:
-    await branch.rebase(db=db)
+    await rebase_branch_graph(db=db, branch=branch)
     car = await Node.init(db=db, schema="TestCar", branch=branch)
     await car.new(db=db, name="New Accord", nbr_seats=5, is_electric=False, owner=person_john_main.id)
     await car.save(db=db)

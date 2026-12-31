@@ -8,11 +8,13 @@ from infrahub_sdk.convert_object_type import ConversionFieldInput, ConversionFie
 from infrahub.core import registry
 from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
-from infrahub.core.constants import GLOBAL_BRANCH_NAME, RelationshipCardinality
+from infrahub.core.constants import GLOBAL_BRANCH_NAME, SYSTEM_USER_ID, RelationshipCardinality
 from infrahub.core.convert_object_type.object_conversion import convert_and_validate_object_type
 from infrahub.core.convert_object_type.schema_mapping import SchemaMappingValue, get_schema_mapping
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
+from infrahub.core.rebase.state_store import RebaseBranchStateStore
+from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import NodeNotFoundError, ValidationError
 from tests.helpers.test_app import TestInfrahubApp
 from tests.node_creation import create_and_save
@@ -318,6 +320,12 @@ class TestConvertObjectType(TestInfrahubApp):
         merged_branch.status = BranchStatus.MERGED
         await merged_branch.save(db=db)
 
+        rebasing_branch_name = "rebasing_branch_convert_type"
+        rebasing_branch = await create_branch(branch_name=rebasing_branch_name, db=db)
+        state_store = RebaseBranchStateStore(db=db, branch_registry=registry)
+        rebase_started_at = Timestamp()
+        await state_store.start(branch=rebasing_branch, at=rebase_started_at)
+
         mapping = {
             "name_agnostic": ConversionFieldInput(source_field="name_agnostic"),
             "age_aware": ConversionFieldInput(source_field="age_aware"),
@@ -363,3 +371,13 @@ class TestConvertObjectType(TestInfrahubApp):
         # Merged branches are terminal/read-only and must not be reopened
         refreshed_merged = await Branch.get_by_name(name=merged_branch_name, db=db)
         assert refreshed_merged.status == BranchStatus.MERGED.value
+
+        # A branch whose rebase has not ended keeps the state of its rebase, and needs a rebase once that rebase is undone
+        rebasing = await Branch.get_by_name(name=rebasing_branch_name, db=db)
+        assert rebasing.status == BranchStatus.NEED_REBASE
+        assert rebasing.rebase_started_at == rebase_started_at.to_string()
+        assert rebasing.status_before_rebase == BranchStatus.NEED_REBASE
+        await state_store.restore(branch=rebasing, user_id=SYSTEM_USER_ID)
+        restored = await Branch.get_by_name(name=rebasing_branch_name, db=db)
+        assert restored.status == BranchStatus.NEED_REBASE
+        assert restored.rebase_started_at is None

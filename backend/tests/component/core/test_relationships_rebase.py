@@ -10,6 +10,7 @@ from infrahub.core.node import Node
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
+from tests.helpers.branch_rebase import rebase_branch_graph
 
 
 class DatabaseEdge(NamedTuple):
@@ -168,7 +169,7 @@ class TestRelationshipsWithRebase:
         await car_branch.owner.update(db=db, data=person_jane_main)
         await car_branch.save(db=db)
 
-        await branch_2.rebase(db=db)
+        await rebase_branch_graph(db=db, branch=branch_2)
         updated_branch2 = await Branch.get_by_name(db=db, name=branch_2.name)
         rebase_time = Timestamp(updated_branch2.get_branched_from())
 
@@ -302,7 +303,7 @@ class TestRelationshipsWithRebase:
                 await branch_car.save(db=db)
                 car_person_id_map_branch[car.id] = random_person.id
 
-        await branch_2.rebase(db=db)
+        await rebase_branch_graph(db=db, branch=branch_2)
         updated_branch2 = await Branch.get_by_name(db=db, name=branch_2.name)
         rebase_time = Timestamp(updated_branch2.get_branched_from())
 

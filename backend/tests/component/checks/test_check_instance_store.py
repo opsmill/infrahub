@@ -11,6 +11,7 @@ from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
 from infrahub.core.protocols import CoreCheckInstance
+from tests.helpers.branch_rebase import rebase_branch_graph
 
 from ._base import CheckInstanceStoreTestBase, build_store, read_instances
 
@@ -216,7 +217,7 @@ class TestCheckInstanceStore(CheckInstanceStoreTestBase):
         await branch_instance.save(db=db)
 
         registered_branch = await registry.get_branch(db=db, branch=branch.name)
-        await registered_branch.rebase(db=db)
+        await rebase_branch_graph(db=db, branch=registered_branch)
 
         assert set(await read_instances(db=db, branch=branch, definition_id=definition.definition_id)) == {
             branch_red,

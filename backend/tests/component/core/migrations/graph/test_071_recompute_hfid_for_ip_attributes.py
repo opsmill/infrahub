@@ -14,6 +14,7 @@ from infrahub.core.migrations.shared import MigrationInput
 from infrahub.core.node import Node
 from infrahub.core.schema import AttributeSchema, NodeSchema, SchemaRoot
 from infrahub.database.validation import verify_graph
+from tests.helpers.branch_rebase import rebase_branch_graph
 from tests.helpers.test_app import TestInfrahubApp
 
 if TYPE_CHECKING:
@@ -302,7 +303,7 @@ class TestMigration071(TestInfrahubApp):
         )
 
         # Rebase user branch and run migration there
-        await user_branch.rebase(db=db)
+        await rebase_branch_graph(db=db, branch=user_branch)
         async with db.start_session() as dbs:
             result = await Migration071().execute_against_branch(
                 migration_input=MigrationInput(db=dbs), branch=user_branch

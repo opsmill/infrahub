@@ -73,7 +73,7 @@ class TestRollbackAfterASchemaLoad:
         pre_merge_state = PreMergeState(
             captured_at=Timestamp(),
             target_schema_changed_at=cached_main.schema_changed_at,
-            source_branched_from=source_branch.branched_from,
+            source_branched_from=source_branch.get_branched_from(),
         )
         assert cached_main.active_schema_hash.main != hash_before_load.main
         return _CapturedMain(
@@ -210,7 +210,7 @@ async def test_branch_is_open_and_the_rollback_complete_when_the_lift_of_the_wri
         pre_merge_state=PreMergeState(
             captured_at=Timestamp(),
             target_schema_changed_at=default_branch.schema_changed_at,
-            source_branched_from=source_branch.branched_from,
+            source_branched_from=source_branch.get_branched_from(),
         ),
         application=None,
         user_id="",

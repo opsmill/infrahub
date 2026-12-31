@@ -32,7 +32,7 @@ class PreMergeState:
 
     captured_at: Timestamp
     target_schema_changed_at: str | None
-    source_branched_from: str | None
+    source_branched_from: str
 
 
 class GraphReverter(Protocol):

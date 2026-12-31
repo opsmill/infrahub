@@ -19,6 +19,7 @@ from infrahub.core.schema import AttributeSchema, NodeSchema, RelationshipSchema
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.database import InfrahubDatabase
 from infrahub.database.validation import verify_graph
+from tests.helpers.branch_rebase import rebase_branch_graph
 from tests.helpers.schema import load_schema
 from tests.helpers.test_app import TestInfrahubApp
 
@@ -608,7 +609,7 @@ DETACH DELETE attr
     async def _rebase_and_migrate_branch(
         self, db: InfrahubDatabase, default_branch: Branch, branch: Branch, schemas: list[NodeSchema]
     ) -> None:
-        await branch.rebase(db=db)
+        await rebase_branch_graph(db=db, branch=branch)
         async with db.start_session() as dbs:
             migration = Migration043()
             execution_result = await migration.execute_against_branch(

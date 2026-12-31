@@ -44,7 +44,7 @@ async def read_state(*, started_at: Timestamp | None, lock_holders: dict[str, st
         grace_period_seconds=GRACE_PERIOD_SECONDS,
         lock_namespace=SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE,
     )
-    return await reader.read(branch=BRANCH_NAME, running_apply_started_at=started_at, now=NOW)
+    return await reader.read(branch=BRANCH_NAME, operation_started_at=started_at, now=NOW)
 
 
 @dataclass(frozen=True)
@@ -129,7 +129,7 @@ async def test_read_of_an_unreadable_lock_token_after_the_grace_period_returns_s
         lock_namespace=SCHEMA_CHANGE_STAGED_APPLY_LOCK_NAMESPACE,
     )
 
-    state = await reader.read(branch=BRANCH_NAME, running_apply_started_at=STARTED_BEFORE_THE_GRACE_PERIOD, now=NOW)
+    state = await reader.read(branch=BRANCH_NAME, operation_started_at=STARTED_BEFORE_THE_GRACE_PERIOD, now=NOW)
 
     assert state == StagedApplyState.STOPPED_WITHOUT_LOCK
 
@@ -182,7 +182,7 @@ async def test_read_with_another_lock_namespace_reads_the_lock_of_that_namespace
         lock_namespace=OTHER_LOCK_NAMESPACE,
     )
 
-    state = await reader.read(branch=BRANCH_NAME, running_apply_started_at=STARTED_BEFORE_THE_GRACE_PERIOD, now=NOW)
+    state = await reader.read(branch=BRANCH_NAME, operation_started_at=STARTED_BEFORE_THE_GRACE_PERIOD, now=NOW)
 
     assert state == case.expected
 

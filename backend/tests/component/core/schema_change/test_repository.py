@@ -58,8 +58,8 @@ from tests.component.core.schema_change.helpers import (
     store_applied_schema_change,
     store_failed_apply,
     store_refused_apply,
-    wait_for_a_blocked_transaction,
 )
+from tests.helpers.blocked_transactions import wait_for_a_blocked_transaction
 from tests.helpers.schema_change import (
     BranchHistorySeed,
     MigrationSeed,

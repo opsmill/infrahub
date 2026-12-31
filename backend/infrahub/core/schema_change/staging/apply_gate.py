@@ -61,7 +61,7 @@ class StagedApplyGate:
         state = StagedApplyState.LEFT_RUNNING
         if not holds_apply_lock:
             state = await self.apply_state_reader.read(
-                branch=branch_name, running_apply_started_at=staged.running_apply_started_at, now=self.clock()
+                branch=branch_name, operation_started_at=staged.running_apply_started_at, now=self.clock()
             )
         return GatedStagedSchemaChange(
             staged=staged, refusal=describe_unfinished_apply(branch_name=branch_name, state=state)

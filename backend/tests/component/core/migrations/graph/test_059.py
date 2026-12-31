@@ -19,6 +19,7 @@ from infrahub.core.node import Node
 from infrahub.core.schema import AttributeSchema, NodeSchema, RelationshipSchema, SchemaRoot
 from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
+from tests.helpers.branch_rebase import rebase_branch_graph
 from tests.helpers.schema import load_schema
 from tests.helpers.test_app import TestInfrahubApp
 
@@ -283,7 +284,7 @@ class TestMigration059(TestInfrahubApp):
         # Global branch tag should be fixed
         assert await self._get_display_label(db=db, branch=default_branch, node_id=tag.id) == "important"
 
-        await user_branch.rebase(db=db)
+        await rebase_branch_graph(db=db, branch=user_branch)
 
         # --- Run migration on user branch ---
         async with db.start_session() as dbs:

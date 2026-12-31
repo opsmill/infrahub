@@ -6,6 +6,7 @@ from infrahub import config, lock
 from infrahub.core.diff.coordinator import DiffCoordinator
 from infrahub.core.diff.diff_locker import DiffLocker
 from infrahub.core.diff.repository.repository import DiffRepository
+from infrahub.core.diff.update_requester import BranchDiffUpdateRequester
 from infrahub.core.manager import NodeManager
 from infrahub.core.merge.before_merge_check import UnstoredBeforeMergeCheck
 from infrahub.core.merge.constraints import MergeConstraintValidator
@@ -286,7 +287,7 @@ async def build_before_merge_calculation_runner(
         lock_registry=lock.registry,
         lock_ttl_seconds=SCHEMA_CHANGE_BEFORE_MERGE_RESULT_LOCK_TTL_SECONDS,
         current_schemas=current_schemas,
-        diff_coordinator=diff_coordinator,
+        diff_update_requester=BranchDiffUpdateRequester(diff_coordinator=diff_coordinator),
         diff_locker=DiffLocker(),
         source_branch=source_branch,
         destination_branch=destination_branch,

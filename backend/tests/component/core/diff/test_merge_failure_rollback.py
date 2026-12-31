@@ -147,7 +147,7 @@ class TestRollbackOfAMergeWithSteps:
         pre_merge_state = PreMergeState(
             captured_at=merge_at,
             target_schema_changed_at=default_branch.schema_changed_at,
-            source_branched_from=branch.branched_from,
+            source_branched_from=branch.get_branched_from(),
         )
         first_step_at = merge_at.add(microseconds=1)
         second_step_at = merge_at.add(microseconds=2)

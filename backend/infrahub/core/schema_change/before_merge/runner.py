@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from infrahub.core.branch import Branch
+    from infrahub.core.diff.update_requester import BranchDiffUpdateRequester, UpdatedBranchDiff
     from infrahub.core.schema_change.before_merge.protocols import (
         BeforeMergeCalculationStore,
         BeforeMergeCounter,
@@ -36,8 +37,6 @@ if TYPE_CHECKING:
         BeforeMergeRecordSource,
         BeforeMergeValidator,
         BranchDiffLocker,
-        BranchDiffUpdater,
-        UpdatedBranchDiff,
     )
     from infrahub.core.schema_change.models import SchemaChangeImpact
     from infrahub.core.schema_change.protocols import BranchRegistrySchemaReader
@@ -64,7 +63,7 @@ class BeforeMergeCalculationRunner:
         lock_registry: InfrahubLockRegistry,
         lock_ttl_seconds: int,
         current_schemas: BranchRegistrySchemaReader,
-        diff_coordinator: BranchDiffUpdater,
+        diff_update_requester: BranchDiffUpdateRequester[UpdatedBranchDiff],
         diff_locker: BranchDiffLocker,
         source_branch: Branch,
         destination_branch: Branch,
@@ -79,7 +78,7 @@ class BeforeMergeCalculationRunner:
         self.lock_registry = lock_registry
         self.lock_ttl_seconds = lock_ttl_seconds
         self.current_schemas = current_schemas
-        self.diff_coordinator = diff_coordinator
+        self.diff_update_requester = diff_update_requester
         self.diff_locker = diff_locker
         self.source_branch = source_branch
         self.destination_branch = destination_branch
@@ -127,7 +126,10 @@ class BeforeMergeCalculationRunner:
             # The diff parser skips relationships the worker's registry does not recognize.
             await self.current_schemas.refresh_registry(branch_name=self.destination_branch.name)
             await self.current_schemas.refresh_registry(branch_name=self.source_branch.name)
-            diff = await self._update_diff()
+            # A change that either branch received before this request must be in the result.
+            diff = await self.diff_update_requester.request(
+                base_branch=self.destination_branch, diff_branch=self.source_branch, ends_at_or_after=self.clock()
+            )
 
             stage = SCHEMA_CHANGE_IMPACT_STAGE_READ
             if not await self.repository.set_stage(impact_id=impact_id, stage=stage):
@@ -164,19 +166,6 @@ class BeforeMergeCalculationRunner:
         # Diff, database and checker failures share no narrower type and may expose private data.
         except Exception:  # noqa: BLE001
             await self._fail(impact_id=impact_id, error=_STAGE_ERRORS[stage])
-
-    async def _update_diff(self) -> UpdatedBranchDiff:
-        """Update the diff of the branch, a second time when the first diff ends before this call."""
-        started_at = self.clock()
-        diff = await self.diff_coordinator.update_branch_diff(
-            base_branch=self.destination_branch, diff_branch=self.source_branch
-        )
-        # A request that finds an update running gets the diff of that update, which can end before a change made since.
-        if diff.to_time < started_at:
-            diff = await self.diff_coordinator.update_branch_diff(
-                base_branch=self.destination_branch, diff_branch=self.source_branch
-            )
-        return diff
 
     async def _fail(self, *, impact_id: str, error: str) -> None:
         get_run_logger().exception("Pre-merge calculation %s on branch %s failed", impact_id, self.source_branch.name)

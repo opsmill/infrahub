@@ -13,6 +13,8 @@ from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.ownership.writer import OwnerStatesWrite
 from infrahub.core.query.relationship import GetAllPeersIds
 from infrahub.core.query.resource_manager import IPPoolChangeReserved, NumberPoolChangeReserved
+from infrahub.core.rebase.state_store import RebaseBranchStateStore
+from infrahub.core.registry import registry
 from infrahub.core.relationship import RelationshipManager
 from infrahub.core.schema import NodeSchema
 from infrahub.core.timestamp import Timestamp
@@ -255,9 +257,9 @@ async def convert_object_type(
         active_user_branches = await Branch.get_list(
             db=db, exclude_global=True, exclude_default=True, exclude_terminal=True
         )
+        state_store = RebaseBranchStateStore(db=db, branch_registry=registry)
         for br in active_user_branches:
-            br.status = BranchStatus.NEED_REBASE
-            await br.save(db=db)
+            await state_store.set_status_outside_rebase(branch=br, status=BranchStatus.NEED_REBASE)
             # Registry of other API workers are updated outside the transaction
             await update_branch_registry(db=db, branch=br)
 

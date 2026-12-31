@@ -8,6 +8,7 @@ import pytest
 from neo4j.exceptions import ConnectionAcquisitionTimeoutError, ServiceUnavailable
 from redis.exceptions import ConnectionError as RedisConnectionError
 
+from infrahub.core.diff.update_requester import BranchDiffUpdateRequester
 from infrahub.core.schema_change.before_merge.runner import BeforeMergeCalculationRunner
 from infrahub.core.schema_change.enums import SchemaChangeImpactStatus, SchemaChangeValidationResult
 from infrahub.core.timestamp import Timestamp
@@ -65,7 +66,7 @@ async def run_calculation(*, recorder: CalculationRecorder, lock_registry: Infra
         lock_registry=registry,
         lock_ttl_seconds=LOCK_TTL_SECONDS,
         current_schemas=recorder,
-        diff_coordinator=recorder,
+        diff_update_requester=BranchDiffUpdateRequester(diff_coordinator=recorder),
         diff_locker=RecordingDiffLocker(lock_registry=registry),
         source_branch=recorder.reading.branch,
         destination_branch=recorder.reading.default_branch,

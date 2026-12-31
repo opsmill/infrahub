@@ -6,6 +6,7 @@ from infrahub.core import registry
 from infrahub.core.branch import Branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
+from tests.helpers.branch_rebase import rebase_branch_graph
 from tests.helpers.query_benchmark.data_generator import DataGenerator
 from tests.helpers.query_benchmark.db_query_profiler import InfrahubDatabaseProfiler
 
@@ -114,7 +115,7 @@ class CarWithDiffInSecondBranchGenerator(CarGenerator):
         new_cars = await self.load_cars_with_multiple_rels(nb_cars=nb_elements, branch=self.main_branch)
 
         # Integrate these new cars in diff branch
-        await self.diff_branch.rebase(self.db)
+        await rebase_branch_graph(db=self.db, branch=self.diff_branch)
 
         # Retrieve car nodes from diff branch, including the ones not present in main branch
         # that were created by prior calls to `load_data`

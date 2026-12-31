@@ -9,6 +9,7 @@ from infrahub import config, lock
 from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.diff.model.path import BranchTrackingId
+from infrahub.core.rebase.gate import RebaseGate
 from infrahub.core.registry import registry
 from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus
 from infrahub.core.timestamp import Timestamp
@@ -204,6 +205,7 @@ class BranchMergeOrchestrator:
         Raises:
             StagedSchemaChangeRefusedError: When a schema change is staged on the source branch once the merge holds the
                 global graph lock; nothing was written.
+            MergeRefusedError: When a rebase of the source branch started; the graph was not written.
             MergeFailedError: When the merge fails after its first write, once the rollback has run; the error that
                 caused the failure is its cause.
 
@@ -270,6 +272,7 @@ class BranchMergeOrchestrator:
 
         Raises:
             StagedSchemaChangeRefusedError: When a schema change is staged on the source branch; nothing was written.
+            MergeRefusedError: When a rebase of the source branch started; the graph was not written.
             MergeFailedError: When the merge fails after its first write, once the rollback has run.
 
         """
@@ -493,7 +496,7 @@ class BranchMergeOrchestrator:
             return PreMergeState(
                 captured_at=Timestamp(),
                 target_schema_changed_at=self.destination_branch.schema_changed_at,
-                source_branched_from=self.source_branch.branched_from,
+                source_branched_from=self.source_branch.get_branched_from(),
             )
 
         self.log.info("Destination schema changed since this worker cached it, loading it from the database")
@@ -507,7 +510,7 @@ class BranchMergeOrchestrator:
         return PreMergeState(
             captured_at=Timestamp(),
             target_schema_changed_at=db_branch.schema_changed_at,
-            source_branched_from=self.source_branch.branched_from,
+            source_branched_from=self.source_branch.get_branched_from(),
         )
 
     async def _record_merge_start(self, *, merge_at: Timestamp, user_id: str) -> None:
@@ -516,11 +519,18 @@ class BranchMergeOrchestrator:
         ``merge_started_at`` gives an out-of-process recovery the point to roll the graph back from, and
         the destination's pre-merge ``schema_changed_at`` is captured alongside so recovery can restore
         it after the rollback.
+
+        Raises:
+            MergeRefusedError: When the branch holds the start time of a rebase, for which the database keeps the
+                status of the branch.
+
         """
         self.source_branch.status = BranchStatus.MERGING
         self.source_branch.merge_started_at = merge_at.to_string()
         self.source_branch.pre_merge_destination_schema_changed_at = self.destination_branch.schema_changed_at
         await self.source_branch.save(db=self.db, user_id=user_id)
+        # A rebase can start until this save, which reads its start time from the database.
+        RebaseGate.refuse_merge(branch=self.source_branch)
         self._cache_source_branch()
 
     def _cache_source_branch(self) -> None:

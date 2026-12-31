@@ -465,7 +465,7 @@ class ApplyStateReader(Protocol):
     """Tells whether the apply of the staged schema change of a branch runs, or stopped with its worker."""
 
     async def read(
-        self, *, branch: str, running_apply_started_at: Timestamp | None, now: Timestamp
+        self, *, branch: str, operation_started_at: Timestamp | None, now: Timestamp
     ) -> StagedApplyState: ...
 
 
