@@ -949,7 +949,7 @@ async def validate_artifacts_generation(model: RequestArtifactDefinitionCheck, c
     persist_result=True,
 )
 async def run_generator_as_check(model: RunGeneratorAsCheckModel, context: InfrahubContext) -> ValidatorConclusion:
-    await add_tags(branches=[model.branch_name], nodes=[model.proposed_change], db_change=True)
+    await add_tags(others=model.flow_run_tags, db_change=True)
 
     client = get_client()
     client.request_context = context.to_request_context()

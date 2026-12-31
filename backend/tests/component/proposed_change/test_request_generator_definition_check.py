@@ -622,6 +622,12 @@ class TestRequestGeneratorDefinitionCheck(TestInfrahubAppWithoutLocalWorkflow):
         )
         expected_targets = {generator_dataset[key] for key in case.expected_keys}
         assert self._dispatched_target_ids(workflow_recorder) == expected_targets
+        assert [call["tags"] for call in workflow_recorder.get_execute_calls_for(RUN_GENERATOR_AS_CHECK)] == [
+            [
+                "infrahub.app/branch/feature/generator-test",
+                f"infrahub.app/node/{generator_dataset['proposed_change_id']}",
+            ]
+        ] * len(expected_targets)
 
     @pytest.mark.parametrize("case", GENERATOR_WIDENING_LOG_CASES, ids=lambda case: case.name)
     async def test_widening_warning_names_the_actual_reason(

@@ -6,6 +6,7 @@ from infrahub.core.constants import CheckType
 from infrahub.generators.models import ProposedChangeGeneratorDefinition
 from infrahub.message_bus import InfrahubMessage
 from infrahub.message_bus.types import ProposedChangeArtifactDefinition, ProposedChangeBranchDiff
+from infrahub.workflows.utils import render_tags
 
 
 class BaseProposedChangeWithDiffMessage(InfrahubMessage):
@@ -76,6 +77,11 @@ class RunGeneratorAsCheckModel(BaseModel):
     variables: dict = Field(..., description="Input variables when running the generator")
     validator_id: str = Field(..., description="The ID of the validator")
     proposed_change: str = Field(..., description="The unique ID of the Proposed Change")
+
+    @property
+    def flow_run_tags(self) -> list[str]:
+        """Tags of the flow run, set when the run is created so the flow sends no tag update of its own."""
+        return sorted(render_tags(branches=[self.branch_name], nodes=[self.proposed_change], namespace=False))
 
 
 class RequestGeneratorDefinitionCheck(BaseModel):

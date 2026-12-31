@@ -23,6 +23,7 @@ from . import InfrahubWorkflow, Return
 from .creation_slots import RunCreationSlots
 from .priority import prepare_dispatch
 from .run_follower import FlowRunFollower
+from .tags import resolve_tags
 
 if TYPE_CHECKING:
     from prefect.client.orchestration import PrefectClient
@@ -101,6 +102,7 @@ class WorkflowWorkerExecution(InfrahubWorkflow):
     ) -> Any:
         flow_func = workflow.load_awaited_function()
         parameters = dict(parameters) if parameters is not None else {}
+        tags = resolve_tags(tags=tags, parameters=parameters)
         dispatch_context, work_queue_name = prepare_dispatch(workflow=workflow, context=context, priority=priority)
         inject_context_parameter(func=flow_func, parameters=parameters, context=dispatch_context)
 
@@ -149,6 +151,7 @@ class WorkflowWorkerExecution(InfrahubWorkflow):
     ) -> WorkflowInfo:
         flow_func = workflow.load_function()
         parameters = dict(parameters) if parameters is not None else {}
+        tags = resolve_tags(tags=tags, parameters=parameters)
         dispatch_context, work_queue_name = prepare_dispatch(workflow=workflow, context=context, priority=priority)
         inject_context_parameter(func=flow_func, parameters=parameters, context=dispatch_context)
 

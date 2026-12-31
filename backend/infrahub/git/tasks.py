@@ -1127,7 +1127,7 @@ async def generate_artifact_definition(
 
 @flow(name="artifact-generate", flow_run_name="Generate artifact {model.artifact_name}")
 async def generate_artifact(model: RequestArtifactGenerate) -> None:
-    await add_tags(branches=[model.branch_name], nodes=[model.target_id])
+    await add_tags(others=model.flow_run_tags)
     log = get_run_logger()
     client = get_client()
     client.request_context = model.context.to_request_context()
@@ -2279,7 +2279,7 @@ async def run_check_merge_conflicts(model: CheckRepositoryMergeConflicts) -> Val
     name="git-repository-run-user-check", flow_run_name="Execute user defined Check '{model.name}'", persist_result=True
 )
 async def run_user_check(model: UserCheckData) -> ValidatorConclusion:
-    await add_tags(branches=[model.branch_name], nodes=[model.proposed_change])
+    await add_tags(others=model.flow_run_tags)
 
     log = get_run_logger()
     client = get_client()

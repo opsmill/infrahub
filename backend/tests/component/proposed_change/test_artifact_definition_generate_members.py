@@ -187,6 +187,9 @@ class TestArtifactDefinitionGenerateMembers(TestInfrahubAppWithoutLocalWorkflow)
         # dev1 has no existing artifact (null artifact id); the members path must still generate it,
         # and dev2 is excluded because it is not in the filter.
         assert targets == {dataset["device1_id"]}
+        assert [call["tags"] for call in workflow_recorder.get_submit_calls_for(REQUEST_ARTIFACT_GENERATE)] == [
+            ["infrahub.app/branch/main", f"infrahub.app/node/{dataset['device1_id']}"]
+        ]
 
     async def test_empty_members_generates_all(
         self,
