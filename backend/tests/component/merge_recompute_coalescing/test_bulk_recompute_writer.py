@@ -35,6 +35,7 @@ from infrahub.workflows.catalogue import COMPUTED_ATTRIBUTE_PROCESS_JINJA2
 from tests.adapters.event import MemoryInfrahubEvent
 from tests.adapters.python_target_sources import RecordingPythonTargetResolver
 from tests.adapters.workflow import WorkflowRecorder
+from tests.helpers.db_session_guard import SessionOnlyInfrahubDatabase
 from tests.helpers.merge_recompute.dataset import (
     PROFILE_NODE_KIND,
     PROFILE_PEER_KIND,
@@ -358,6 +359,35 @@ async def test_dispatch_returns_without_writing_when_branch_is_gone(
     reloaded = await NodeManager.get_one(db=db, id=node.id, branch=default_branch)
     assert reloaded is not None
     assert await reloaded.get_display_label(db=db) != "ignored"
+
+
+async def test_dispatch_on_a_shared_database_looks_up_the_branch_on_a_session_of_its_own(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+) -> None:
+    await load_profile_schema(db=db)
+    node = await _make_node(db=db, branch=default_branch, name="n1", peer_name="p1")
+    event_recorder = MemoryInfrahubEvent()
+    dispatcher = _dispatcher(
+        db=SessionOnlyInfrahubDatabase.from_db(db),
+        event_service=event_recorder,
+        workflow=WorkflowRecorder(),
+        schema_branch=registry.schema.get_schema_branch(name=default_branch.name),
+        coalesced=False,
+    )
+
+    @flow(name="test-dispatch-shared-database")
+    async def _run() -> list[WrittenNode]:
+        return await dispatcher.dispatch(
+            writes=[AttributeValueWrite(node_id=node.id, field=DISPLAY_LABEL_ATTRIBUTE_NAME, value="ignored")],
+            branch_name="branch-that-is-not-in-the-registry",
+            context=_event_context(),
+            recompute_depth=0,
+        )
+
+    assert await _run() == []
+    assert event_recorder.events == []
 
 
 async def test_dispatch_live_path_stamps_live_and_does_not_chain(
