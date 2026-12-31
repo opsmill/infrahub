@@ -20,11 +20,11 @@ if TYPE_CHECKING:
 
 
 class ObjectByIdResolver:
-    """Load the objects the fields of one request name by id, in batches, each object once.
+    """Load the nodes that the fields of one request name by id, together for all nodes of a page.
 
-    One loader serves every field read with the same branch, time and sub-selection, whichever field it
-    is, so a page of objects costs one read for everything its fields name, and an object named by
-    several fields is loaded once.
+    Fields with the same branch, time and sub-selection share their reads, so a node that several of these fields name
+    is read once. A node whose requested `hfid` or `display_label` has no stored value is read a second time, with
+    the attributes and the peers that this label uses.
     """
 
     def __init__(self) -> None:
