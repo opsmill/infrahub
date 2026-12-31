@@ -51,7 +51,7 @@ overrides:
   playwright-core: 1.60.0
   '@betterer/betterer>simple-git': ^4.0.2
   monaco-editor>dompurify: ^3.5.1
-  '@joshwooding/vite-plugin-react-docgen-typescript': ^0.9.1
+  '@joshwooding/vite-plugin-react-docgen-typescript@<0.9.1': ^0.9.1
   minimatch@>=7.0.0 <11.0.8: ^11.0.8
 
 importers:
