@@ -7,10 +7,16 @@ database object that every flow run and every request in a process shares.
 
 ## Run queries only on a session you opened
 
-Code runs queries only on a `db` that `start_session()` or `start_transaction()` returned. A flow or an endpoint
-opens the session at its top and passes that `db` to every component it builds. A component that holds the shared
-object for its whole life opens a session for each unit of work, as `LeaseRenewer` in
-`backend/infrahub/git/writeback/store.py` does.
+Code runs queries only on a `db` that `start_session()` or `start_transaction()` returned. A flow opens the
+session at its top, and a REST endpoint receives an open one from `Depends(get_db)`; both pass that `db` to every
+component they build.
+
+Two kinds of component open a session of their own for each unit of work:
+
+- A component that holds the shared object, such as `InfrahubComponent` in
+  `backend/infrahub/services/component.py`, which lives as long as the process
+- A component that queries while other code uses the flow's session, such as `LeaseRenewer` in
+  `backend/infrahub/git/writeback/store.py`
 
 ```python
 # ✅ Good - the flow opens a session and the component runs its queries on it
@@ -21,12 +27,11 @@ async def send_report() -> None:
         gatherer = build_report_gatherer(db=db)
         await gatherer.gather()
 
-# ✅ Good - a long-lived component opens a session for each unit of work
-class LeaseRenewer:
-    async def renew_lease(self, *, repository_id: str, lease_id: str) -> None:
-        async with self.db.start_session() as session:
-            store = WritebackIntentStore(db=session, ...)
-            await store.renew_lease(repository_id=repository_id, lease_id=lease_id)
+# ✅ Good - a component that holds the shared object opens a session for each unit of work
+class InfrahubComponent:
+    async def refresh_schema_hash(self, branches: list[str] | None = None) -> None:
+        async with self.db.start_session(read_only=True) as safe_db:
+            ...  # every query of the refresh runs on safe_db
 
 # ❌ Bad - the component runs its queries on the object every flow run in the worker shares
 @flow(name="send-report")
@@ -35,8 +40,7 @@ async def send_report() -> None:
     await gatherer.gather()
 ```
 
-The flow and builder names in the first and last examples are placeholders. Passing the shared object into a
-component is correct only when the component opens a session from it before each query.
+The flow and builder names in the first and last examples are placeholders.
 
 ## One object per process
 
@@ -58,7 +62,7 @@ then runs on the session that all direct queries use. `start_session()` always o
 
 ## A worker runs several flow runs at the same time
 
-A task worker runs every flow run it starts in its own event loop, and runs any number of them at once (see
+A task worker runs every flow run in its main event loop, and runs any number of them at once (see
 [Task Workers](task-workers.md#bounded-submission)). The API server likewise handles many requests at once in one
 event loop. A Neo4j session drives a single connection and cannot serve two coroutines at once, so two flow runs
 that query the shared object directly at the same time share one connection. One of them raises

@@ -15,15 +15,15 @@ A finding about behavior cites `file:line` in the source, not an inference from 
 
 ## Scope
 
-- Report what this pull request introduces or makes reachable. Do not report a defect in code the
-  pull request does not change, unless the change makes it reachable or worse.
+- Report what this pull request introduces, makes reachable or makes worse, not other defects in code
+  it does not change.
 - List at most three older defects at the end of the summary, marked as older and never Important.
 
 ## Do not report
 
 - What CI already checks: ruff, ty, mypy, Biome, rumdl, vale and stale generated files
-- The generated files listed under "Generated Files" in `AGENTS.md`. CI fails when one of them
-  differs from what the generator produces, so it catches a manual edit.
+- The files listed under "Generated Files" in `AGENTS.md`: CI fails when one differs from the
+  generator's output
 - Changes inside the `python_sdk/` and `frontend/packages/schema-visualizer/` submodules
 
 ## Name in the summary
@@ -47,9 +47,9 @@ Also name:
   See [Database Indexes](dev/knowledge/backend/database-indexes.md#add-a-missing-index).
 - A change that adds or alters a database query, or changes per-request work (a loop of database
   calls, batching, caching, or cost that grows with stored data), without a benchmark that covers
-  the changed path, unless it only renames, moves or reformats a query. Accept a benchmark in
-  `backend/tests/query_benchmark/` when the description says why it cannot run in CI. See
-  [Writing benchmarks](dev/guides/backend/writing-benchmarks.md).
+  the changed path (`dev/guides/backend/writing-benchmarks.md`), unless it only renames, moves or
+  reformats a query. Accept a benchmark in `backend/tests/query_benchmark/` when the description
+  says why it cannot run in CI.
 
 ## Never accept (Important)
 
@@ -88,20 +88,19 @@ Follow each through the new code and report:
   reads, declared in the same change.
 - **Row order** (`dev/knowledge/backend/cypher-runtimes.md`): when a result depends on row order
   (`head(collect())` after `ORDER BY`, a `LIMIT` that keeps the first rows), the `ORDER BY` is
-  directly before the clause that uses the order. A test or fixture that sets the parallel runtime
+  directly before the clause that uses it. A test or fixture that sets the parallel runtime
   is Important.
 - **Kept rows**: a list that is cut to a maximum or stored for paging is sorted first, in Python as
   well as in Cypher.
 - **Query cost**: a query that starts from a value many namespaces or branches share, or an index
   hint next to a label that lets Neo4j scan every vertex of that label.
-- **Queries per item** (`dev/guidelines/backend/checklist.md`, "N+1 query patterns"): the same
-  query made once per item in a loop, when one set-based query would do. Important when the loop
-  is unbounded.
+- **Queries per item** (`dev/guidelines/backend/checklist.md`, "N+1 query patterns"): one query per
+  item in a loop, when one set-based query would do. Important when the loop is unbounded.
 - **Database sessions** (`dev/knowledge/backend/database-sessions.md`): a query, also in a component,
   that runs on `get_database()`, `app.state.db` or `service.database` itself, not on a session.
 - **Exceptions** (`dev/guidelines/backend/exceptions.md`): a bare `except:` or a broad
-  `except Exception` without a comment that says why no narrower type works; an exception
-  silenced with `pass`; `asyncio.CancelledError` counted as a success.
+  `except Exception` without a comment on why no narrower type works; an exception silenced with
+  `pass`; `asyncio.CancelledError` counted as a success.
 - **Failed runs** (`dev/knowledge/backend/async-tasks.md`): a caller that waits on a run receives its
   final state or its error, and nothing deletes the run first.
 - **Settings** (`backend/AGENTS.md`): a new `INFRAHUB_*` setting is missing from the
@@ -114,7 +113,7 @@ Follow each through the new code and report:
 
 A new parameter, kind or fix reaches every implementation and caller of the same interface. Name a
 missed one by `file:line`, even outside the diff. Important when this pull request creates the gap
-and the gap breaks behavior.
+and it breaks behavior.
 
 ## Tests
 
@@ -133,7 +132,7 @@ From `dev/guidelines/backend/testing.md`:
 ## Pull request
 
 - A user-visible change, UI styling included, has a towncrier fragment in `changelog/`. Agent-doc,
-  CI-config and test-only changes do not need one. A missing fragment is a Nit.
+  CI-config and test-only changes need none. A missing fragment is a Nit.
 - The title follows `<type>: <short description> [<issue reference>]`
   (`dev/guidelines/pull-requests.md`). A wrong title is a Nit.
 
@@ -141,8 +140,7 @@ From `dev/guidelines/backend/testing.md`:
 
 For a change users can see in the UI, API, CLI or docs, report:
 
-- Product: the pull request does more than one thing, or leaves out something its linked issue asks
-  for.
+- Product: the pull request does more than one thing, or omits something its linked issue asks for.
 - User: an empty state, error message or permission denial that does not tell the user what happened
   and what to do next.
 
@@ -150,8 +148,8 @@ For a change users can see in the UI, API, CLI or docs, report:
 
 - A control shown on hover also works by touch and by keyboard, and an overlay does not block the
   link under it.
-- Loading, error, signed-out and empty states are distinct. A refetch in progress keeps the
-  loaded data on screen, and scrolling requests each page of results once.
+- Loading, error, signed-out and empty states are distinct. A refetch keeps the loaded data
+  on screen, and scrolling requests each page of results once.
 - Typing or scrolling does not re-render every row of a list that has no size limit.
 - A message states only what the response confirms, and appears where the user can see it.
 
@@ -161,7 +159,7 @@ In a frontend change, look for a UI block that now exists more than once
 (`dev/guidelines/frontend/component-patterns.md`):
 
 - A new block that repeats an existing one with different values, such as another kind, action or
-  tab. Report it as a Nit and name the existing one by `file:line`.
+  tab: a Nit that names the existing one by `file:line`.
 - A change to a block that other files repeat. Search for its test ID, label, class string and
   rarely imported components or hooks. Rate a missed copy like any other behavior finding, and the
   same edit made by hand in several copies as a Nit.
