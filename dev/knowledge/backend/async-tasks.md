@@ -206,7 +206,7 @@ Workflows receive metadata tags for organization and filtering:
 |-----|--------|---------|
 | Namespace | `infrahub.app` | Base namespace for all tags |
 | Branch | `infrahub.app/branch/{name}` | Associate with specific branch |
-| Deleted branch | `infrahub.app/deleted-branch/{name}` | Name the deleted branch that a settled run belonged to |
+| Deleted branch | `infrahub.app/deleted-branch/{name}` | Name the deleted branch that a run belonged to, or whose deletion started the run |
 | Node | `infrahub.app/node/{id}` | Associate with specific node |
 | Workflow Type | `infrahub.app/workflow-type/{type}` | Categorize by type |
 | Database Change | `infrahub.app/database-change` | Flag database-modifying workflows |
