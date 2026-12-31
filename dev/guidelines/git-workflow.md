@@ -93,9 +93,21 @@ cd python_sdk
 git fetch --tags origin
 git checkout v1.10.0      # or desired version/commit
 cd ..
-git add python_sdk
+uv lock                   # changes uv.lock only when the SDK's requirements changed
+git add python_sdk uv.lock
 git commit -m "chore: update python_sdk to v1.10.0"
 ```
+
+Run `uv lock` after every change of the pointer, a resolved submodule conflict included. The
+`sdk-requirements` dependency group in the root `pyproject.toml` makes `uv lock` resolve the SDK's
+requirements together with Infrahub's pins, so `uv lock` fails when they contradict each other.
+
+- Check out the submodule before you run `uv lock` or `uv sync`: both read
+  `python_sdk/pyproject.toml` and fail on an empty `python_sdk/` directory, unless `uv sync` gets
+  `--frozen`.
+- Add a requirement that only the SDK declares to `[project].dependencies` too: `uv lock` locks it
+  and `uv sync --all-groups` installs it, but `uv sync --no-dev`, which the container image build
+  runs, does not.
 
 ### Resolve Submodule Conflicts
 

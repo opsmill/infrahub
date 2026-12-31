@@ -81,10 +81,7 @@ async def test_overlapping_fields_budget_rejects_repeated_inline_fragments() -> 
     )
 
     assert result.data is None
-    assert [error.message for error in result.errors or []] == [
-        "Query is too complex to validate for overlapping fields: exceeded 250000 field comparisons."
-        " Validation was aborted."
-    ]
+    assert [error.message for error in result.errors or []] == ["Validation aborted."]
 
 
 async def test_schema_is_released_after_executing_queries() -> None:
