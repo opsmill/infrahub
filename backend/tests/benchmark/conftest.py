@@ -262,8 +262,8 @@ async def run_graphql(
 ) -> Callable[..., Any]:
     """Run a GraphQL operation once to check it, warm it up, then measure it.
 
-    The first run must return data and no error, so that a benchmark whose operation is rejected
-    fails instead of timing the error path. `check` receives the data of that first run.
+    The first run must return data and `expected_errors` errors, so that a benchmark whose operation is
+    rejected fails instead of timing the error path. `check` receives the data of that first run.
 
     A GraphQL context keeps the relationships that it has read. With `new_context`, each run gets a
     context of its own, so that a benchmark of relationships reads them from the database every time.
@@ -274,6 +274,7 @@ async def run_graphql(
         check: Callable[[dict[str, Any]], None],
         variables: dict[str, Any] | None = None,
         new_context: bool = False,
+        expected_errors: int = 0,
     ) -> None:
         benchmark_branch.update_schema_hash()
         gql_params = exec_async(prepare_graphql_params, db=db, branch=benchmark_branch)
@@ -292,7 +293,7 @@ async def run_graphql(
 
         execute = execute_in_new_context if new_context else graphql
         result = exec_async(execute, **arguments)
-        assert result.errors is None, result.errors
+        assert len(result.errors or []) == expected_errors, result.errors
         assert result.data
         check(result.data)
 
