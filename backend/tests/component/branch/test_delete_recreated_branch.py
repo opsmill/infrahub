@@ -19,6 +19,7 @@ from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
 from infrahub.core.registry import registry
 from infrahub.core.schema.schema_branch import SchemaBranch
+from infrahub.core.schema_change.factory import build_schema_change_repository
 from infrahub.database import InfrahubDatabase
 from infrahub.dependencies.registry import get_component_registry
 from infrahub.exceptions import BranchNotFoundError
@@ -55,7 +56,9 @@ async def test_deletion_that_starts_after_the_branch_was_created_again_is_refuse
 ) -> None:
     """A deletion can wait in the queue while another one completes and a user creates the branch again."""
     requested = await _create_branch_with_person(db=db, person_name="Requested")
-    await BranchDataDeleter(db=db, batch_size=5).delete(branch=requested)
+    await BranchDataDeleter(db=db, batch_size=5, schema_change_records=build_schema_change_repository(db=db)).delete(
+        branch=requested
+    )
     recreated = await _create_branch_with_person(db=db, person_name="Recreated")
     context = InfrahubContext.init(
         branch=default_branch, account=AccountSession(account_id=str(uuid4()), auth_type=AuthType.NONE)
@@ -86,7 +89,7 @@ async def test_deletion_that_loaded_the_branch_before_another_one_completed_keep
     requested.status = BranchStatus.DELETING
     await requested.save(db=db)
     loaded_by_second_deletion = await Branch.get_by_name(db=db, name=BRANCH_NAME, ignore_deleting=False)
-    deleter = BranchDataDeleter(db=db, batch_size=5)
+    deleter = BranchDataDeleter(db=db, batch_size=5, schema_change_records=build_schema_change_repository(db=db))
     await deleter.delete(branch=requested)
     recreated = await _create_branch_with_person(db=db, person_name="Recreated")
     component_registry = get_component_registry()

@@ -12,6 +12,7 @@ from infrahub.core.branch import Branch
 from infrahub.core.branch.data_deleter import BranchDataDeleter, BranchDeleteResult
 from infrahub.core.diff.coordinator import DiffCoordinator
 from infrahub.core.initialization import create_branch
+from infrahub.core.schema_change.factory import build_schema_change_repository
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
 from infrahub.dependencies.registry import build_component_registry, get_component_registry
@@ -46,7 +47,7 @@ def test_branch_delete(benchmark: BenchmarkFixture, db: InfrahubDatabase, fleet:
     """Delete a branch that recolors 20 cars and adds 10 cars. Each round deletes a branch that its setup created."""
     loop = asyncio.get_event_loop()
     names = (f"deleted-branch-{index}" for index in itertools.count())
-    deleter = BranchDataDeleter(db=db, batch_size=1000)
+    deleter = BranchDataDeleter(db=db, batch_size=1000, schema_change_records=build_schema_change_repository(db=db))
     results: list[BranchDeleteResult] = []
 
     def prepare() -> tuple[tuple[Branch], dict[str, Any]]:

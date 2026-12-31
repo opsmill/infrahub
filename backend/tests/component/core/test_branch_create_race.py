@@ -17,6 +17,7 @@ from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.initialization import create_branch
 from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.schema.schema_branch import SchemaBranch
+from infrahub.core.schema_change.factory import build_schema_change_repository
 from infrahub.database import InfrahubDatabase
 from infrahub.exceptions import BranchNotFoundError, ValidationError
 from infrahub.graphql.mutations.models import BranchCreateModel
@@ -147,6 +148,9 @@ class TestBranchCreateRaceCondition:
             ),
             event_service=event_service,
             workflow=WorkflowRecorder(),
+            branch_status_checker=BranchStatusChecker(
+                db=db, merge_write_blocker=MergeWriteBlocker(cache=MemoryCache())
+            ),
         )
         deleting_branch = await create_branch(branch_name=branch_model.name, db=db)
         deleting_branch.status = BranchStatus.DELETING
@@ -162,7 +166,9 @@ class TestBranchCreateRaceCondition:
         with pytest.raises(BranchNotFoundError):
             await Branch.get_by_name(db=db, name=branch_model.name)
 
-        await BranchDataDeleter(db=db, batch_size=5).delete(branch=deleting_branch)
+        await BranchDataDeleter(
+            db=db, batch_size=5, schema_change_records=build_schema_change_repository(db=db)
+        ).delete(branch=deleting_branch)
         await creator.create(model=branch_model, context=context)
 
         created = await Branch.get_by_name(db=db, name=branch_model.name)
@@ -188,6 +194,9 @@ class TestBranchCreateRaceCondition:
             ),
             event_service=MemoryInfrahubEvent(),
             workflow=WorkflowRecorder(),
+            branch_status_checker=BranchStatusChecker(
+                db=db, merge_write_blocker=MergeWriteBlocker(cache=MemoryCache())
+            ),
         )
 
         with pytest.raises(ValidationError, match=rf"^The branch {branch_model.name} already exists$"):

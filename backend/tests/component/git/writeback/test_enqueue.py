@@ -1159,7 +1159,9 @@ async def test_a_branch_deletion_keeps_the_remote_branch_while_a_queued_merge_co
     repository = cloned_repository
     repository.remote.create_branch(SOURCE_BRANCH)
     await repository.clone.fetch()
-    await BranchDataDeleter(db=db, batch_size=100).delete(branch=repository.source_branch)
+    await BranchDataDeleter(db=db, batch_size=100, schema_change_records=build_schema_change_repository(db=db)).delete(
+        branch=repository.source_branch
+    )
     store = build_store(db=db, default_branch=default_branch)
     entry = pending_merge(entry_id=str(uuid4()), source_git_branch=case.queued_git_branch)
     queued = await store.enqueue(repository_id=repository.id, entry=entry, widen=False)
@@ -1219,7 +1221,9 @@ async def test_a_branch_deletion_keeps_the_remote_branch_of_a_branch_created_aga
     repository = cloned_repository
     repository.remote.create_branch(SOURCE_BRANCH)
     await repository.clone.fetch()
-    await BranchDataDeleter(db=db, batch_size=100).delete(branch=repository.source_branch)
+    await BranchDataDeleter(db=db, batch_size=100, schema_change_records=build_schema_change_repository(db=db)).delete(
+        branch=repository.source_branch
+    )
     await create_branch(branch_name=SOURCE_BRANCH, db=db, sync_with_git=True)
     bus = BusRecorder()
 

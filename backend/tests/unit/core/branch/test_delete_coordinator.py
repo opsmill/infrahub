@@ -67,8 +67,8 @@ class LostLock(InfrahubLock):
 
 
 class LostLockRegistry(InfrahubLockRegistry):
-    def _create_lock(self, name: str, in_multi: bool, metrics: bool, ttl: int | None) -> InfrahubLock:
-        return LostLock(name=name, connection=self.connection, in_multi=in_multi, metrics=metrics, ttl=ttl)
+    def _create_lock(self, name: str, in_multi: bool, metrics: bool, ttl: int | None, renew: bool) -> InfrahubLock:
+        return LostLock(name=name, connection=self.connection, in_multi=in_multi, metrics=metrics, ttl=ttl, renew=renew)
 
 
 class RecordingDiffFreezer:
