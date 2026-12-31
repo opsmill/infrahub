@@ -1,5 +1,7 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 
+import { displayQueryStaleTime } from "@/shared/api/query-stale-time";
+
 import {
   type GetEventDetailsParams,
   getEventDetails,
@@ -11,6 +13,7 @@ export function getEventDetailsQueryOptions({ id }: GetEventDetailsParams) {
     queryFn: () => {
       return getEventDetails({ id });
     },
+    staleTime: displayQueryStaleTime,
   });
 }
 

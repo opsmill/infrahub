@@ -10,7 +10,6 @@ import type { AttributeSchema, RelationshipSchema } from "@/entities/schema/doma
 
 export type AddAttributesToRequestOptions = {
   withMetadata?: boolean;
-  relationshipFragment?: Record<string, string>;
 };
 
 type QueryAsJSON = { [key: string]: boolean | QueryAsJSON };
@@ -63,14 +62,13 @@ export const addAttributesToRequest = (
 
 export const addRelationshipsToRequest = (
   relationships: Array<RelationshipSchema>,
-  { relationshipFragment, withMetadata }: AddAttributesToRequestOptions = {}
+  { withMetadata }: AddAttributesToRequestOptions = {}
 ) => {
   const baseFragment = {
     node: {
       id: true,
       hfid: true,
       display_label: true,
-      ...(relationshipFragment ?? {}),
     },
     ...(withMetadata && {
       properties: {

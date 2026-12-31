@@ -47,7 +47,11 @@ export function useStartMergeCheck(
     );
   };
   const refreshAfterRebase = async () => {
-    await client.invalidateQueries({ queryKey: schemaChangesQueryKeys.branch(branchName) });
+    // The end of a rebase refetches every query on screen, so this waits for those requests instead of repeating them.
+    await client.refetchQueries(
+      { queryKey: schemaChangesQueryKeys.branch(branchName), fetchStatus: "fetching" },
+      { cancelRefetch: false }
+    );
     if (!result || calculate.isPending || isWaitingForCheck) return;
 
     const refreshed = client.getQueryState(

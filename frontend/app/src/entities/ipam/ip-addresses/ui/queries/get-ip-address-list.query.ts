@@ -9,13 +9,15 @@ import { useTimeFrameDate } from "@/shared/routing/time-frame-provider";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import { IP_ADDRESS_GENERIC } from "@/entities/ipam/ip-addresses/domain/model/ip-address";
+import { getIpAddressAttributesVisibleInListView } from "@/entities/ipam/ip-addresses/domain/rules/get-ip-address-attributes-visible-in-list-view";
+import { getIpAddressRelationshipsVisibleInListView } from "@/entities/ipam/ip-addresses/domain/rules/get-ip-address-relationships-visible-in-list-view";
 import {
   type GetIpAddressListParams,
   getIpAddressList,
 } from "@/entities/ipam/ip-addresses/domain/use-cases/get-ip-address-list";
 import { shouldExcludeIpAvailability } from "@/entities/ipam/ip-availability/domain/rules/should-exclude-ip-availability";
 import { useObjectsCount } from "@/entities/nodes/object/ui/queries/get-objects-count.query";
-import { objectQueryKeys } from "@/entities/nodes/object/ui/queries/object.query-keys";
+import { getNames, objectQueryKeys } from "@/entities/nodes/object/ui/queries/object.query-keys";
 
 type GetIpAddressListInfiniteQueryParams = Omit<GetIpAddressListParams, keyof PaginationParams>;
 
@@ -25,7 +27,19 @@ export function getIpAddressListInfiniteQueryOptions(
 ) {
   return infiniteQueryOptionsWithOptimizedPageSize(
     {
-      queryKey: objectQueryKeys.list({ ...params, objectKind: params.schema.kind! }),
+      queryKey: objectQueryKeys.list({
+        ...params,
+        objectKind: params.schema.kind!,
+        request: {
+          name: "ip-addresses",
+          attributes: getNames(
+            getIpAddressAttributesVisibleInListView(params.schema.attributes ?? [])
+          ),
+          relationships: getNames(
+            getIpAddressRelationshipsVisibleInListView(params.schema.relationships ?? [])
+          ),
+        },
+      }),
       queryFn: ({ pageParam }) =>
         getIpAddressList({
           ...params,

@@ -7,17 +7,13 @@ import {
 } from "@/entities/branches/domain/use-cases/merge-branch";
 import { branchesQueryKeys } from "@/entities/branches/ui/queries/branch.query-keys";
 import { isCurrentBranchAction } from "@/entities/branches/ui/queries/is-current-branch-action";
+import { refreshQueriesAfterTask } from "@/entities/branches/ui/queries/refresh-queries-after-task";
 import { toastMergeProblem } from "@/entities/branches/ui/toast-merge-problem";
 import { tasksQueryKeys } from "@/entities/tasks/ui/queries/tasks.query-keys";
 import { waitForTaskResult } from "@/entities/tasks/ui/queries/wait-for-task-end";
 
 export function useMergeBranch() {
   const queryClient = useQueryClient();
-
-  function refreshBranches() {
-    queryClient.invalidateQueries({ queryKey: branchesQueryKeys.all });
-    queryClient.invalidateQueries({ queryKey: branchGitStatusQueryKeys.all });
-  }
 
   return useMutation({
     mutationFn: async (params: MergeBranchParams) => {
@@ -28,7 +24,8 @@ export function useMergeBranch() {
     onSuccess: ({ taskId }, params) => {
       if (!isCurrentBranchAction(queryClient, params)) return;
       const { branchName } = params;
-      refreshBranches();
+      queryClient.invalidateQueries({ queryKey: branchesQueryKeys.all });
+      queryClient.invalidateQueries({ queryKey: branchGitStatusQueryKeys.all });
       queryClient.invalidateQueries({ queryKey: tasksQueryKeys.all });
       if (!taskId) return;
 
@@ -36,7 +33,7 @@ export function useMergeBranch() {
       waitForTaskResult(queryClient, taskId).then((result) => {
         if (result === "interrupted") return;
         if (result === "failed" || result === "unknown") toastMergeProblem(branchName, result);
-        refreshBranches();
+        refreshQueriesAfterTask(queryClient, taskId);
       });
     },
   });

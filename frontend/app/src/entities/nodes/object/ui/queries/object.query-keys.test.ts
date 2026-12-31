@@ -1,3 +1,4 @@
+import { hashKey } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 
 import type { Filter } from "@/entities/nodes/filters/domain/model/filter";
@@ -42,8 +43,7 @@ describe("objectQueryKeys", () => {
     expect(result).toEqual(["objects", "branchName", params.atDate, "RandomKind"]);
   });
 
-  it("returns query key for list including filters and sort", () => {
-    // GIVEN
+  describe("list", () => {
     const filters: Filter[] = [{ name: "include_available", value: "true" }];
     const sort: Sort[] = [{ field: "name__value", direction: "ASC" }];
     const params = {
@@ -52,69 +52,38 @@ describe("objectQueryKeys", () => {
       objectKind: "RandomKind",
       filters,
       sort,
+      request: { attributes: ["name", "status"], relationships: ["tags"] },
     };
 
-    // WHEN
-    const result = objectQueryKeys.list(params);
+    it("includes the filters, the sort and what the list requests", () => {
+      // WHEN
+      const result = objectQueryKeys.list(params);
 
-    // THEN
-    expect(result).toEqual(["objects", "branchName", params.atDate, "RandomKind", filters, sort]);
-  });
+      // THEN
+      expect(result).toEqual([
+        "objects",
+        "branchName",
+        params.atDate,
+        "RandomKind",
+        "list",
+        {
+          filters,
+          sort,
+          request: { attributes: ["name", "status"], relationships: ["tags"] },
+        },
+      ]);
+    });
 
-  it("returns query key for list unchanged when revealedFields is absent or empty, so existing caches stay valid", () => {
-    // GIVEN
-    const filters: Filter[] = [{ name: "include_available", value: "true" }];
-    const sort: Sort[] = [{ field: "name__value", direction: "ASC" }];
-    const params = {
-      branchName: "branchName",
-      atDate: new Date("2024-01-01"),
-      objectKind: "RandomKind",
-      filters,
-      sort,
-    };
-
-    // WHEN
-    const withoutRevealedFields = objectQueryKeys.list(params);
-    const withEmptyRevealedFields = objectQueryKeys.list({ ...params, revealedFields: [] });
-
-    // THEN
-    expect(withoutRevealedFields).toEqual([
-      "objects",
-      "branchName",
-      params.atDate,
-      "RandomKind",
-      filters,
-      sort,
-    ]);
-    expect(withEmptyRevealedFields).toEqual(withoutRevealedFields);
-  });
-
-  it("returns query key for list including revealedFields, so a revealed column never reads a page fetched without it", () => {
-    // GIVEN
-    const filters: Filter[] = [{ name: "include_available", value: "true" }];
-    const sort: Sort[] = [{ field: "name__value", direction: "ASC" }];
-    const params = {
-      branchName: "branchName",
-      atDate: new Date("2024-01-01"),
-      objectKind: "RandomKind",
-      filters,
-      sort,
-      revealedFields: ["internal_note"],
-    };
-
-    // WHEN
-    const result = objectQueryKeys.list(params);
-
-    // THEN
-    expect(result).toEqual([
-      "objects",
-      "branchName",
-      params.atDate,
-      "RandomKind",
-      filters,
-      sort,
-      ["internal_note"],
-    ]);
+    it.each([
+      ["another attribute", { attributes: ["name"], relationships: ["tags"] }],
+      ["another relationship", { attributes: ["name", "status"], relationships: [] }],
+      ["the metadata of each field", { ...params.request, options: { withMetadata: true } }],
+      ["another GraphQL query", { ...params.request, name: "ip-addresses" }],
+    ])("differs between two lists when one requests %s", (_, request) => {
+      expect(hashKey(objectQueryKeys.list({ ...params, request }))).not.toBe(
+        hashKey(objectQueryKeys.list(params))
+      );
+    });
   });
 
   it("returns query key for count without sort, since sort never changes the row count", () => {

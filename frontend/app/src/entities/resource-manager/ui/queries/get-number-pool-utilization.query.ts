@@ -1,5 +1,6 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 
+import { displayQueryStaleTime } from "@/shared/api/query-stale-time";
 import { useTimeFrameDate } from "@/shared/routing/time-frame-provider";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
@@ -14,6 +15,7 @@ export function getNumberPoolUtilizationQueryOptions(params: GetNumberPoolUtiliz
   return queryOptions({
     queryKey: resourceManagerQueryKeys.numberPoolUtilization(params),
     queryFn: () => getNumberPoolUtilization(params),
+    staleTime: displayQueryStaleTime,
   });
 }
 

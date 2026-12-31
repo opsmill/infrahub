@@ -1,5 +1,6 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 
+import { displayQueryStaleTime } from "@/shared/api/query-stale-time";
 import type { QueryConfig } from "@/shared/api/types";
 
 import {
@@ -12,6 +13,7 @@ export function getFilesDiffQueryOptions({ branchName }: GetFilesDiffParams) {
   return queryOptions({
     queryKey: filesDiffKeys.list(branchName),
     queryFn: () => getFilesDiff({ branchName }),
+    staleTime: displayQueryStaleTime,
   });
 }
 

@@ -1,5 +1,6 @@
 import { infiniteQueryOptions, useInfiniteQuery } from "@tanstack/react-query";
 
+import { displayQueryStaleTime } from "@/shared/api/query-stale-time";
 import { useTimeFrameDate } from "@/shared/routing/time-frame-provider";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
@@ -18,6 +19,7 @@ export function getIpPoolAllocationsInfiniteQueryOptions(params: GetIpPoolAlloca
     queryKey: resourceManagerQueryKeys.ipPoolAllocations(params),
     queryFn: ({ pageParam }) =>
       getIpPoolAllocations({ ...params, offset: pageParam, limit: IP_POOL_ALLOCATIONS_PAGE_SIZE }),
+    staleTime: displayQueryStaleTime,
     initialPageParam: 0,
     getNextPageParam: (lastPage, _, lastPageParam) => {
       const nextPageParam = lastPageParam + IP_POOL_ALLOCATIONS_PAGE_SIZE;

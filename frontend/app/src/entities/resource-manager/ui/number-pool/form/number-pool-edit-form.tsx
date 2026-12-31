@@ -12,21 +12,22 @@ import { useUpdateObjectMutation } from "@/entities/nodes/object/ui/queries/upda
 import { NUMBER_POOL_KIND } from "@/entities/resource-manager/domain/model/pool";
 import type { NumberPoolFormData } from "@/entities/resource-manager/ui/number-pool/form/number-pool-form";
 import { NumberPoolForm } from "@/entities/resource-manager/ui/number-pool/form/number-pool-form";
-import { useGetNumberPool } from "@/entities/resource-manager/ui/queries/get-number-pool.query";
+import { useGetNumberPoolForEditing } from "@/entities/resource-manager/ui/queries/get-number-pool.query";
 
 export interface NumberPoolEditFormProps extends Pick<NodeFormProps, "onSuccess" | "onCancel"> {
   poolId: string;
 }
 
 export function NumberPoolEditForm({ poolId, onSuccess, onCancel }: NumberPoolEditFormProps) {
-  const { data: pool, isPending, error } = useGetNumberPool(poolId);
+  const { data: pool, isFetchedAfterMount, error } = useGetNumberPoolForEditing(poolId);
   const updateObject = useUpdateObjectMutation();
   const form = useForm<NumberPoolFormData>({
     values: pool,
     resetOptions: { keepDirtyValues: true },
   });
 
-  if (isPending) return <LoadingIndicator className="mt-4" />;
+  // The form saves the complete list of ranges, so an older one would remove what another user added.
+  if (!isFetchedAfterMount) return <LoadingIndicator className="mt-4" />;
 
   if (error) return <ErrorScreen message={error.message} />;
 

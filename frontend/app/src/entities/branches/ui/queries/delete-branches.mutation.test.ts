@@ -454,7 +454,8 @@ describe("useDeleteBranchesMutation", () => {
     await result.current.mutateAsync({ branches: [listedBranch("feature-1")] });
 
     // THEN
-    expect(invalidateSpy.mock.calls).toEqual([
+    const reloads = invalidateSpy.mock.calls.filter(([filters]) => filters?.refetchType !== "none");
+    expect(reloads).toEqual([
       [{ queryKey: branchesQueryKeys.all, exact: true }],
       [{ queryKey: branchesQueryKeys.lists() }],
       [{ queryKey: branchesQueryKeys.counts() }],

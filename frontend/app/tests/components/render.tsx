@@ -10,6 +10,7 @@ import { CurrentBranchProvider } from "../../src/entities/branches/ui/current-br
 import { SourceBranchesProvider } from "../../src/entities/branches/ui/queries/source-branch.query";
 import { ConfigContext } from "../../src/entities/config/ui/config-provider";
 import { IpamUrlProvider } from "../../src/entities/ipam/ip-namespaces/ui/routing/ipam-urls";
+import { DEFAULT_QUERY_STALE_TIME_MS } from "../../src/shared/api/query-stale-time";
 import { TimeFrameProvider } from "../../src/shared/routing/time-frame-provider";
 import { store } from "../../src/shared/stores";
 import { generateBranch } from "../fake/branch";
@@ -27,7 +28,7 @@ export const render = (component: React.ReactElement, options = {}) => {
         retry: false,
         // A query with its own retry policy retries at once, so a test doesn't wait on the backoff.
         retryDelay: 0,
-        staleTime: 2000,
+        staleTime: DEFAULT_QUERY_STALE_TIME_MS,
       },
     },
   });

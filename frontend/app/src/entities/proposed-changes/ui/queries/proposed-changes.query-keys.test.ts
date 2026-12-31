@@ -23,26 +23,30 @@ describe("proposedChangesQueryKeys", () => {
     const params = {
       filters,
       sort,
+      request: { attributes: ["name"], relationships: ["reviewers"] },
     };
 
     // WHEN
     const result = proposedChangesQueryKeys.list(params);
 
     // THEN
-    expect(result).toEqual(["objects", PROPOSED_CHANGE_OBJECT, filters, sort]);
+    expect(result).toEqual(["objects", PROPOSED_CHANGE_OBJECT, "list", params]);
   });
 
   it("returns a different list query key per sort", () => {
     // GIVEN
     const filters: Filter[] = [{ name: "status__value", value: "open" }];
+    const request = { attributes: ["name"], relationships: [] };
 
     // WHEN
     const newestFirst = proposedChangesQueryKeys.list({
       filters,
+      request,
       sort: [{ field: "node_metadata__created_at", direction: "DESC" }],
     });
     const oldestFirst = proposedChangesQueryKeys.list({
       filters,
+      request,
       sort: [{ field: "node_metadata__created_at", direction: "ASC" }],
     });
 

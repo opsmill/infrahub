@@ -1,5 +1,6 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 
+import { displayQueryStaleTime } from "@/shared/api/query-stale-time";
 import type { ContextParams, QueryConfig } from "@/shared/api/types";
 import { useTimeFrameDate } from "@/shared/routing/time-frame-provider";
 
@@ -14,6 +15,7 @@ export function getObjectAncestorsQueryOptions(params: GetObjectAncestorsParams)
   return queryOptions({
     queryKey: objectQueryKeys.ancestors(params),
     queryFn: () => getObjectAncestors(params),
+    staleTime: displayQueryStaleTime,
   });
 }
 

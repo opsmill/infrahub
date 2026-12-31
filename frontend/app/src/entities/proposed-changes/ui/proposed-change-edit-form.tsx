@@ -15,7 +15,7 @@ import { PROPOSED_CHANGE_OBJECT } from "@/entities/proposed-changes/domain/model
 import { ACCOUNT_GENERIC_OBJECT } from "@/entities/role-manager/domain/model/account";
 import { nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
-type ProposedChangeEditFormProps = {
+export type ProposedChangeEditFormProps = {
   initialData: Record<string, AttributeType>;
   onSuccess?: () => void;
   onCancel?: () => void;

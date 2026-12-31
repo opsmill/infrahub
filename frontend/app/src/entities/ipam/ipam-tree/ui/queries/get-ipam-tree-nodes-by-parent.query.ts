@@ -1,5 +1,6 @@
 import { infiniteQueryOptions, useInfiniteQuery } from "@tanstack/react-query";
 
+import { displayQueryStaleTime } from "@/shared/api/query-stale-time";
 import type { ContextParams, InfiniteQueryConfig, PaginationParams } from "@/shared/api/types";
 import { useTimeFrameDate } from "@/shared/routing/time-frame-provider";
 
@@ -35,6 +36,7 @@ export function getIpamTreeNodesByParentInfiniteQueryOptions(
         offset: pageParam,
       });
     },
+    staleTime: displayQueryStaleTime,
     initialPageParam: 0,
     getNextPageParam: (lastPage, _, lastPageParam) => {
       if (lastPage.length < IPAM_NODES_PER_PAGE) {

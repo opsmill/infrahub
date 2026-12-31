@@ -5,9 +5,14 @@ import type { PermissionDecision } from "@/entities/permission/domain/model/perm
 interface EditMetadataButtonProps {
   onPress: () => void;
   permission: PermissionDecision;
+  isPending?: boolean;
 }
 
-export function EditMetadataButton({ onPress, permission }: EditMetadataButtonProps) {
+export function EditMetadataButton({
+  onPress,
+  permission,
+  isPending = false,
+}: EditMetadataButtonProps) {
   return (
     <Tooltip message={permission.message}>
       <Button
@@ -16,6 +21,7 @@ export function EditMetadataButton({ onPress, permission }: EditMetadataButtonPr
         className="text-accent"
         isDisabledAndFocusable={!permission.isAllowed}
         onPress={onPress}
+        isPending={isPending}
         aria-label="Edit metadata"
       >
         Edit

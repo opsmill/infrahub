@@ -66,14 +66,12 @@ interface GetObjectQueryParams {
   objectId: string;
   attributes: AttributeSchema[];
   relationships: RelationshipSchema[];
-  relationshipFragment?: Record<string, string>;
 }
 
 const getObjectQuery = ({
   schemaKind,
   attributes,
   relationships,
-  relationshipFragment,
 }: Omit<GetObjectQueryParams, "objectId">) => {
   return graphql(
     jsonToGraphQLQuery({
@@ -90,10 +88,7 @@ const getObjectQuery = ({
             node: {
               ...nodeCoreFragment,
               ...addAttributesToRequest(attributes, { withMetadata: true }),
-              ...addRelationshipsToRequest(relationships, {
-                relationshipFragment,
-                withMetadata: true,
-              }),
+              ...addRelationshipsToRequest(relationships, { withMetadata: true }),
             },
             node_metadata: {
               permissions: { fields: { field: true, update: true } },
@@ -112,7 +107,6 @@ export async function getObjectFromApi({
   objectId,
   attributes,
   relationships,
-  relationshipFragment,
   branchName,
   atDate,
 }: GetObjectFromApiParams) {
@@ -121,7 +115,6 @@ export async function getObjectFromApi({
       schemaKind,
       attributes,
       relationships,
-      relationshipFragment,
     }),
     variables: { ids: [objectId] },
     context: {

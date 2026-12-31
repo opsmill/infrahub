@@ -1,6 +1,6 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 
-import type { ContextParams } from "@/shared/api/types";
+import type { ContextParams, QueryConfig } from "@/shared/api/types";
 import { useTimeFrameDate } from "@/shared/routing/time-frame-provider";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
@@ -21,7 +21,7 @@ export function getObjectsCountQueryOptions(params: GetObjectsCountParams) {
 
 export function useObjectsCount(
   params: Omit<GetObjectsCountParams, keyof ContextParams>,
-  config?: { enabled?: boolean }
+  config?: Pick<QueryConfig<typeof getObjectsCountQueryOptions>, "enabled" | "staleTime">
 ) {
   const { currentBranch } = useCurrentBranch();
   const timeMachineDate = useTimeFrameDate();

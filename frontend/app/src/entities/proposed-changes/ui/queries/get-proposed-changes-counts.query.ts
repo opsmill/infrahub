@@ -1,5 +1,7 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 
+import { displayQueryStaleTime } from "@/shared/api/query-stale-time";
+
 import {
   type GetProposedChangesCountsParams,
   getProposedChangesCounts,
@@ -16,6 +18,7 @@ export function getProposedChangesCountsQueryOptions(
     queryFn: () => {
       return getProposedChangesCounts(params);
     },
+    staleTime: displayQueryStaleTime,
   });
 }
 

@@ -1,8 +1,11 @@
 import { infiniteQueryOptions, useInfiniteQuery } from "@tanstack/react-query";
 
+import { displayQueryStaleTime } from "@/shared/api/query-stale-time";
 import type { PaginationParams } from "@/shared/api/types";
 import { calculateDynamicPageSize, DEFAULT_PAGE_SIZE } from "@/shared/utils/pagination";
 
+import { getObjectListFields } from "@/entities/nodes/object/domain/rules/get-object-list-fields";
+import { getNames } from "@/entities/nodes/object/ui/queries/object.query-keys";
 import {
   type GetProposedChangesParams,
   getProposedChanges,
@@ -17,8 +20,13 @@ type GetProposedChangesInfiniteQueryOptionsParams = Omit<
 export function getProposedChangesInfiniteQueryOptions(
   params: GetProposedChangesInfiniteQueryOptionsParams
 ) {
+  const { attributes, relationships } = getObjectListFields(params);
+
   return infiniteQueryOptions({
-    queryKey: proposedChangesQueryKeys.list(params),
+    queryKey: proposedChangesQueryKeys.list({
+      ...params,
+      request: { attributes: getNames(attributes), relationships: getNames(relationships) },
+    }),
     queryFn: ({ pageParam }: { pageParam: { offset: number; limit: number } }) => {
       return getProposedChanges({
         ...params,
@@ -26,6 +34,7 @@ export function getProposedChangesInfiniteQueryOptions(
         limit: pageParam.limit,
       });
     },
+    staleTime: displayQueryStaleTime,
     initialPageParam: { offset: 0, limit: DEFAULT_PAGE_SIZE },
     getNextPageParam: (lastPage, allPages, lastPageParam) => {
       if (lastPage.items.length < lastPageParam.limit) {

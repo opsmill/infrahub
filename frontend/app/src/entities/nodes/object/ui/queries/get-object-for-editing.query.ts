@@ -48,6 +48,7 @@ export function getObjectForEditingQueryOptions({
 
 export type UseGetObjectForEditingOptions = QueryConfig<typeof getObjectForEditingQueryOptions>;
 
+/** The values for a form, which are always requested again when it opens. Wait for `isFetchedAfterMount` before reading them. */
 export function useGetObjectForEditing(
   params: Omit<GetObjectForEditingParams, keyof ContextParams>,
   config?: UseGetObjectForEditingOptions
@@ -65,6 +66,7 @@ export function useGetObjectForEditing(
       branchName: currentBranch.name,
       atDate: timeMachineDate,
     }),
+    refetchOnMount: "always",
     ...config,
     enabled: ready ? (config?.enabled ?? true) : false,
   });

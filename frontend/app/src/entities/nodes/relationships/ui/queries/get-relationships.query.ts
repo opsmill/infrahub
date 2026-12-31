@@ -9,6 +9,7 @@ import { useTimeFrameDate } from "@/shared/routing/time-frame-provider";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import { useObjectsCount } from "@/entities/nodes/object/ui/queries/get-objects-count.query";
+import { objectQueryKeys } from "@/entities/nodes/object/ui/queries/object.query-keys";
 import {
   type GetRelationshipsParams,
   getRelationships,
@@ -22,7 +23,11 @@ export function getRelationshipsInfiniteQueryOptions(
 ) {
   return infiniteQueryOptionsWithOptimizedPageSize(
     {
-      queryKey: [branchName, atDate, "relationships", peer, search, filterQuery, additionalFields],
+      queryKey: [
+        ...objectQueryKeys.allWithContext({ branchName, atDate }),
+        "relationships",
+        { peer, search, filterQuery, additionalFields },
+      ],
       queryFn: ({ pageParam }) => {
         return getRelationships({
           peer,

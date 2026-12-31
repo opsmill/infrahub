@@ -14,10 +14,28 @@ export interface ObjectKeysBaseParams extends ContextParams {
   objectKind: string;
 }
 
-export interface ObjectListKeysParams extends ObjectKeysBaseParams {
+export interface ObjectCountKeysParams extends ObjectKeysBaseParams {
   filters?: Filter[];
+}
+
+/** What a list requests for each object. Two lists that request something different must not share their data. */
+export interface ObjectListRequest {
+  /** Names a list that has its own GraphQL query. */
+  name?: string;
+  /** The kind of the peers, for a list of the peers of a relationship. */
+  kind?: string;
+  attributes?: string[];
+  relationships?: string[];
+  options?: unknown;
+}
+
+export interface ObjectListKeysParams extends ObjectCountKeysParams {
   sort?: Sort[] | null;
-  revealedFields?: readonly string[];
+  request: ObjectListRequest;
+}
+
+export interface ObjectProfilesKeysParams extends ObjectKeysBaseParams {
+  profileSchemas: Pick<ModelSchema, "kind" | "hash">[];
 }
 
 export interface ObjectDetailKeysParams extends ObjectKeysBaseParams {
@@ -53,21 +71,17 @@ export const objectQueryKeys = {
       "fields-mapping-type-conversion",
       params.targetKind,
     ] as const,
-  count: (params: ObjectListKeysParams) =>
+  // The count query selects no fields.
+  count: (params: ObjectCountKeysParams) =>
     [...objectQueryKeys.lists(params), "count", params.filters] as const,
-  // A revealed field widens the GraphQL selection set, so it must be part of the key or a reveal
-  // would read a page cached without that field. The spread is conditional on purpose: it keeps the
-  // key byte-identical for callers that never reveal anything, so no cache is invalidated.
-  // `count` needs no equivalent: the count query selects no fields.
-  list: (params: ObjectListKeysParams) =>
+  list: ({ filters, sort, request, ...params }: ObjectListKeysParams) =>
+    [...objectQueryKeys.lists(params), "list", { filters, sort, request }] as const,
+  profiles: ({ profileSchemas, ...params }: ObjectProfilesKeysParams) =>
     [
       ...objectQueryKeys.lists(params),
-      params.filters,
-      params.sort,
-      ...(params.revealedFields?.length ? [params.revealedFields] : []),
+      "profiles",
+      { profileSchemas: profileSchemas.map(({ kind, hash }) => ({ kind, hash })) },
     ] as const,
-  profiles: (params: ObjectKeysBaseParams) =>
-    [...objectQueryKeys.lists(params), "profiles"] as const,
   detail: (params: ObjectDetailKeysParams) =>
     [
       ...objectQueryKeys.lists(params),
@@ -117,3 +131,6 @@ const getRelationshipsKey = (params: ObjectDetailKeysParams) => {
     return relationship.name;
   });
 };
+
+export const getNames = (fields: Array<AttributeSchema | RelationshipSchema>) =>
+  fields.map(({ name }) => name);

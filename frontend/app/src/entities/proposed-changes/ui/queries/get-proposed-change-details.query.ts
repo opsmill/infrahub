@@ -22,3 +22,10 @@ export function getProposedChangeDetailsQueryOptions({
 export function useGetProposedChangeDetails(params: GetProposedChangeDetailsQueryOptionsParams) {
   return useQuery(getProposedChangeDetailsQueryOptions(params));
 }
+
+/** The details for a form, which are always requested again when it opens. Wait for `isFetchedAfterMount` before reading them. */
+export function useGetProposedChangeDetailsForEditing(
+  params: GetProposedChangeDetailsQueryOptionsParams
+) {
+  return useQuery({ ...getProposedChangeDetailsQueryOptions(params), refetchOnMount: "always" });
+}

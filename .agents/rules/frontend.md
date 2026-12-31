@@ -13,6 +13,7 @@ Applies to TypeScript and React code in `frontend/app/src/`. Each rule is the sh
 - Do not add `useMemo`, `useCallback` or `memo`: React Compiler memoizes. See `dev/knowledge/frontend/react.md`.
 - Give each piece of state one owner. Do not copy props, query data, URL state or form values into `useState`. See `dev/guidelines/frontend/page-architecture.md`.
 - Return a query's error state only when `error && data === undefined`, because a failed refetch keeps the data. The exception is a verdict the user acts on, such as whether a check passes: there, pending and error come before the kept data. See `dev/knowledge/frontend/react.md`.
+- Keep the default stale time of a query unless every reader only displays its data, and put everything the request depends on in its key. See `dev/guidelines/frontend/naming-conventions.md`.
 - Do not add `any`, postfix `!` or `as`; narrow the type. See `dev/guidelines/frontend/typescript.md`.
 - Do not hard-code what the server defines, such as schema kinds, hidden namespaces, default sorts and access checks. See `dev/guidelines/frontend/page-architecture.md`.
 - Detect the default branch with `is_default`, never by name. See `dev/knowledge/frontend/branches.md`.

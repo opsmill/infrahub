@@ -1,11 +1,18 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
+import { queryClient } from "@/shared/api/rest/client";
+
 import { getRepositoryNames } from "@/entities/repository/domain/use-cases/get-repository-names";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 import type { TaskListItem } from "@/entities/tasks/domain/model/task-list-item";
 import { getBranchTasks } from "@/entities/tasks/domain/use-cases/get-branch-tasks";
 import { getTaskCount } from "@/entities/tasks/domain/use-cases/get-task-count";
 
+import {
+  openPage,
+  passTime,
+  useMovableClock,
+} from "../../../../../tests/components/application-query-client";
 import { render } from "../../../../../tests/components/render";
 import { BranchTasksCard } from "./branch-tasks-card";
 
@@ -387,5 +394,30 @@ describe("BranchTasksCard", () => {
       { name: "branch__value", value: "feature" },
       { name: "state__value", value: "FAILED" },
     ]);
+  });
+
+  test("shows a task that failed while the user was on another page as failed, in the count and in its row", async () => {
+    // GIVEN
+    useMovableClock();
+    const tasksWith = (state: TaskListItem["state"]) =>
+      generateTasks(15).map((task) => (task.id === "task-12" ? { ...task, state } : task));
+    serve(tasksWith("RUNNING"));
+    window.history.replaceState(null, "", "/branches/feature?branch=main&tasks_page=2");
+    const firstVisit = await openPage(<BranchTasksCard branchName="feature" />);
+    await expect.element(firstVisit.getByText("Task 12")).toBeVisible();
+    await firstVisit.unmount();
+    serve(tasksWith("FAILED"), { failedCount: 1 });
+    passTime(5);
+
+    // WHEN
+    const secondVisit = await openPage(<BranchTasksCard branchName="feature" />);
+
+    // THEN
+    await expect.element(secondVisit.getByText("1 failed")).toBeVisible();
+    await expect
+      .element(secondVisit.getByRole("row", { name: "Task 12" }).getByText("FAILED"))
+      .toBeVisible();
+    vi.useRealTimers();
+    queryClient.clear();
   });
 });

@@ -1,5 +1,6 @@
 import { ScrollArea, Spinner } from "@infrahub/ui";
 
+import { displayQueryStaleTime } from "@/shared/api/query-stale-time";
 import { Row } from "@/shared/components/container";
 import { Icon } from "@/shared/components/display/icon";
 import { Badge } from "@/shared/components/ui/badge";
@@ -38,7 +39,10 @@ interface RoleManagementTabProps {
 }
 
 function RoleManagementTab({ to, icon, label, kind }: RoleManagementTabProps) {
-  const { isPending, data: count } = useObjectsCount({ objectKind: kind });
+  const { isPending, data: count } = useObjectsCount(
+    { objectKind: kind },
+    { staleTime: displayQueryStaleTime }
+  );
 
   return (
     <LinkTab to={to}>

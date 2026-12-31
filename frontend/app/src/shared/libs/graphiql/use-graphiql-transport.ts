@@ -4,6 +4,8 @@ import {
   type TransportRequest,
   type TransportResponse,
 } from "@graphiql/toolkit";
+import { partialMatchKey } from "@tanstack/react-query";
+import { getOperationAST, parse } from "graphql";
 
 import { PRIORITY_HEADER, resolvePriority } from "@/shared/api/priority";
 import { retryingFetch } from "@/shared/api/rate-limit/retrying-fetch";
@@ -27,6 +29,8 @@ import { redirectToLogin } from "@/entities/authentication/domain/use-cases/redi
 import { refreshAccessTokenQueryOptions } from "@/entities/authentication/ui/queries/refresh-access-token.query";
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import { getObjectsCountFromApi } from "@/entities/nodes/object/api/get-objects-count-from-api";
+import { invalidateQueriesExceptSchemaLoad } from "@/entities/schema/ui/queries/invalidate-queries-except-schema-load";
+import { schemaQueryKeys } from "@/entities/schema/ui/queries/schema.query-keys";
 
 export const sandboxFetch: typeof fetch = async (input, init) => {
   const headers = new Headers(init?.headers);
@@ -51,6 +55,15 @@ export const sandboxFetch: typeof fetch = async (input, init) => {
   return send();
 };
 
+function isMutation({ query, operationName }: TransportRequest): boolean {
+  try {
+    return getOperationAST(parse(query), operationName)?.operation === "mutation";
+  } catch {
+    // The server rejects a document that does not parse, so it changes nothing.
+    return false;
+  }
+}
+
 // Parallel-mode settings are read at send time, so changing them keeps the transport and GraphiQL does not re-run introspection.
 export function useGraphiqlTransport(): Transport {
   const { currentBranch } = useCurrentBranch();
@@ -61,9 +74,18 @@ export function useGraphiqlTransport(): Transport {
     supportedMethods: ["POST"],
     enableIncrementalDelivery: false,
   });
-  // Only queries reach this, and with incremental delivery off the transport answers a query with one response.
+  // Only queries and mutations reach this, and with incremental delivery off the transport answers them with one response.
   const sendOnce = (request: TransportRequest) =>
     baseTransport.send(request) as Promise<TransportResponse>;
+
+  // The sandbox writes outside the query cache, so no mutation hook marks the pages that display the changed data as stale.
+  const sendMutation = (request: TransportRequest) =>
+    sendOnce(request).finally(() => {
+      // A changed schema hash replaces the page while the schema loads, which would remove the response from the sandbox.
+      invalidateQueriesExceptSchemaLoad(queryClient, (query) =>
+        partialMatchKey(query.queryKey, schemaQueryKeys.hashes())
+      );
+    });
 
   const sendInParallel = async (
     request: TransportRequest,
@@ -160,6 +182,8 @@ export function useGraphiqlTransport(): Transport {
 
   // Not async: a subscription comes back as a stream, which GraphiQL must receive as is.
   const send = (request: TransportRequest) => {
+    if (isMutation(request)) return sendMutation(request);
+
     const parallelQueryConfig = store.get(parallelQueryConfigAtom);
     if (!parallelQueryConfig.enabled || request.operationName === "IntrospectionQuery") {
       return baseTransport.send(request);

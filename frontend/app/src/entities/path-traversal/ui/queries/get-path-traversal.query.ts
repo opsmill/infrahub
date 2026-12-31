@@ -1,5 +1,6 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 
+import { displayQueryStaleTime } from "@/shared/api/query-stale-time";
 import type { QueryConfig } from "@/shared/api/types";
 import { useTimeFrameDate } from "@/shared/routing/time-frame-provider";
 
@@ -12,6 +13,7 @@ export function getPathTraversalQueryOptions(params: GetPathTraversalParams) {
   return queryOptions({
     queryKey: pathTraversalQueryKeys.traverse(params),
     queryFn: () => getPathTraversal(params),
+    staleTime: displayQueryStaleTime,
   });
 }
 

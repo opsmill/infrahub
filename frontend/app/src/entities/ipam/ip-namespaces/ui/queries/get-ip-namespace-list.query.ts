@@ -1,5 +1,6 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 
+import { displayQueryStaleTime } from "@/shared/api/query-stale-time";
 import type { ContextParams, InfiniteQueryConfig, PaginationParams } from "@/shared/api/types";
 import {
   infiniteQueryOptionsWithOptimizedPageSize,
@@ -27,13 +28,18 @@ export function getIpNamespaceListInfiniteQueryOptions(
 ) {
   return infiniteQueryOptionsWithOptimizedPageSize(
     {
-      queryKey: objectQueryKeys.list({ ...params, objectKind: IP_NAMESPACE_GENERIC }),
+      queryKey: objectQueryKeys.list({
+        ...params,
+        objectKind: IP_NAMESPACE_GENERIC,
+        request: { name: "ip-namespaces" },
+      }),
       queryFn: ({ pageParam }) =>
         getIpNamespaceList({
           ...params,
           offset: pageParam.offset,
           limit: pageParam.limit,
         }),
+      staleTime: displayQueryStaleTime,
     },
     config
   );
@@ -50,10 +56,13 @@ export function useGetIpNamespaceList(
     data: totalCount,
     isSuccess: isCountSuccess,
     isError: isCountError,
-  } = useObjectsCount({
-    objectKind: IP_NAMESPACE_GENERIC,
-    filters: params?.filters,
-  });
+  } = useObjectsCount(
+    {
+      objectKind: IP_NAMESPACE_GENERIC,
+      filters: params?.filters,
+    },
+    { staleTime: displayQueryStaleTime }
+  );
 
   return useInfiniteQuery({
     ...getIpNamespaceListInfiniteQueryOptions(

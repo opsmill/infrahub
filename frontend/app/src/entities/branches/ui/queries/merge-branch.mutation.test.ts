@@ -82,6 +82,29 @@ describe("useMergeBranch", () => {
     }
   );
 
+  test("refreshes every query when the merge ends after the user left the page", async () => {
+    // GIVEN data read from the branch and a merge that is still running
+    const queryKeys = [["objects", "main", null, "InfraDevice"], branchesQueryKeys.all];
+    const refreshed = () =>
+      queryKeys.filter((queryKey) => queryClient.getQueryState(queryKey)?.isInvalidated);
+    const ended = deferred<boolean>();
+    vi.mocked(mergeBranch).mockResolvedValue({ ok: true, taskId: "task-1" });
+    vi.mocked(isTaskFinished).mockReturnValue(ended.promise);
+    vi.mocked(hasTaskFailed).mockResolvedValue(false);
+    const { result, unmount } = await renderHook(() => useMergeBranch(), { wrapper });
+    await result.current.mutateAsync({ branchName: "feature-1" });
+    await unmount();
+    for (const queryKey of queryKeys) queryClient.setQueryData(queryKey, "loaded during the merge");
+    expect(refreshed()).toEqual([]);
+
+    // WHEN
+    ended.resolve(true);
+
+    // THEN
+    await expect.poll(refreshed).toEqual(queryKeys);
+    expect(isTaskFinished).toHaveBeenCalledOnce();
+  });
+
   test("ignores a merge accepted after the session cache was cleared", async () => {
     const response = deferred<Awaited<ReturnType<typeof mergeBranch>>>();
     vi.mocked(mergeBranch).mockReturnValue(response.promise);
@@ -93,7 +116,8 @@ describe("useMergeBranch", () => {
     response.resolve({ ok: true, taskId: "previous-task" });
     await pending;
     expect(isTaskFinished).not.toHaveBeenCalled();
-    expect(invalidate).not.toHaveBeenCalled();
+    const refreshes = invalidate.mock.calls.filter(([filters]) => filters?.refetchType !== "none");
+    expect(refreshes).toEqual([]);
     expect(toast).not.toHaveBeenCalled();
   });
 

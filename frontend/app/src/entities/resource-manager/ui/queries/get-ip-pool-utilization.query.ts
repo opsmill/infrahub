@@ -1,6 +1,7 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
 
+import { displayQueryStaleTime } from "@/shared/api/query-stale-time";
 import { useTimeFrameDate } from "@/shared/routing/time-frame-provider";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
@@ -16,6 +17,7 @@ export function getIpPoolUtilizationQueryOptions(params: GetIpPoolUtilizationPar
   return queryOptions({
     queryKey: resourceManagerQueryKeys.ipPoolUtilization(params),
     queryFn: () => getIpPoolUtilization(params),
+    staleTime: displayQueryStaleTime,
   });
 }
 

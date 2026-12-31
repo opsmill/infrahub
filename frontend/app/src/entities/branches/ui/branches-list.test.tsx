@@ -105,7 +105,7 @@ describe("BranchesList", () => {
     expect(findReloadControl(container)?.className).not.toContain("animate-spin");
   });
 
-  test("refreshes the branch Git status once at task end when the list opened before merge acceptance", async () => {
+  test("refreshes the cached queries once at task end when the list opened before merge acceptance", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.mocked(hasTaskFailed).mockResolvedValue(false);
     vi.mocked(isTaskFinished).mockResolvedValueOnce(false).mockResolvedValue(true);
@@ -113,6 +113,10 @@ describe("BranchesList", () => {
     const gitStatusInvalidations = () =>
       invalidateSpy.mock.calls.filter(
         ([filters]) => filters?.queryKey === branchGitStatusQueryKeys.all
+      ).length;
+    const fullRefreshes = () =>
+      invalidateSpy.mock.calls.filter(
+        ([filters]) => filters?.queryKey === undefined && filters?.refetchType !== "none"
       ).length;
     window.history.replaceState({ usr: { from: "/home" } }, "");
     const accepted = deferred<Awaited<ReturnType<typeof mergeBranch>>>();
@@ -132,19 +136,17 @@ describe("BranchesList", () => {
     accepted.resolve({ ok: true, taskId: "task-1" });
     await expect.poll(() => vi.mocked(isTaskFinished).mock.calls.length).toBe(1);
     expect(gitStatusInvalidations()).toBe(1);
-    invalidateSpy.mockClear();
     expect(isTaskFinished).toHaveBeenCalledWith({ taskId: "task-1" });
-    expect(gitStatusInvalidations()).toBe(0);
+    expect(fullRefreshes()).toBe(0);
 
     // WHEN the next check finds the merge ended
     await vi.advanceTimersByTimeAsync(5000);
 
-    // THEN the Git status is refreshed once, without writing a task into history
-    await expect.poll(() => gitStatusInvalidations()).toBe(1);
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: branchesQueryKeys.all });
+    // THEN every query is refreshed once, without writing a task into history
+    await expect.poll(() => fullRefreshes()).toBe(1);
     expect(window.history.state.usr).toEqual({ from: "/home" });
     await vi.advanceTimersByTimeAsync(5000);
-    expect(gitStatusInvalidations()).toBe(1);
+    expect(fullRefreshes()).toBe(1);
     expect(isTaskFinished).toHaveBeenCalledTimes(2);
     expect(hasTaskFailed).toHaveBeenCalledExactlyOnceWith({ taskId: "task-1" });
   });

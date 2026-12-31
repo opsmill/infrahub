@@ -46,7 +46,7 @@ function ObjectEditForm({
   onUpdateComplete,
   extraRelationshipNames,
 }: ObjectItemEditFormProps) {
-  const { isPending, error, data } = useGetObjectForEditing({
+  const { isFetchedAfterMount, error, data } = useGetObjectForEditing({
     schema,
     objectKind,
     objectId,
@@ -61,7 +61,8 @@ function ObjectEditForm({
     return <ErrorScreen message="Something went wrong when fetching the object details." />;
   }
 
-  if (isPending) {
+  // The form saves complete lists, so older ones would remove what another user added.
+  if (!isFetchedAfterMount) {
     return <LoadingIndicator className="p-4" />;
   }
 

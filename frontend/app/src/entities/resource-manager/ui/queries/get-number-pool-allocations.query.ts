@@ -1,5 +1,6 @@
 import { infiniteQueryOptions, useInfiniteQuery } from "@tanstack/react-query";
 
+import { displayQueryStaleTime } from "@/shared/api/query-stale-time";
 import { useTimeFrameDate } from "@/shared/routing/time-frame-provider";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
@@ -31,6 +32,7 @@ export function getNumberPoolAllocationsInfiniteQueryOptions(
         offset: pageParam,
         limit: NUMBER_POOL_ALLOCATIONS_PAGE_SIZE,
       }),
+    staleTime: displayQueryStaleTime,
     initialPageParam: 0,
     getNextPageParam: (lastPage, _, lastPageParam) => {
       if (lastPage.length < NUMBER_POOL_ALLOCATIONS_PAGE_SIZE) {

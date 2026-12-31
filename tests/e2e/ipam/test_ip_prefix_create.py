@@ -85,3 +85,8 @@ class TestAllocateIpPrefix:
         await expect(admin_page.get_by_label("Address *")).to_have_value("11.0.0.2/9")
         await admin_page.get_by_role("button", name="Save").click()
         await expect(admin_page.get_by_text("IP Address 11.0.0.2/9 created")).to_be_visible()
+        await expect(admin_page.get_by_label("Address *")).not_to_be_visible()
+
+        # A second creation in a row should suggest the next address, not the one just created
+        await admin_page.get_by_test_id("create-object-button").click()
+        await expect(admin_page.get_by_label("Address *")).to_have_value("11.0.0.3/9")

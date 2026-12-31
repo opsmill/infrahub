@@ -1,5 +1,6 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 
+import { displayQueryStaleTime } from "@/shared/api/query-stale-time";
 import type { QueryConfig } from "@/shared/api/types";
 
 import {
@@ -12,6 +13,7 @@ export function getArtifactsDiffQueryOptions({ branch }: GetArtifactsDiffParams)
   return queryOptions({
     queryKey: artifactsDiffKeys.list(branch),
     queryFn: () => getArtifactsDiff({ branch }),
+    staleTime: displayQueryStaleTime,
   });
 }
 

@@ -1,5 +1,6 @@
 import { type ColumnDef, createColumnHelper } from "@tanstack/react-table";
 
+import { displayQueryStaleTime } from "@/shared/api/query-stale-time";
 import ErrorScreen from "@/shared/components/errors/error-screen";
 import { DataTable } from "@/shared/components/table/data-table";
 import { TableCell } from "@/shared/components/table/table-cell";
@@ -56,19 +57,26 @@ export function RoleManagerObjectTable({
     ? resolveDecisionFilters(rawFilters, decisionOptions)
     : rawFilters;
 
-  const { data: count } = useObjectsCount({
-    objectKind: selectedSchema.kind!,
-    filters,
-  });
+  const { data: count } = useObjectsCount(
+    {
+      objectKind: selectedSchema.kind!,
+      filters,
+    },
+    { staleTime: displayQueryStaleTime }
+  );
 
-  const { data, fetchNextPage, hasNextPage, isPending, isFetchingNextPage, error } = useObjects({
-    schema: selectedSchema,
-    filters,
-    sort: customSort,
-    getAttributesVisible: (attributes) => attributes.filter((a) => attributeNames.includes(a.name)),
-    getRelationshipsVisible: (relationships) =>
-      relationships.filter((r) => relationshipNames.includes(r.name)),
-  });
+  const { data, fetchNextPage, hasNextPage, isPending, isFetchingNextPage, error } = useObjects(
+    {
+      schema: selectedSchema,
+      filters,
+      sort: customSort,
+      getAttributesVisible: (attributes) =>
+        attributes.filter((a) => attributeNames.includes(a.name)),
+      getRelationshipsVisible: (relationships) =>
+        relationships.filter((r) => relationshipNames.includes(r.name)),
+    },
+    { staleTime: displayQueryStaleTime }
+  );
 
   if (error) {
     return <ErrorScreen message={error.message} />;
