@@ -11,7 +11,11 @@ export function ErrorBoundaryRouter() {
 
   // An upgrade removes the files of the previous build, so an open page can fail to load the next one.
   useEffect(() => {
-    loadNewVersion().then(setIsLoadingNewVersion);
+    const controller = new AbortController();
+    loadNewVersion(controller.signal).then((isLoading) => {
+      if (!controller.signal.aborted) setIsLoadingNewVersion(isLoading);
+    });
+    return () => controller.abort();
   }, []);
 
   if (isLoadingNewVersion) return <InfrahubLoading>Loading...</InfrahubLoading>;

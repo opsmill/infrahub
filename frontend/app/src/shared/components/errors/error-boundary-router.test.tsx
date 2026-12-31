@@ -56,4 +56,18 @@ describe("ErrorBoundaryRouter", () => {
     await expect.element(component.getByText("Uh-oh, something went wrong")).toBeVisible();
     await expect.element(component.getByRole("button", { name: "Refresh" })).toBeVisible();
   });
+
+  test("cancels the check for a new version when the user leaves the page", async () => {
+    // GIVEN
+    vi.mocked(loadNewVersion).mockReturnValue(new Promise(() => {}));
+    const component = await renderPageWithMissingFile();
+    await expect.element(component.getByText("Loading...")).toBeVisible();
+    const signal = vi.mocked(loadNewVersion).mock.lastCall?.[0];
+
+    // WHEN
+    await component.unmount();
+
+    // THEN
+    expect(signal?.aborted).toBe(true);
+  });
 });

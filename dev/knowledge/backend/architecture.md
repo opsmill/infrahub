@@ -66,18 +66,19 @@ The API server tells the browser what it can reuse, with the values in `http_cac
 An open page can still need files that an upgrade removed: a tab can stay open during the upgrade, and with `no-cache` a browser reuses
 its copy of `index.html` without asking when the user goes back to the page or when the browser restores its tabs. So the web interface reloads in two cases:
 
-- **A page fails to load.** Before the error page of the router appears, `load-new-version.ts` asks the server for `index.html` and reloads if it names another entry file.
-- **The entry file is missing.** No code of the web interface runs, so an inline script in `index.html` reloads the page.
+- **An error reaches the error page of the router**, for example because a file is missing. Before the error page appears, `load-new-version.ts` asks the server for `index.html` and reloads if it names another entry file.
+- **The entry file does not load.** No code of the web interface runs, so an inline script in `index.html` reloads the page without checking for a new version.
 
 Both share a limit of one reload in 10 seconds, because servers with different builds can answer in turn during a rolling upgrade.
 A component with its own error boundary does not reload the page, which can hold text that the user has typed.
+While the browser still has every file that a page needs, the previous version keeps running until the user reloads.
 
-After authentication, `get_schema` resolves the requested branch or [staged view](schema-change-staged-view.md).
+`get_schema` resolves the requested branch, checks the credentials, and then reads the schema of the branch or its [staged view](schema-change-staged-view.md).
 `build_read_schema_entity_tag` uses the branch hash for nodes and generics, the stored hashes of profiles and templates,
 the set of requested namespaces and the Infrahub version. A match lets the server return 304 before it collects or serializes the schema objects.
 
 Schema hashes ignore list order. This keeps the tag stable when server processes read attributes or relationships in different orders.
-It also means that if only the order of a list changes, such as `order_by`, `enum` or the `choices` of a dropdown, a browser can keep the previous order until the tag changes or the browser fetches a fresh copy.
+For the same reason, a schema load that only reorders a list, such as `order_by` or `enum`, finds no difference and keeps the previous order.
 
 GraphQL requests use `POST`, which a browser does not cache. The web interface keeps their data in memory instead.
 

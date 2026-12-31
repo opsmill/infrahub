@@ -12,13 +12,15 @@ function wasLoadedRecently() {
   return Date.now() - Number(sessionStorage.getItem(LAST_LOAD_KEY)) < MINIMUM_MS_BETWEEN_LOADS;
 }
 
-async function serverHasAnotherBuild() {
+async function serverHasAnotherBuild(signal: AbortSignal) {
   const entryFile = document.querySelector('script[type="module"][src]')?.getAttribute("src");
   if (!entryFile) return false;
   try {
     const response = await fetch("/", {
       cache: "no-store",
-      signal: AbortSignal.timeout(VERSION_CHECK_TIMEOUT_MS),
+      // An overloaded server refuses other requests, but never a page load.
+      headers: { Accept: "text/html" },
+      signal: AbortSignal.any([signal, AbortSignal.timeout(VERSION_CHECK_TIMEOUT_MS)]),
     });
     return response.ok && !(await response.text()).includes(entryFile);
   } catch {
@@ -27,8 +29,8 @@ async function serverHasAnotherBuild() {
 }
 
 /** Reload the page when the server has another build than the one that runs, and tell whether it does so. */
-export async function loadNewVersion() {
-  if (wasLoadedRecently() || !(await serverHasAnotherBuild())) return false;
+export async function loadNewVersion(signal: AbortSignal) {
+  if (wasLoadedRecently() || !(await serverHasAnotherBuild(signal))) return false;
 
   sessionStorage.setItem(LAST_LOAD_KEY, String(Date.now()));
   __page.reload();

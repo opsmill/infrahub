@@ -24,7 +24,7 @@ describe("loadNewVersion", () => {
 
   afterEach(() => {
     document.querySelector(`script[src="${RUNNING_ENTRY_FILE}"]`)?.remove();
-    sessionStorage.removeItem(LAST_LOAD_KEY);
+    sessionStorage.clear();
     fetchMock.mockReset();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
@@ -35,7 +35,7 @@ describe("loadNewVersion", () => {
     fetchMock.mockResolvedValue(pageOfBuild("/assets/index-NewBuild.js"));
 
     // WHEN
-    const isLoading = await loadNewVersion();
+    const isLoading = await loadNewVersion(new AbortController().signal);
 
     // THEN
     expect(isLoading).toBe(true);
@@ -43,12 +43,46 @@ describe("loadNewVersion", () => {
     expect(fetchMock).toHaveBeenCalledWith("/", expect.objectContaining({ cache: "no-store" }));
   });
 
+  it("asks for the version as a page load, which an overloaded server does not refuse", async () => {
+    // GIVEN
+    fetchMock.mockResolvedValue(pageOfBuild(RUNNING_ENTRY_FILE));
+
+    // WHEN
+    await loadNewVersion(new AbortController().signal);
+
+    // THEN
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/",
+      expect.objectContaining({ headers: { Accept: "text/html" } })
+    );
+  });
+
+  it("does not reload the page when the check is cancelled", async () => {
+    // GIVEN
+    const controller = new AbortController();
+    fetchMock.mockImplementation(
+      (_, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+        })
+    );
+
+    // WHEN
+    const check = loadNewVersion(controller.signal);
+    controller.abort();
+
+    // THEN
+    expect(fetchMock.mock.lastCall?.[1]?.signal?.aborted).toBe(true);
+    expect(await check).toBe(false);
+    expect(__page.reload).not.toHaveBeenCalled();
+  });
+
   it("does not reload the page when the server has the build that runs", async () => {
     // GIVEN
     fetchMock.mockResolvedValue(pageOfBuild(RUNNING_ENTRY_FILE));
 
     // WHEN
-    const isLoading = await loadNewVersion();
+    const isLoading = await loadNewVersion(new AbortController().signal);
 
     // THEN
     expect(isLoading).toBe(false);
@@ -60,7 +94,7 @@ describe("loadNewVersion", () => {
     fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
 
     // WHEN
-    const isLoading = await loadNewVersion();
+    const isLoading = await loadNewVersion(new AbortController().signal);
 
     // THEN
     expect(isLoading).toBe(false);
@@ -72,7 +106,7 @@ describe("loadNewVersion", () => {
     fetchMock.mockResolvedValue(pageOfBuild("/assets/index-NewBuild.js", { status: 502 }));
 
     // WHEN
-    const isLoading = await loadNewVersion();
+    const isLoading = await loadNewVersion(new AbortController().signal);
 
     // THEN
     expect(isLoading).toBe(false);
@@ -85,7 +119,7 @@ describe("loadNewVersion", () => {
     fetchMock.mockResolvedValue(pageOfBuild("/assets/index-NewBuild.js"));
 
     // WHEN
-    const isLoading = await loadNewVersion();
+    const isLoading = await loadNewVersion(new AbortController().signal);
 
     // THEN
     expect(isLoading).toBe(false);
@@ -98,7 +132,7 @@ describe("loadNewVersion", () => {
     fetchMock.mockResolvedValue(pageOfBuild("/assets/index-NewBuild.js"));
 
     // WHEN
-    const isLoading = await loadNewVersion();
+    const isLoading = await loadNewVersion(new AbortController().signal);
 
     // THEN
     expect(isLoading).toBe(true);
@@ -128,7 +162,7 @@ describe("index.html", () => {
     window.removeEventListener("message", onMessage);
     onMessage.mockClear();
     document.querySelector("iframe[srcdoc]")?.remove();
-    sessionStorage.removeItem(LAST_LOAD_KEY);
+    sessionStorage.clear();
   });
 
   it("reloads the page once when the entry file is missing", async () => {
@@ -142,6 +176,19 @@ describe("index.html", () => {
     await expect.poll(countPageStarts).toBe(2);
     await new Promise((resolve) => setTimeout(resolve, 500));
     expect(countPageStarts()).toBe(2);
+  });
+
+  it("does not reload the page again within 10 seconds when the entry file is missing", async () => {
+    // GIVEN
+    sessionStorage.setItem(LAST_LOAD_KEY, String(Date.now()));
+
+    // WHEN
+    openPageWithEntryFile("/assets/index-Removed1.js");
+
+    // THEN
+    await expect.poll(countPageStarts).toBe(1);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(countPageStarts()).toBe(1);
   });
 
   it("does not reload the page when the entry file loads", async () => {
