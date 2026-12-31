@@ -12,6 +12,8 @@ privileged surface the switch must still be reachable on.
 
 from __future__ import annotations
 
+# Temporary: a change under tests/e2e makes CI run the E2E shards with the response delay.
+
 from typing import TYPE_CHECKING
 
 import pytest
