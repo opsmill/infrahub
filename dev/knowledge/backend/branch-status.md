@@ -36,7 +36,7 @@ The edges of a branch carry its name and not its ID, so a deletion can only find
 - The tasks that follow a deletion run after the name is free. `cancel_proposed_changes_branch` cancels only the proposed changes created before the deletion, and `git_branch_delete` keeps the Git branch when a branch that syncs with Git has the name, because that can only be a new one.
 - Releases before the name stayed taken could store a `DELETING` branch and a live branch with one name, and their data cannot be told apart. `Branch.get_by_name` returns the live one, and migration 075 leaves both in place. Once the live one is deleted, the name stays taken until the other one is deleted too.
 
-Two tasks still work by name only: `branch-purge-tasks`, which removes the ended flow runs of the branch, and a pending delivery that was asked to delete a Git branch (`delete_source_git_branch`, see [git-push-queue.md](git-push-queue.md#the-kept-source-branch)).
+Two tasks still work by name only: `branch-purge-tasks`, which replaces the branch tag of the ended flow runs of the branch (see [async-tasks.md](async-tasks.md#branch-tagged-runs-outlive-their-branch)), and a pending delivery that was asked to delete a Git branch (`delete_source_git_branch`, see [git-push-queue.md](git-push-queue.md#the-kept-source-branch)).
 
 ### Failed merge detection
 

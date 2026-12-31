@@ -737,8 +737,8 @@ async def computed_attribute_setup_python(
         if branch_name and event_name != BranchDeletedEvent.event_name:
             await add_tags(branches=[branch_name])
             component = await get_component()
-            # Reconciling the automations deletes every one its gather did not return, so a gather off a
-            # stale registry would delete automations that nothing else covers while the origin gate is on.
+            # Reconciling the automations deletes every one its gather did not return, so a stale schema of this
+            # branch would delete automations that nothing else covers while the origin gate is on.
             await wait_for_schema_to_converge(branch_name=branch_name, component=component, db=db, log=log)
 
         try:
