@@ -17,6 +17,7 @@ from rich.filesize import decimal
 from infrahub import config
 from infrahub.core.migrations.shared import get_migration_console
 from infrahub.prefect_server.app import log_task_manager_settings
+from infrahub.prefect_server.constants import MAXIMUM_RETENTION, MINIMUM_RETENTION
 from infrahub.prefect_server.task_history_models import CleanupJob, CleanupRewrite, TaskHistorySize
 from infrahub.services.adapters.workflow.worker import WorkflowWorkerExecution
 from infrahub.task_manager.flow_run.cleanup import (
@@ -30,7 +31,6 @@ from infrahub.task_manager.flow_run.cleanup import (
 )
 from infrahub.task_manager.flow_run.prefect_client import PrefectClientAdapter
 from infrahub.task_manager.flow_run.retention import FlowRunRetention
-from infrahub.task_manager.settings import MAXIMUM_RETENTION, MINIMUM_RETENTION
 from infrahub.tasks.dummy import DUMMY_FLOW, DummyInput
 from infrahub.workers.dependencies import build_tls_registry
 from infrahub.workflows.initialization import setup_task_manager  # noqa: TID251 - the CLI runs the one-off setup itself

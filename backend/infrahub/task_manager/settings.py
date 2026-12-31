@@ -8,13 +8,12 @@ from pydantic import Field, TypeAdapter, ValidationError, ValidationInfo, field_
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from infrahub.edition import is_enterprise
+from infrahub.prefect_server.constants import MAXIMUM_RETENTION, MINIMUM_RETENTION
 
 _RETENTION_IN_DAYS = re.compile(r"(\d+)d")
 _ISO_8601_DURATION = re.compile(
     r"P(?=\d|T\d)(?:\d+Y)?(?:\d+M)?(?:\d+W)?(?:\d+D)?(?:T(?=\d)(?:\d+H)?(?:\d+M)?(?:\d+(?:\.\d+)?S)?)?"
 )
-MINIMUM_RETENTION = timedelta(days=1)
-MAXIMUM_RETENTION = timedelta(days=365)
 _TIMEDELTA_ADAPTER: TypeAdapter[timedelta] = TypeAdapter(timedelta)
 
 
