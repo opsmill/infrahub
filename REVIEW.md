@@ -97,6 +97,8 @@ Follow each through the new code and report:
 - **Queries per item** (`dev/guidelines/backend/checklist.md`, "N+1 query patterns"): the same
   query made once per item in a loop, when one set-based query would do. Important when the loop
   is unbounded.
+- **Database sessions** (`dev/knowledge/backend/database-sessions.md`): a query, also in a component,
+  that runs on `get_database()`, `app.state.db` or `service.database` itself, not on a session.
 - **Exceptions** (`dev/guidelines/backend/exceptions.md`): a bare `except:` or a broad
   `except Exception` without a comment that says why no narrower type works; an exception
   silenced with `pass`; `asyncio.CancelledError` counted as a success.
