@@ -2421,12 +2421,6 @@ WITH %(tracked_vars)s,
             far for far in field_requirements if far.is_order and not far.is_filter and not far.is_metadata
         ]
         reads_later_keys = len(sort_keys_to_read) > 1
-        reads_update_time = any(
-            far.is_metadata and far.field_name in METADATA_UPDATED_FIELDS for far in field_requirements
-        )
-        # Neo4j 2026.05 loses rows of the update time when it reads later keys from sorted rows, and without the sort the
-        # grouping can be slower than a read for each node.
-        can_group_by_peers = not (reads_later_keys and reads_update_time)
         for far in field_requirements:
             # Skip metadata ordering - handled by _add_metadata_subqueries
             if far.is_metadata or not far.is_order:
@@ -2441,7 +2435,7 @@ WITH %(tracked_vars)s,
                 continue
 
             # Grouping reads the key for every node, which costs more than reading a later key for the rows of a page.
-            if can_group_by_peers and far.is_first_sort_key and isinstance(far.field, RelationshipSchema):
+            if far.is_first_sort_key and isinstance(far.field, RelationshipSchema):
                 peer_attribute = self._get_peer_order_attribute(
                     db=db, relationship=far.field, order_by=far.field_attr_name
                 )
