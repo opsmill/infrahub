@@ -23,6 +23,18 @@
         document.documentElement.classList.add("dark");
       }
     }
+    // The browser can open its copy of this page after an upgrade removed the script that the copy names.
+    addEventListener(
+      "error",
+      ({ target }) => {
+        if (!(target instanceof HTMLScriptElement) || target.type !== "module") return;
+        const key = "infrahub.new-version.loaded-at";
+        if (Date.now() - Number(sessionStorage.getItem(key)) < 10_000) return;
+        sessionStorage.setItem(key, String(Date.now()));
+        location.reload();
+      },
+      true
+    );
     </script>
   </head>
   <body>

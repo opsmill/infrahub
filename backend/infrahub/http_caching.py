@@ -21,9 +21,6 @@ REUSE_FOR_ONE_YEAR = f"public, max-age={ONE_YEAR_IN_SECONDS}, immutable"
 ASK_BEFORE_REUSE = "no-cache"
 """For a file that keeps its name when its content changes."""
 
-DO_NOT_KEEP = "no-store"
-"""For a response that must always come from the server: a browser can reuse a no-cache response without asking when the user goes back."""
-
 ASK_BEFORE_PRIVATE_REUSE = "private, no-cache"
 """For a response that can require authentication, so that no shared cache keeps it."""
 

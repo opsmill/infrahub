@@ -107,12 +107,12 @@ def test_browser_does_not_keep_the_response_for_a_missing_file(client: TestClien
 
 
 @pytest.mark.parametrize("path", ["/", "/objects/BuiltinTag"])
-def test_browser_does_not_keep_the_page(client: TestClient, path: str) -> None:
+def test_browser_asks_before_it_reuses_the_page(client: TestClient, path: str) -> None:
     response = client.get(path)
 
     assert response.status_code == 200
     assert response.text == PAGE
-    assert response.headers["Cache-Control"] == "no-store"
+    assert response.headers["Cache-Control"] == "no-cache"
 
 
 def test_browser_does_not_keep_a_file_without_a_hash_in_its_name_for_a_year(client: TestClient) -> None:

@@ -1,1 +1,1 @@
-Fixed the web interface failing after an upgrade when a user returned to it with the Back button or through restored browser tabs, because the browser opened its copy of the previous version.
+Fixed the error page that appeared after an upgrade when a user opened another page from a tab that was open before the upgrade, reached with the Back button or restored by the browser: from the next upgrade on, the web interface loads the new version instead.
