@@ -40,7 +40,7 @@ For more information on roles and permissions, see the [Permissions and roles](.
         name: {value: "<ACCOUNT-NAME>"},
         password: {value: "<ACCOUNT-PASSWORD>"}
         # Optional - Assign the account to an existing group
-        member_of_groups: [{hfid: "Infrahub Users"}]
+        member_of_groups: {peers: [{hfid: "Infrahub Users"}]}
       }
     ) {
       ok
@@ -81,7 +81,7 @@ For more information on roles and permissions, see the [Permissions and roles](.
       data: {
         name: {value: "<GROUP-NAME>"},
         # Optional - Assign existing roles
-        roles: [{hfid: "General Access"}]
+        roles: {peers: [{hfid: "General Access"}]}
       }
     ) {
       ok
@@ -123,7 +123,7 @@ For more information on roles and permissions, see the [Permissions and roles](.
       data: {
         name: {value: "test role"},
         # Optional - Assign the role to an existing group
-        groups: [{hfid: "Infrahub Users"}]
+        groups: {peers: [{hfid: "Infrahub Users"}]}
       }
     ) {
       ok

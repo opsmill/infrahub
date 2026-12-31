@@ -80,7 +80,7 @@ Connect the repository as a read-write repository, and set its default branch to
         name: { value: "infra" },
         location: { value: "https://GIT_SERVER/ORG/REPOSITORY.git" },
         default_branch: { value: "develop" },
-        credential: { hfid: ["my-git-credential"] }
+        credential: { peer: { hfid: ["my-git-credential"] } }
       }
     ) {
       ok
@@ -244,7 +244,7 @@ mutation {
     name: { value: "infra" }
     location: { value: "https://github.com/<org>/<repo>.git" }
     ref: { value: "develop" }          # "main" on the production instance
-    credential: { id: "<credential-id>" }
+    credential: { peer: { id: "<credential-id>" } }
   }) { ok }
 }
 ```

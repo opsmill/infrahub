@@ -211,6 +211,7 @@ To `Create`, `Update` or `Upsert` an object, the mutations will have the followi
 - All mutations will return `ok` and `object` to access some information after the mutation has been executed. They also return `action` and `affected_nodes` when the request selects them, see [Objects a mutation changed](#objects-a-mutation-changed).
 - `Update` mutations require you to provide an `id` or `hfid` to identify the object you want to update.
 - `Upsert` mutations do not require you to provide the `id` or the `hfid`, but enough information needs to be provided for the back-end to uniquely identify the node. Typically this means that all the attribute or relationship values need to be provided that make up the `hfid` or `uniqueness_constraints` of the node.
+- Each relationship is an object. Put the related object in `peer` when the relationship has a cardinality of one, and the list of related objects in `peers` when it has a cardinality of many.
 
 ```graphql
 mutation {
@@ -218,8 +219,9 @@ mutation {
     data: {
       name: { value: "myrepop" },           # Attribute
       location: { value: "myrepop" },       # Attribute
-      account: { hfid: ["my_account"] },         # Relationship One
-      tags: [ { hfid: ["my_tag"] } ]}            # Relationship Many
+      credential: { peer: { hfid: ["my-git-credential"] } }  # Relationship One
+      tags: { peers: [{ hfid: ["my_tag"] }] }                # Relationship Many
+    }
   ) {
     ok
     object {

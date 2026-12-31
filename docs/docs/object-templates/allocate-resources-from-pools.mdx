@@ -129,8 +129,8 @@ First create a prefix to draw addresses from, then create the pool backed by tha
       data: {
         name: {value: "Interface IP Pool"}
         default_address_type: {value: "IpamIPAddress"}
-        ip_namespace: {hfid: ["default"]}
-        resources: [{id: $prefixId}]
+        ip_namespace: {peer: {hfid: ["default"]}}
+        resources: {peers: [{id: $prefixId}]}
       }
     ) {
       ok
@@ -208,7 +208,7 @@ With the pool created, update the interface template from the previous section t
     TemplateInfraInterfaceUpdate(
       data: {
         hfid: ["Template-SwitchModel123", "Template-SwitchModel123-Ethernet1"]
-        ip_address_from_resource_pool: {hfid: ["Interface IP Pool"]}
+        ip_address_from_resource_pool: {peer: {hfid: ["Interface IP Pool"]}}
       }
     ) {
       ok

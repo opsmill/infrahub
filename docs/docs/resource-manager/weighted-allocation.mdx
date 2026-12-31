@@ -147,11 +147,13 @@ mutation {
       name: {value: "My Weighted IP address pool"}
       default_address_type: {value: "IpamIPAddress"}
       default_prefix_length: {value: 24}
-      resources: [
-        {id: "<prefix01-id>"},
-        {id: "<prefix02-id>"}
-      ]
-      ip_namespace: {id: "default"}
+      resources: {
+        peers: [
+          {id: "<prefix01-id>"},
+          {id: "<prefix02-id>"}
+        ]
+      }
+      ip_namespace: {peer: {id: "default"}}
     }
   ) {
     ok

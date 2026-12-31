@@ -1,0 +1,134 @@
+# How to migrate GraphQL mutations to Infrahub 1.13
+
+In Infrahub 1.13, GraphQL mutations use a new format for relationships, and the human-friendly ID (HFID) of an object permission has a fifth value. Infrahub refuses the earlier formats. Upgrade the Python SDK and `infrahubctl` before you upgrade to 1.13, and change your GraphQL mutations at the same time as the upgrade.
+
+## Find what you need to migrate
+
+Search your scripts, Generators, `.gql` files and other applications for GraphQL mutations. You need to act in these cases:
+
+- You run the Python SDK or `infrahubctl` yourself, for example on a laptop or in a CI pipeline. Follow [Upgrade the Python SDK and infrahubctl](#upgrade-the-python-sdk-and-infrahubctl).
+- A `Create`, `Update` or `Upsert` mutation sets a relationship. Follow [Change relationships in mutations](#change-relationships-in-mutations).
+- A mutation or a script finds an object permission by its HFID. Follow [Add the fifth value to the HFID of object permissions](#add-the-fifth-value-to-the-hfid-of-object-permissions).
+
+You have nothing to migrate in these cases:
+
+- You change data only in the web interface.
+- Your mutations set only attributes.
+- You use `RelationshipAdd` or `RelationshipRemove`. Their `nodes` input has the same format as before.
+
+## Upgrade the Python SDK and infrahubctl
+
+`infrahub-sdk` 1.25.0 and earlier send relationships in the earlier format, so Infrahub 1.13 refuses the mutations that set one. Upgrade to a later version wherever you run the Python SDK or `infrahubctl` yourself:
+
+```shell
+pip install --upgrade 'infrahub-sdk[ctl]>1.25.0'
+```
+
+You can upgrade the SDK before Infrahub. It asks the server which format to use, and sends the earlier format to an earlier version of Infrahub.
+
+Python code that sets relationships with `client.create()` and `save()` needs no change. If your code sends its own mutations with `client.execute_graphql()`, change these mutations as the next section describes.
+
+Generators, Transformations and checks that Infrahub runs from a Git repository use the SDK installed with Infrahub, so they need no SDK upgrade. Change the GraphQL mutations that they contain.
+
+## Change relationships in mutations
+
+Each relationship is now an object. Put the related object in `peer` when the relationship has a cardinality of one, and the list of related objects in `peers` when it has a cardinality of many. The same object also accepts `owners` and `sources`.
+
+Before:
+
+```graphql
+mutation {
+  InfraDeviceCreate(
+    data: {
+      name: { value: "atl1-leaf1" }
+      rack: { hfid: ["atl1-r01"] }
+      tags: [{ hfid: ["leaf"] }, { hfid: ["production"] }]
+    }
+  ) {
+    ok
+  }
+}
+```
+
+After:
+
+```graphql
+mutation {
+  InfraDeviceCreate(
+    data: {
+      name: { value: "atl1-leaf1" }
+      rack: { peer: { hfid: ["atl1-r01"] } }
+      tags: { peers: [{ hfid: ["leaf"] }, { hfid: ["production"] }] }
+    }
+  ) {
+    ok
+  }
+}
+```
+
+What you put inside `peer` and `peers` keeps its format, so `id`, `hfid`, `kind` and `from_pool` work as before. The table shows the other cases:
+
+| Change to make | Before | After |
+|---|---|---|
+| Allocate an address from a pool | `primary_address: { from_pool: { id: "<pool-id>" } }` | `primary_address: { peer: { from_pool: { id: "<pool-id>" } } }` |
+| Set the ranges of a number pool | `ranges: [{ start: 100, end: 200 }]` | `ranges: { peers: [{ start: 100, end: 200 }] }` |
+| Remove the related object, cardinality of one | `rack: null` | `rack: { peer: null }` |
+| Remove all related objects, cardinality of many | `tags: []` | `tags: { peers: [] }` |
+| Set the owner of a relationship | `rack: { id: "<rack-id>", _relation__owner: "<group-id>" }` | `rack: { peer: { id: "<rack-id>" }, owners: [{ id: "<group-id>" }] }` |
+
+An owner is an account or an account group.
+
+If a mutation still uses the earlier format, Infrahub returns an error such as one of these:
+
+```text
+Field 'id' is not defined by type 'RelationshipOneInput'.
+Expected value of type 'RelationshipManyInput', found [].
+A relationship input cannot be null. To remove peers, use `peer: null` or `peers: []`
+Links have no owners. Use `owners` on the relationship input to set the owners of the relationship
+```
+
+## Add the fifth value to the HFID of object permissions
+
+An object permission now has an **Applies to** value, `applies_to`, and this value is the last part of its HFID. The upgrade gives `all_objects` to each object permission you already have, so your roles keep the same permissions.
+
+Add `all_objects` to each HFID with four values. In a mutation on an account role, also use `peers`.
+
+Before:
+
+```graphql
+mutation {
+  CoreAccountRoleUpsert(
+    data: {
+      name: { value: "Read only" }
+      permissions: [{ kind: "CoreObjectPermission", hfid: ["*", "*", "view", "6"] }]
+    }
+  ) {
+    ok
+  }
+}
+```
+
+After:
+
+```graphql
+mutation {
+  CoreAccountRoleUpsert(
+    data: {
+      name: { value: "Read only" }
+      permissions: {
+        peers: [{ kind: "CoreObjectPermission", hfid: ["*", "*", "view", "6", "all_objects"] }]
+      }
+    }
+  ) {
+    ok
+  }
+}
+```
+
+If the HFID has four values, Infrahub returns this error:
+
+```text
+Unable to lookup node by HFID, schema 'CoreObjectPermission' HFID does not contain the same number of elements as ['*', '*', 'view', '6']
+```
+
+The HFID of a global permission does not change.

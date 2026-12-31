@@ -60,10 +60,12 @@ mutation {
       name: {value: "My VLAN ID Pool"}
       node: {value: "IpamVLAN"}
       node_attribute: {value: "vlan_id"}
-      ranges: [
-        {start: 100, end: 199, allocation_weight: 10}
-        {start: 300, end: 399}
-      ]
+      ranges: {
+        peers: [
+          {start: 100, end: 199, allocation_weight: 10}
+          {start: 300, end: 399}
+        ]
+      }
     }
   ) {
     ok

@@ -57,10 +57,12 @@ mutation RemoveMembers {
   CoreStandardGroupUpdate(
     data: {
       hfid: ["<group-name>"],
-      members: [
-        {id: "<member-to-keep-1>"},
-        {id: "<member-to-keep-2>"}
-      ]
+      members: {
+        peers: [
+          {id: "<member-to-keep-1>"},
+          {id: "<member-to-keep-2>"}
+        ]
+      }
     }
   ) {
     ok

@@ -29,7 +29,7 @@ mutation {
     data: {
       name: { value: "<object-name>" }
       <attribute>: { value: <override-value> }
-      profiles: [{ hfid: ["<profile-name>"] }]
+      profiles: { peers: [{ hfid: ["<profile-name>"] }] }
     }
   ) {
     ok
@@ -130,14 +130,14 @@ Every peer in the relationship is now object-defined; the Profile no longer sour
 </TabItem>
 <TabItem value="graphql" label="GraphQL">
 
-Set the relationship explicitly on the object to override it:
+Set the relationship explicitly on the object to override it. The example uses `peers`, for a relationship with a cardinality of many. For a cardinality of one, use `<relationship>: { peer: { hfid: ["<peer-name>"] } }`:
 
 ```graphql
 mutation {
   <Kind>Update(
     data: {
       hfid: ["<object-name>"]
-      <relationship>: [{ hfid: ["<peer-name>"] }]
+      <relationship>: { peers: [{ hfid: ["<peer-name>"] }] }
     }
   ) {
     ok

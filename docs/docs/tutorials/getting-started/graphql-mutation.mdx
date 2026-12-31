@@ -45,7 +45,7 @@ mutation {
       name: { value: "Ethernet0" }
       enabled: { value: true }
       description: { value: "new interface in branch" }
-      device: { hfid: ["ord1-edge1"] }
+      device: { peer: { hfid: ["ord1-edge1"] } }
       status: { value: "active" }
       speed: { value: 10000 }
       role: { value: "spare" }
@@ -73,7 +73,7 @@ Add a new IP address connected to the new interface.
 mutation {
   IpamIPAddressCreate(
     data: {
-      interface: { hfid: ["ord1-edge1", "Ethernet0"]},
+      interface: { peer: { hfid: ["ord1-edge1", "Ethernet0"] } },
       address: { value: "192.168.0.2/24" }
     }
   ) {

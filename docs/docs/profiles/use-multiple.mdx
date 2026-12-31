@@ -27,17 +27,19 @@ When you select the Profiles, attribute fields are automatically populated. Wher
 </TabItem>
 <TabItem value="graphql" label="GraphQL">
 
-Add multiple HFIDs to the `profiles` array:
+Add multiple HFIDs to the `peers` list of `profiles`:
 
 ```graphql
 mutation {
   <Kind>Create(
     data: {
       name: { value: "<object-name>" }
-      profiles: [
-        { hfid: ["<lower-priority-profile>"] }
-        { hfid: ["<higher-priority-profile>"] }
-      ]
+      profiles: {
+        peers: [
+          { hfid: ["<lower-priority-profile>"] }
+          { hfid: ["<higher-priority-profile>"] }
+        ]
+      }
     }
   ) {
     ok
@@ -49,7 +51,7 @@ mutation {
 </TabItem>
 </Tabs>
 
-The order in the `profiles:` array doesn't determine precedence — `profile_priority` does. A Profile with `profile_priority: 500` wins over one with `profile_priority: 1000`, regardless of array position.
+The order in the `peers` list doesn't determine precedence — `profile_priority` does. A Profile with `profile_priority: 500` wins over one with `profile_priority: 1000`, regardless of list position.
 
 ## Verify which Profile won for each attribute
 

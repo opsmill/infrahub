@@ -104,10 +104,12 @@ mutation UpdateGroupMembers {
   CoreStandardGroupUpdate(
     data: {
       hfid: ["TagConfigGroup"],
-      members: [
-        {id: "<id of red tag>"},
-        {id: "<id of blue tag>"}
-      ]
+      members: {
+        peers: [
+          {id: "<id of red tag>"},
+          {id: "<id of blue tag>"}
+        ]
+      }
     }
   ) {
     ok

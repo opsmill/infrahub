@@ -113,8 +113,8 @@ mutation {
     name: {value: "My IP address pool"},
     default_address_type: {value: "IpamIPAddress"},
     default_prefix_length: {value: 24},
-    resources: [{id: "<prefix-id>"}],
-    ip_namespace: {id: "default"}
+    resources: {peers: [{id: "<prefix-id>"}]},
+    ip_namespace: {peer: {id: "default"}}
   })
   {
     ok
@@ -226,7 +226,7 @@ Allocate an IP address when creating a device:
     InfraDeviceCreate(
       data: {
         name: {value: "dev-123"}
-        primary_ip: {from_pool: {id: "<POOL-ID>"}}
+        primary_ip: {peer: {from_pool: {id: "<POOL-ID>"}}}
       }
     ) {
       ok
