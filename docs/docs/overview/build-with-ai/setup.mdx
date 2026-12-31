@@ -35,6 +35,38 @@ Claude Code detects the skills and loads the relevant one on its own. On the oth
 
 ## 2. Install the Infrahub Skills
 
+On Claude Code, install the Infrahub plugin. Use `npx` on any other assistant, or when your team uses several assistants and commits the skill files to a repository.
+
+### Install the plugin
+
+OpsMill publishes the Infrahub plugin in the [Claude plugin directory](https://claude.com/marketplace/plugins/infrahub). Run this command in a Claude Code session:
+
+```text
+/plugin install infrahub@anthropic-plugin-directory
+```
+
+Claude Code includes this directory by default, so the command works without adding a marketplace. Claude Code shows the plugin details and asks for the installation scope:
+
+- **User scope**: the skills are available in every project you open.
+- **Project scope**: Claude Code enables the plugin in the repository's `.claude/settings.json`. Commit that file, and ask each person who works in the repository to run the installation command once in their own clone.
+- **Local scope**: the skills are available to you in this repository only.
+
+If Claude Code installs the plugin without asking, it uses user scope. To set the scope yourself, run the command from your shell in the repository, with `--scope project` or `--scope local`:
+
+```bash
+claude plugin install infrahub@anthropic-plugin-directory --scope project
+```
+
+If you installed the plugin earlier as `infrahub@opsmill`, [uninstall that copy first](https://docs.infrahub.app/skills/installation-setup#switch-from-opsmill-marketplace). Otherwise both plugins stay enabled.
+
+Confirm from your shell that `infrahub@anthropic-plugin-directory` is listed as enabled:
+
+```bash
+claude plugin list
+```
+
+### Install with `npx`
+
 The installer copies the skills into your project by default, so run it from the repository where your Infrahub schema, object files, and Python components are kept. It detects your assistant and places the skills in the directory it reads from — `.claude/skills/` for Claude Code, `.agents/skills/` for most other supported assistants:
 
 ```bash
@@ -47,9 +79,9 @@ Confirm where it landed, and that `infrahub-common` is among them:
 npx skills list
 ```
 
-If you cannot run `npx`, or want Claude Code's plugin marketplace for a global install, see [other installation methods](https://docs.infrahub.app/skills/installation-setup#installation).
-
 Keep the `infrahub-common` skill directory, wherever your installer placed it. It holds the shared reference material the other skills depend on.
+
+If you cannot run `npx`, [copy the skills manually](https://docs.infrahub.app/skills/installation-setup#installation).
 
 ## 3. Connect the MCP server
 
@@ -84,7 +116,13 @@ List the node kinds in my Infrahub instance, then add a boolean attribute
 called `monitored` to the device kind and validate the schema before loading it.
 ```
 
-Reading the kinds back requires the MCP connection. Producing a valid schema file for the change, and validating it with `infrahubctl schema check`, requires the skills. If your assistant names your actual kinds but produces a schema file that fails validation, the MCP server is connected and the skills are not installed in this project.
+Reading the kinds back requires the MCP connection. Producing a valid schema file for the change, and validating it with `infrahubctl schema check`, requires the skills. If your assistant names your actual kinds but produces a schema file that fails validation, the MCP server is connected and your assistant does not have the skills. Check the installation method you used:
+
+- **Plugin**: run `claude plugin list` and confirm that the plugin is enabled. If it is, run `/reload-plugins` or start a new Claude Code session to load it.
+- **`npx`**: run `npx skills list` from your project.
+- **Manual copy**: confirm that the `infrahub-common` directory is next to the other skill directories.
+
+See [Install the Infrahub Skills](#2-install-the-infrahub-skills) for each method.
 
 If your assistant reports no kinds, check `INFRAHUB_ADDRESS` and `INFRAHUB_API_TOKEN`, and that your instance is reachable from where the server runs.
 

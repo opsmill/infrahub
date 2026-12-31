@@ -39,7 +39,7 @@ Infrahub is the data foundation for modern infrastructure automation, for teams 
 - **Generators and transforms.** Render configurations and other artifacts from Infrahub data using Jinja2 or Python — composable, reusable, and version-controlled alongside the data.
 - **Built for production.** Templates and generators are unit-and-integration testable. Every change moves through branch → CI → review → merge — and idempotent re-runs surface and correct deviations without a full rebuild.
 - **Integrations and self-service.** Connectors for Git, Ansible, and Nornir. Infrahub Sync federates data from Netbox, Nautobot, and IP Fabric. GraphQL, REST, and a web UI back service catalogs so internal teams and customers can self-serve.
-- **AI-ready by design.** An MCP server and Infrahub Skills make Infrahub's validated, relationship-rich data directly usable to Claude, Cursor, and other AI agents.
+- **AI-ready by design.** An MCP server and [Infrahub Skills](https://docs.infrahub.app/skills) make Infrahub's validated, relationship-rich data directly usable to Claude, Cursor, and other AI agents.
 
 ## Where Infrahub fits
 

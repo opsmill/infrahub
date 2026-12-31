@@ -48,6 +48,20 @@ SKILL="$PWD/.agents/skills/infrahub-converting-netbox-device-types"
 
 This uses the project-local `.agents/skills/` installation. If your installer used another directory, use the path shown by `npx skills list`.
 
+If you installed the Claude Code plugin, the skill is in the plugin's installation directory. Find the `installPath` of `infrahub@anthropic-plugin-directory` in the output of this command:
+
+```bash
+claude plugin list --json
+```
+
+Then set `SKILL` to the skill directory under that path:
+
+```bash
+SKILL="<installPath>/skills/infrahub-converting-netbox-device-types"
+```
+
+The path contains the plugin version, so set `SKILL` again after you update the plugin.
+
 Note: Keep exports, generated files, and custom mapping files outside the skill directory. Updating or reinstalling the skill can replace that directory.
 
 ### 1. Check that your schema generates templates
