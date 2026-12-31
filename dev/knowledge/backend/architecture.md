@@ -52,6 +52,13 @@ Similar to pull requests, proposed changes allow reviewing and approving data mo
 - **Database:** `database/__init__.py` - `InfrahubDatabase` client
 - **Registry:** `core/registry.py` - Central in-memory registry (schemas, branches, node classes); `core/__init__.py` only re-exports it
 
+## Browser Caching
+
+The API server sets `Cache-Control` so that a browser reuses what did not change (`http_caching.py`):
+
+- **Files under `/assets` with a content hash in their name** are reused for one year, because the name changes with the content.
+- **`index.html` and the schema (`GET /api/schema`)** are checked with the server before each reuse. The schema has an entity tag, so the server answers 304 while it is unchanged.
+
 ## See Also
 
 ### Related Knowledge

@@ -1336,6 +1336,24 @@
                             "title": "Branch"
                         },
                         "description": "Name of the branch to use for the query"
+                    },
+                    {
+                        "name": "if-none-match",
+                        "in": "header",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "description": "Entity tags of the copies of the schema that the client holds.",
+                            "title": "If-None-Match"
+                        },
+                        "description": "Entity tags of the copies of the schema that the client holds."
                     }
                 ],
                 "responses": {
@@ -1348,6 +1366,9 @@
                                 }
                             }
                         }
+                    },
+                    "304": {
+                        "description": "The schema still matches an entity tag of the If-None-Match header."
                     },
                     "422": {
                         "description": "Validation Error",

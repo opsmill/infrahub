@@ -12,7 +12,6 @@ from fastapi import FastAPI, Request, Response
 from fastapi.logger import logger
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
-from fastapi.templating import Jinja2Templates
 from infrahub_sdk.exceptions import TimestampFormatError
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from opentelemetry.trace import Span
@@ -50,6 +49,7 @@ from infrahub.services import InfrahubServices
 from infrahub.storage import InfrahubObjectStorage
 from infrahub.storage_encryption.codec import build_storage_codec
 from infrahub.trace import add_span_exception, configure_trace, get_traceid, mask_recording_span_attributes
+from infrahub.web_interface import add_web_interface
 from infrahub.worker import WORKER_IDENTITY
 from infrahub.workers.dependencies import (
     get_cache,
@@ -193,8 +193,6 @@ def server_request_hook(span: Span, scope: dict) -> None:  # noqa: ARG001
 FastAPIInstrumentor().instrument_app(app, excluded_urls=".*/metrics", server_request_hook=server_request_hook)
 
 FRONTEND_DIRECTORY = Path(os.environ.get("INFRAHUB_FRONTEND_DIRECTORY", "frontend/app")).resolve()
-FRONTEND_ASSET_DIRECTORY = FRONTEND_DIRECTORY / "dist" / "assets"
-FRONTEND_FAVICONS_DIRECTORY = FRONTEND_DIRECTORY / "dist" / "favicons"
 
 DOCS_DIRECTORY = Path(os.environ.get("INFRAHUB_DOCS_DIRECTORY", Path("docs").resolve()))
 DOCS_BUILD_DIRECTORY = DOCS_DIRECTORY / "build"
@@ -204,8 +202,6 @@ gunicorn_logger = logging.getLogger("gunicorn.error")
 logger.handlers = gunicorn_logger.handlers
 
 app.include_router(api)
-
-templates = Jinja2Templates(directory=FRONTEND_DIRECTORY / "dist")
 
 
 @app.middleware("http")
@@ -288,14 +284,6 @@ app.include_router(graphql_router)
 
 app.mount("/api-static", StaticFiles(directory=CURRENT_DIRECTORY / "api" / "static"), name="static")
 
-if FRONTEND_ASSET_DIRECTORY.exists() and FRONTEND_ASSET_DIRECTORY.is_dir():
-    app.mount("/assets", StaticFiles(directory=FRONTEND_ASSET_DIRECTORY), "assets")
-
-
-if FRONTEND_FAVICONS_DIRECTORY.exists() and FRONTEND_FAVICONS_DIRECTORY.is_dir():
-    app.mount("/favicons", StaticFiles(directory=FRONTEND_FAVICONS_DIRECTORY), "favicons")
-
-
 if DOCS_BUILD_DIRECTORY.exists() and DOCS_BUILD_DIRECTORY.is_dir():
     app.mount("/docs", StaticFiles(directory=DOCS_BUILD_DIRECTORY, html=True, check_dir=True), name="infrahub-docs")
 
@@ -305,9 +293,7 @@ async def documentation() -> RedirectResponse:
     return RedirectResponse("/docs/")
 
 
-@app.get("/{rest_of_path:path}", include_in_schema=False)
-async def react_app(req: Request, rest_of_path: str) -> Response:  # noqa: ARG001
-    return templates.TemplateResponse(request=req, name="index.html")
+add_web_interface(app=app, build_directory=FRONTEND_DIRECTORY / "dist")
 
 
 def _validate_feature_selection(configuration: config.Settings) -> None:
