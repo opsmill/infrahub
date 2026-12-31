@@ -2318,6 +2318,7 @@ async def test_hierarchical_location_include_descendants(
                 node {
                     id
                     display_label
+                    direct_things: things { count }
                     things(include_descendants: true) {
                         count
                         edges {
@@ -2361,6 +2362,7 @@ async def test_hierarchical_location_include_descendants(
         "thing-singapore-r2",
     ]
     assert asia["things"]["count"] == 7
+    assert asia["direct_things"]["count"] == 1
 
 
 async def test_hierarchical_groups_descendants(

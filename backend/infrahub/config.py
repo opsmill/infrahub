@@ -428,7 +428,8 @@ class DatabaseSettings(BaseSettings):
         default=5_000,
         ge=1,
         description="Batch size of the operations that read or write records in batches: diff calculation and "
-        "storage, deletion of branch data, changelog enrichment and some migrations.",
+        "storage, deletion of branch data, changelog enrichment, relationship counts in GraphQL queries and some "
+        "migrations.",
     )
     max_depth_search_hierarchy: int = Field(
         default=5,

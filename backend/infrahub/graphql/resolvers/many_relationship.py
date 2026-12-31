@@ -20,21 +20,28 @@ from infrahub.database import InfrahubDatabase
 from infrahub.graphql.field_extractor import extract_graphql_fields
 from infrahub.graphql.metadata import build_metadata_query_options, get_metadata_options_from_fields
 
-from ..loaders.peers import PeerRelationshipsDataLoader, QueryPeerParams
+from ..loaders.peers import PeerCountDataLoader, PeerRelationshipsDataLoader, QueryPeerParams, peer_count_filter_key
 from ..order import deserialize_order_input
 from ..types import RELATIONS_PROPERTY_MAP, RELATIONS_PROPERTY_MAP_REVERSED
 from .peer_filters import build_peer_filters
 
 if TYPE_CHECKING:
+    from collections.abc import Hashable
+
     from infrahub.core.schema import MainSchemaTypes
 
     from ..initialization import GraphqlContext
 
 
 class ManyRelationshipResolver:
-    def __init__(self, grouped_attribute_read_policy: GroupedAttributeReadPolicy) -> None:
+    def __init__(
+        self, grouped_attribute_read_policy: GroupedAttributeReadPolicy, chunk_size: int, parallel_reads: int
+    ) -> None:
         self._grouped_attribute_read_policy = grouped_attribute_read_policy
+        self._chunk_size = chunk_size
+        self._parallel_reads = parallel_reads
         self._data_loader_instances: dict[QueryPeerParams, PeerRelationshipsDataLoader] = {}
+        self._count_loaders: dict[tuple[str, str | None, str, int, Hashable], PeerCountDataLoader] = {}
 
     async def get_descendant_ids(
         self,
@@ -66,17 +73,31 @@ class ManyRelationshipResolver:
         rel_schema: RelationshipSchema,
         filters: dict[str, Any],
     ) -> int:
-        async with db.start_session(read_only=True) as dbs:
-            return await NodeManager.count_peers(
-                db=dbs,
-                ids=ids,
+        key = (
+            branch.name,
+            at.to_string() if at else None,
+            source_kind,
+            id(rel_schema),
+            peer_count_filter_key(filters),
+        )
+        loader = self._count_loaders.get(key)
+        if loader is None:
+            query_params = QueryPeerParams(
+                branch=branch,
                 source_kind=source_kind,
                 schema=rel_schema,
                 filters=filters,
                 at=at,
-                branch=branch,
                 branch_agnostic=rel_schema.branch is BranchSupportType.AGNOSTIC,
             )
+            loader = PeerCountDataLoader(
+                db=db,
+                query_params=query_params,
+                chunk_size=self._chunk_size,
+                parallel_reads=self._parallel_reads,
+            )
+            self._count_loaders[key] = loader
+        return await loader.load_count(list(dict.fromkeys(ids)))
 
     def _build_relationship_meta_response(
         self, relationship: Relationship, metadata_fields: dict[str, Any]

@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 
 from starlette.background import BackgroundTasks
 
+from infrahub import config
 from infrahub.context import InfrahubContext
 from infrahub.core import registry
 from infrahub.core.constants import SYSTEM_USER_ID
@@ -13,6 +14,7 @@ from infrahub.core.ipam.utilization_reader import PrefixUtilizationReader
 from infrahub.core.manager import NodeManager
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import InitializationError
+from infrahub.graphql.loaders.peers import PEER_COUNT_PARALLEL_READS
 from infrahub.graphql.registry import registry as graphql_registry
 from infrahub.graphql.resolvers.account_metadata import AccountMetadataResolver
 from infrahub.graphql.resolvers.hierarchy import HierarchyResolver
@@ -148,7 +150,9 @@ async def prepare_graphql_params(
             branch=branch,
             single_relationship_resolver=SingleRelationshipResolver(),
             many_relationship_resolver=ManyRelationshipResolver(
-                grouped_attribute_read_policy=grouped_attribute_read_policy
+                grouped_attribute_read_policy=grouped_attribute_read_policy,
+                chunk_size=config.SETTINGS.database.query_size_limit,
+                parallel_reads=PEER_COUNT_PARALLEL_READS,
             ),
             hierarchy_resolver=HierarchyResolver(),
             account_metadata_resolver=AccountMetadataResolver(),

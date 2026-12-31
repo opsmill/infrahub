@@ -40,6 +40,7 @@ Some operations process records in batches, and `INFRAHUB_DB_QUERY_SIZE_LIMIT` s
 - Diff calculation and diff storage
 - Deletion of the data of a branch
 - Changelog enrichment and the reads of stored display labels
+- GraphQL queries that request the `count` of a relationship of cardinality many for several objects
 - Some database migrations during an upgrade
 
 Over a large dataset, each of these operations runs one query per batch. The setting has no effect on other read queries: each of them runs once.
