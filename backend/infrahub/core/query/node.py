@@ -43,7 +43,7 @@ from infrahub.core.query.node_get_list_filters import (
 )
 from infrahub.core.query.resource_manager import TrackingPool
 from infrahub.core.query.subquery import (
-    build_latest_change,
+    build_field_updated_metadata,
     build_node_latest_change,
     build_subquery_filter,
     build_subquery_order,
@@ -904,16 +904,12 @@ CALL (a) {
 WITH *, a.updated_at AS updated_at, a.updated_by AS updated_by
             """
         else:
-            latest_change = build_latest_change(
-                edges="(a)-[r]->()", branch_filter=branch_filter_str, branch_agnostic=self.branch_agnostic
+            last_updated_query = build_field_updated_metadata(
+                field_alias="a",
+                edges="(a)-[r]->()",
+                branch_filter=branch_filter_str,
+                branch_agnostic=self.branch_agnostic,
             )
-            last_updated_query = f"""
-CALL (a) {{
-    {latest_change}
-}}
-WITH *, latest_change[0] AS updated_at, latest_change[2] AS updated_by
-WHERE updated_at IS NOT NULL
-            """
         self.add_to_query(last_updated_query)
         self.return_labels.extend(["updated_at", "updated_by"])
 
@@ -1236,18 +1232,12 @@ WITH *, rel.updated_at AS updated_at, rel.updated_by AS updated_by
             """
         else:
             # Without the IS_RELATED edges, a relationship still has its changes when the kind of a peer was migrated.
-            latest_change = build_latest_change(
+            last_updated_query = build_field_updated_metadata(
+                field_alias="rel",
                 edges="(rel)-[r:!IS_RELATED]->()",
                 branch_filter=branch_filter_str,
                 branch_agnostic=self.branch_agnostic,
             )
-            last_updated_query = f"""
-CALL (rel) {{
-    {latest_change}
-}}
-WITH *, latest_change[0] AS updated_at, latest_change[2] AS updated_by
-WHERE updated_at IS NOT NULL
-            """
         self.add_to_query(last_updated_query)
         self.return_labels.extend(["updated_at", "updated_by"])
 

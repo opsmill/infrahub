@@ -13,7 +13,7 @@ from infrahub.core.constants.database import DatabaseEdgeType
 from infrahub.core.order import METADATA_CREATED_AT, METADATA_UPDATED_AT, OrderModel
 from infrahub.core.query import Query, QueryResult, QueryType
 from infrahub.core.query.subquery import (
-    build_latest_change,
+    build_field_updated_metadata,
     build_subquery_filter,
     build_subquery_order,
     build_subquery_order_metadata,
@@ -802,16 +802,12 @@ WITH *, rl.updated_at AS updated_at, rl.updated_by AS updated_by
             self.add_to_query(last_updated_query)
             return
 
-        latest_change = build_latest_change(
-            edges="(rl)-[r]-()", branch_filter=branch_filter_str, branch_agnostic=self.branch_agnostic
+        last_updated_query = build_field_updated_metadata(
+            field_alias="rl",
+            edges="(rl)-[r]-()",
+            branch_filter=branch_filter_str,
+            branch_agnostic=self.branch_agnostic,
         )
-        last_updated_query = f"""
-CALL (rl) {{
-    {latest_change}
-}}
-WITH *, latest_change[0] AS updated_at, latest_change[2] AS updated_by
-WHERE updated_at IS NOT NULL
-        """
         self.add_to_query(last_updated_query)
 
     def _get_requested_metadata_order_fields(self) -> list[tuple[str, OrderDirection]]:

@@ -344,6 +344,28 @@ def build_latest_change(edges: str, branch_filter: str, branch_agnostic: bool) -
     """
 
 
+def build_field_updated_metadata(field_alias: str, edges: str, branch_filter: str, branch_agnostic: bool) -> str:
+    """Return the clauses that add `updated_at` and `updated_by` to each row, for one attribute or relationship.
+
+    They remove a row whose attribute or relationship has no change before the requested time.
+
+    Args:
+        field_alias: The variable that holds the attribute or relationship.
+        edges: The pattern that matches the edges of the attribute or relationship as `r`.
+        branch_filter: The branch filter on `r`.
+        branch_agnostic: Whether the branch filter reads every branch.
+
+    """
+    latest_change = build_latest_change(edges=edges, branch_filter=branch_filter, branch_agnostic=branch_agnostic)
+    return f"""
+CALL ({field_alias}) {{
+    {latest_change}
+}}
+WITH *, latest_change[0] AS updated_at, latest_change[2] AS updated_by
+WHERE updated_at IS NOT NULL
+    """
+
+
 def build_node_latest_change(branch_filter: str, branch_agnostic: bool, node_alias: str = "n") -> str:
     """Return the start of a subquery that finds when a node was last updated on a branch, and by whom.
 
