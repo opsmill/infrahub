@@ -6,6 +6,7 @@ from prefect.logging import get_run_logger
 from infrahub.core.constants import SYSTEM_USER_ID
 from infrahub.core.recompute.dispatch import build_recompute_chain
 from infrahub.core.registry import registry
+from infrahub.events import BranchDeletedEvent
 from infrahub.events.models import EventBranchContext, EventContext
 from infrahub.exceptions import BranchNotFoundError, ProfileRefreshError
 from infrahub.trigger.models import TriggerSetupReport, TriggerType
@@ -95,7 +96,7 @@ async def objects_profiles_refresh_multiple(
 async def profile_refresh_setup(
     context: EventContext,  # noqa: ARG001
     branch_name: str | None = None,
-    event_name: str | None = None,  # noqa: ARG001
+    event_name: str | None = None,
 ) -> None:
     """Setup Prefect automations for profile refresh triggers.
 
@@ -108,7 +109,8 @@ async def profile_refresh_setup(
     async with database.start_session() as db:
         log = get_run_logger()
 
-        if branch_name:
+        # A deleted branch has no schema to wait for, and its tag would list this run under a re-created branch.
+        if branch_name and event_name != BranchDeletedEvent.event_name:
             await add_tags(branches=[branch_name])
             component = await get_component()
             await wait_for_schema_to_converge(branch_name=branch_name, component=component, db=db, log=log)

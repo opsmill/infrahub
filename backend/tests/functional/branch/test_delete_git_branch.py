@@ -52,6 +52,7 @@ class TestDeleteBranchGitWorkflow(TestInfrahubApp):
                 workflow=GIT_REPOSITORIES_DELETE_BRANCH,
                 context=ANY,
                 parameters={"branch": branch.name},
+                tags=[f"infrahub.app/deleted-branch/{branch.name}"],
             )
 
     async def test_git_deletion_not_triggered_when_config_disabled(
@@ -110,6 +111,7 @@ class TestDeleteBranchGitWorkflow(TestInfrahubApp):
                 workflow=GIT_REPOSITORIES_DELETE_BRANCH,
                 context=ANY,
                 parameters={"branch": branch.name},
+                tags=[f"infrahub.app/deleted-branch/{branch.name}"],
             )
 
     async def test_git_deletion_not_triggered_when_delete_from_git_false_and_config_disabled(

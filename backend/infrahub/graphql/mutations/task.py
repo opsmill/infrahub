@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
@@ -40,6 +40,7 @@ class DeliveryRun:
     state_type: StateType | None
     branch_name: str | None
     parameters: dict[str, Any]
+    tags: list[str] = field(default_factory=list)
 
 
 class DeliveryReader:
@@ -72,6 +73,7 @@ class DeliveryReader:
             state_type=run.state_type,
             branch_name=str(branch_name) if branch_name is not None else None,
             parameters=run.parameters,
+            tags=run.tags,
         )
 
 
@@ -159,6 +161,10 @@ class InfrahubTaskRetry(Mutation):
         build_delivery_action_authorizer(graphql_context, delivery).authorize(delivery, TaskActionType.RETRY)
 
         webhook_id = delivery.parameters["webhook_id"]
+        tags = [WorkflowTag.RELATED_NODE.render(identifier=webhook_id)]
+        deleted_branch_tag = WorkflowTag.DELETED_BRANCH.render(identifier=delivery.branch_name)
+        if deleted_branch_tag in delivery.tags:
+            tags.append(deleted_branch_tag)
         workflow = await graphql_context.active_service.workflow.submit_workflow(
             workflow=WEBHOOK_SEND,
             context=graphql_context.get_context(),
@@ -169,7 +175,7 @@ class InfrahubTaskRetry(Mutation):
                 "payload": delivery.parameters["payload"],
                 "branch_name": delivery.branch_name,
             },
-            tags=[WorkflowTag.RELATED_NODE.render(identifier=webhook_id)],
+            tags=tags,
         )
         return cls(ok=True, task={"id": workflow.id})
 

@@ -19,6 +19,8 @@ from infrahub.task_manager.flow_run.models import (
 from infrahub.workflows.constants import WorkflowType
 
 TIMESTAMP = DateTime(2024, 1, 2, 3, 4, 5, tzinfo=UTC)
+END_TIMESTAMP = DateTime(2024, 1, 2, 3, 5, 0, tzinfo=UTC)
+WRITE_AFTER_END_TIMESTAMP = DateTime(2024, 1, 9, 0, 0, 0, tzinfo=UTC)
 
 
 def make_flow_run(
@@ -136,6 +138,15 @@ class TestFlowRunConnectionSerializer:
         assert node["http_request"] is None
         assert node["http_response"] is None
         assert node["error"] is None
+
+    def test_a_write_after_the_end_of_a_run_does_not_change_its_updated_time(self) -> None:
+        flow = make_flow_run().model_copy(update={"end_time": END_TIMESTAMP, "updated": WRITE_AFTER_END_TIMESTAMP})
+
+        node = FlowRunConnectionSerializer().serialize(
+            result=FlowRunQueryResult(count=1, runs=[EnrichedFlowRun(flow_run=flow)])
+        )["edges"][0]["node"]
+
+        assert node["updated_at"] == "2024-01-02T03:05:00+00:00"
 
     def test_unknown_state_name_falls_back_to_unknown_conclusion(self) -> None:
         run = EnrichedFlowRun(flow_run=make_flow_run(state_name="Surprise"))

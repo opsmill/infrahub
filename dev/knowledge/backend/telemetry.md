@@ -249,11 +249,9 @@ cleanup expires finished runs by end time. A webhook that started early and fini
 still count. Missing records can lower the counts without a warning or a `null` value. The
 flow reads only the previous day and does not backfill missed days.
 
-`workflow_runs` has a shorter limit: deleting a branch deletes the ended flow runs tagged with it.
-The runs of a branch that is deleted before the daily flow runs are in no row. Every reported
-workflow except `proposed-changed-pipeline` tags its run with the branch, so the rows of the
-workflows that run inside a proposed change are a lower bound when branches are deleted after the
-merge. Events are not deleted with the branch.
+`workflow_runs` includes the runs of a branch that is deleted before the daily flow runs. Deleting a
+branch replaces the branch tag of its ended runs and deletes none of them, and the run history is
+read by workflow name and expected start, not by tag.
 
 ## Graceful degradation
 

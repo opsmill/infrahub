@@ -712,7 +712,7 @@ async def delete_branch(
     delete_from_git: bool = False,
     proposed_change_id: str | None = None,
 ) -> None:
-    # No branch tag: deleting the branch purges its settled runs, and a caller can still be waiting on this one.
+    # No branch tag: this run can settle after the branch's runs lose their tag, and a re-created branch would list it.
     await add_tags(nodes=[proposed_change_id] if proposed_change_id else None)
     database = await get_database()
     workflow = get_workflow()

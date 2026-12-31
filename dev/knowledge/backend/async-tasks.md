@@ -206,6 +206,7 @@ Workflows receive metadata tags for organization and filtering:
 |-----|--------|---------|
 | Namespace | `infrahub.app` | Base namespace for all tags |
 | Branch | `infrahub.app/branch/{name}` | Associate with specific branch |
+| Deleted branch | `infrahub.app/deleted-branch/{name}` | Name the deleted branch that a run belonged to, or whose deletion started the run |
 | Node | `infrahub.app/node/{id}` | Associate with specific node |
 | Workflow Type | `infrahub.app/workflow-type/{type}` | Categorize by type |
 | Database Change | `infrahub.app/database-change` | Flag database-modifying workflows |
@@ -214,15 +215,23 @@ Tags come from two moments, and the difference matters: tags present at run crea
 
 `add_tags` adds the namespace tag by default (`namespace=True`). An internal flow that calls it while it runs therefore appears in the default task list from that point on: the proposed-change, generator and diff-refresh flows do. No scheduled flow calls it itself, but a child flow of one can: `git_repositories_sync` starts `sync-git-repo-with-origin` for each repository, and that flow calls `add_tags` when its sync fails. A child flow started from inside another flow has no deployment, so it has no `workflow-type` tag of its own. The worker runs each flow run inside a Prefect `tags()` context that holds the `workflow-type` tag of that run, and Prefect adds the tags of that context to every child flow run it creates. So the workflow type filter returns the child under its parent's type. A child flow started outside a worker, for example by the local workflow adapter, gets no `workflow-type` tag. Its failure is not counted in the scheduled-flow summary either, because `git_repositories_sync` catches the error of each repository and completes.
 
-The branch tag has two readers. The task queries filtered by branch (`InfrahubTask(branch: ...)` and `InfrahubTaskBranchStatus`) return the runs that carry it, and the purge that follows a branch deletion deletes them (see below). The node tag is read by `InfrahubTask(related_node__ids: ...)`.
+The branch tag has three readers. The task queries filtered by branch (`InfrahubTask(branch: ...)` and `InfrahubTaskBranchStatus`) and the search for a merge in progress (`PrefectBranchMergeTaskFinder`) return the runs that carry it, and the `branch-purge-tasks` flow that follows a branch deletion replaces it (see below). The `branch` field of a task holds the first branch tag of the run, or the first deleted branch tag when the run has no branch tag. The node tag is read by `InfrahubTask(related_node__ids: ...)`.
 
 ### Branch-tagged runs outlive their branch
 
-Deleting a branch does not remove the flow runs tagged with it; they persist in Prefect. Because the branch tag encodes the branch **name**, a new branch created with the same name would otherwise retrieve the deleted branch's runs in the branch-filtered task query. To prevent this, the `branch-deleted-purge-tasks-trigger` automation reacts to `BranchDeletedEvent` and runs the internal `branch-purge-tasks` flow, which deletes the settled (terminal-state) runs tagged with the branch. The purge is best-effort, and because it runs after the deletion, runs that were still in flight at delete time have usually settled and are cleaned up as well; runs still executing keep the tag and are left in place.
+Deleting a branch does not remove the flow runs tagged with it; they persist in Prefect. Because the branch tag encodes the branch **name**, a new branch created with the same name would otherwise retrieve the deleted branch's runs in the branch-filtered task query. To prevent this, the `branch-deleted-purge-tasks-trigger` automation reacts to `BranchDeletedEvent` and runs the internal `branch-purge-tasks` flow, which replaces the branch tag with the deleted branch tag on the settled (terminal-state) runs of the branch and keeps their other tags. It is best-effort, and because it runs after the deletion, runs that were still in flight at delete time have usually settled and lose the branch tag as well; runs still executing keep it.
 
-Scoping the purge to terminal states, and running it as one reaction to the deletion event, has a limit: `BranchDeletedEvent` also triggers the schema-refresh setup flows (profile refresh, computed attributes, hfid, display labels), which tag themselves with the same branch and can complete after the purge has already run. Those runs linger and can surface on a same-named recreation. Removing the race means scoping the branch-filtered task query by the branch's stable UUID instead of its name, which touches tagging and UUID resolution at every submission site.
+The flow deletes no run, because a caller can follow a branch-tagged run across the deletion, for example a merge with `delete_branch_after_merge`. A caller reads the run by ID until it is final, so a run deleted before that read would make the wait fail or never end. The [task history retention](task-manager-retention.md) deletes the runs later, like any other finished run. Prefect changes the `updated` time of a run at every write, so the `updated_at` field of a task holds the end time of the run once it has ended, and replacing the tag does not change it.
 
-The purge can delete a branch-tagged run as soon as it settles, before a caller that follows the run reads its final state; the caller's wait then fails or never ends. For this reason the `branch-delete` run carries no branch tag, and the branch-filtered task queries do not return it.
+`branch-purge-tasks` can wait for a free worker while a branch with the same name is created and runs tasks of its own. It therefore selects only the runs expected to start before its own scheduled start, which is the time at which the automation created it. The boundary is not exact:
+
+- A run of the deleted branch that is submitted after that time, or that is still executing when the flow runs, keeps the branch tag. After a merge that deletes its branch, `branch-merge-post-process` and the `proposed-changes-cancel-branch` run that the merge submits can do so.
+- When Prefect handles the deletion event late, a settled run that the new branch started before that time loses the branch tag.
+- The expected start of a submitted run comes from the clock of the process that submitted it, and the scheduled start of `branch-purge-tasks` comes from the clock of the Prefect server, so a difference between the two clocks moves the boundary.
+
+A flow that `BranchDeletedEvent` starts can settle after `branch-purge-tasks`, and a branch re-created with the same name would list its run if the run carried the branch tag. The setup flows (profile refresh, computed attributes, hfid, display labels) therefore skip the branch tag, and the wait for the schema to converge, on that event. The `webhook-send` run that delivers the event gets the deleted branch tag when it is created, and a retry of a delivery that has the deleted branch tag gets it too, so `webhook-send` does not add the branch tag to these runs. A deletion also submits `proposed-changes-cancel-branch` and `git-repositories-delete-branch` with the deleted branch tag, and neither flow adds a branch tag itself. A merge submits `proposed-changes-cancel-branch` with the branch tag, because the branch can still exist. The `branch-delete` run carries neither of the two tags, so the branch-filtered task queries do not return it.
+
+Removing these limits means scoping the branch-filtered task query by the branch's stable UUID instead of its name, which touches tagging and UUID resolution at every submission site.
 
 ## Execution Flow
 
@@ -493,7 +502,7 @@ active key the beat keeps alive, so a slow or failed telemetry write can never d
 | Initialization | `backend/infrahub/workflows/initialization.py` |
 | Result storage TTL | `backend/infrahub/workflows/models.py` |
 | Branch tasks | `backend/infrahub/core/branch/tasks.py` |
-| Branch task purge | `backend/infrahub/task_manager/flow_run/branch_cleanup.py` |
+| Task runs of a deleted branch | `backend/infrahub/task_manager/flow_run/branch_cleanup.py` |
 | Git tasks | `backend/infrahub/git/tasks.py` |
 | Schema tasks | `backend/infrahub/core/migrations/schema/tasks.py` |
 | System automations | `backend/infrahub/trigger/system.py` |

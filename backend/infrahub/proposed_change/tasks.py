@@ -357,8 +357,7 @@ async def merge_proposed_change(
     description="Cancel all Proposed change associated with a branch.",
 )
 async def cancel_proposed_changes_branch(branch_name: str, created_before: str) -> None:
-    await add_tags(branches=[branch_name])
-
+    # No branch tag is added here: only the submitter knows whether the branch still exists, so it tags the run.
     client = get_client()
 
     # The name can belong to a new branch by now, whose proposed changes have to stay open.

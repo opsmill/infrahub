@@ -2,12 +2,13 @@ from __future__ import annotations
 
 from prefect import flow, get_client
 from prefect.logging import get_run_logger
+from prefect.runtime import flow_run
 
 from infrahub.core.registry import registry
 from infrahub.events.models import EventContext  # noqa: TC001  needed for prefect flow
 from infrahub.pools.tasks import validate_schema_number_pools
 from infrahub.services import InfrahubServices  # noqa: TC001  needed for prefect flow
-from infrahub.task_manager.flow_run.branch_cleanup import BranchFlowRunPurger
+from infrahub.task_manager.flow_run.branch_cleanup import BranchFlowRunDetacher
 from infrahub.task_manager.flow_run.filters import FlowRunFilterBuilder
 from infrahub.task_manager.flow_run.prefect_client import PrefectClientAdapter
 from infrahub.workflows.utils import wait_for_schema_to_converge
@@ -32,11 +33,12 @@ async def branch_merged(
     await validate_schema_number_pools(branch_name=target_branch, context=context, service=service)
 
 
-@flow(name="branch-purge-tasks", flow_run_name="Purge tasks for deleted branch '{branch_name}'")
+@flow(name="branch-purge-tasks", flow_run_name="Detach tasks from deleted branch '{branch_name}'")
 async def purge_deleted_branch_tasks(branch_name: str) -> None:
     log = get_run_logger()
     async with get_client(sync_client=False) as prefect_client:
-        purger = BranchFlowRunPurger(
+        detacher = BranchFlowRunDetacher(
             client=PrefectClientAdapter(client=prefect_client), filter_builder=FlowRunFilterBuilder(), log=log
         )
-        await purger.purge_for_branch(branch_name=branch_name)
+        # A busy worker can start this run after a branch with the same name was created and ran tasks of its own.
+        await detacher.detach_for_branch(branch_name=branch_name, expected_start_before=flow_run.scheduled_start_time)

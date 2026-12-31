@@ -20,6 +20,7 @@ from prefect.client.schemas.filters import (
     FlowFilterName,
     FlowRunFilter,
     FlowRunFilterExpectedStartTime,
+    FlowRunFilterTags,
 )
 
 from infrahub.core.constants import InfrahubKind
@@ -159,6 +160,30 @@ async def wait_for_run_counts(task_manager_port: int, expected: RunCounts) -> li
         await asyncio.sleep(POLL_INTERVAL_SECONDS)
         rows = await read_run_rows(task_manager_port=task_manager_port)
     return rows
+
+
+async def count_runs_of_the_deleted_branch(task_manager_port: int) -> int:
+    """Count the runs of the workflows inside a proposed change that carry the deleted branch tag."""
+    workflows = [workflow for workflow, _ in RUNS_INSIDE_A_PROPOSED_CHANGE]
+    async with PrefectClient(api=f"http://localhost:{task_manager_port}/api/") as prefect:
+        runs = await prefect.read_flow_runs(
+            flow_filter=FlowFilter(name=FlowFilterName(any_=workflows)),
+            flow_run_filter=FlowRunFilter(
+                tags=FlowRunFilterTags(all_=[f"infrahub.app/deleted-branch/{PROPOSED_CHANGE_BRANCH}"])
+            ),
+        )
+    return len(runs)
+
+
+async def wait_for_runs_of_the_deleted_branch(task_manager_port: int, expected: int) -> int:
+    """Count the runs of the deleted branch until there are ``expected`` or the wait ends, and return the last count."""
+    count = await count_runs_of_the_deleted_branch(task_manager_port=task_manager_port)
+    for _ in range(WORKFLOW_WAIT_SECONDS // POLL_INTERVAL_SECONDS):
+        if count == expected:
+            break
+        await asyncio.sleep(POLL_INTERVAL_SECONDS)
+        count = await count_runs_of_the_deleted_branch(task_manager_port=task_manager_port)
+    return count
 
 
 async def read_started_validators(task_manager_port: int) -> dict[str, int | None]:
@@ -388,15 +413,16 @@ class TestTelemetryUsageCounts(TestInfrahubDockerClient, SchemaCarPerson):
 
         assert counts == STARTED_VALIDATORS
 
-    async def test_runs_of_a_deleted_branch_leave_the_rows(
+    async def test_runs_of_a_deleted_branch_stay_in_the_rows(
         self, client: InfrahubClient, task_manager_port: int
     ) -> None:
-        before = add_run_counts(RUNS_OUTSIDE_A_PROPOSED_CHANGE, RUNS_INSIDE_A_PROPOSED_CHANGE, PIPELINE_RUNS)
-        assert run_counts(await read_run_rows(task_manager_port=task_manager_port)) == before
-        expected = RUNS_OUTSIDE_A_PROPOSED_CHANGE | PIPELINE_RUNS
+        expected = add_run_counts(RUNS_OUTSIDE_A_PROPOSED_CHANGE, RUNS_INSIDE_A_PROPOSED_CHANGE, PIPELINE_RUNS)
+        assert run_counts(await read_run_rows(task_manager_port=task_manager_port)) == expected
 
         await client.branch.delete(branch_name=PROPOSED_CHANGE_BRANCH)
-        rows = await wait_for_run_counts(task_manager_port=task_manager_port, expected=expected)
+        # The 4 generator, 6 artifact and 2 check runs inside the proposed change.
+        assert await wait_for_runs_of_the_deleted_branch(task_manager_port=task_manager_port, expected=12) == 12
+        rows = await read_run_rows(task_manager_port=task_manager_port)
 
         assert run_counts(rows) == expected
         assert len(rows) == len(expected)

@@ -1,0 +1,1 @@
+Fixed an error sometimes returned after a successful merge with `delete_branch_after_merge` enabled, or after creating a branch with the name of a deleted one. The finished tasks of a deleted branch now stay in the task list until the task history retention deletes them.

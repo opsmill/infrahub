@@ -13,9 +13,13 @@ class WorkflowTagDecoder:
         return known[0] if known else None
 
     def branch_name(self, flow: FlowRun) -> str | None:
-        prefix = WorkflowTag.BRANCH.render(identifier="")
-        names = [tag.replace(prefix, "") for tag in flow.tags if tag.startswith(prefix)]
-        return names[0] if names else None
+        """Return the first branch the run is tagged with, else the first deleted branch it was tagged with."""
+        for workflow_tag in (WorkflowTag.BRANCH, WorkflowTag.DELETED_BRANCH):
+            prefix = workflow_tag.render(identifier="")
+            for tag in flow.tags:
+                if tag.startswith(prefix):
+                    return tag.removeprefix(prefix)
+        return None
 
     def related_node_ids(self, flow: FlowRun) -> list[str]:
         prefix = WorkflowTag.RELATED_NODE.render(identifier="")

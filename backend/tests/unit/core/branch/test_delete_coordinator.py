@@ -141,6 +141,9 @@ async def test_delete_runs_post_delete_work(context: InfrahubContext) -> None:
     assert [call["parameters"] for call in workflow.get_submit_calls_for(GIT_REPOSITORIES_DELETE_BRANCH)] == [
         {"branch": branch.name}
     ]
+    tags = [f"infrahub.app/deleted-branch/{branch.name}"]
+    assert [call["tags"] for call in workflow.get_submit_calls_for(BRANCH_CANCEL_PROPOSED_CHANGES)] == [tags]
+    assert [call["tags"] for call in workflow.get_submit_calls_for(GIT_REPOSITORIES_DELETE_BRANCH)] == [tags]
 
 
 async def test_delete_names_the_requesting_account_to_the_data_deleter(context: InfrahubContext) -> None:
