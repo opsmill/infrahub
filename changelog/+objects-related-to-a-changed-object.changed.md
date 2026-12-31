@@ -1,0 +1,1 @@
+Reduced the time needed in large databases to find the objects related to a changed object with few relationships, when a proposed change or a merge selects the artifacts and Generators to run again, and when a proposed change, a merge or a rebase checks a uniqueness constraint that uses a changed attribute of a related object.

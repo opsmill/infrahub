@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Protocol
 
 from infrahub.core import registry
-from infrahub.core.query.dependent_nodes import DependentNodesQuery
+from infrahub.core.query.dependent_nodes_builder import DependentNodesQueryBuilder
 
 if TYPE_CHECKING:
     from infrahub.core.branch import Branch
@@ -53,8 +53,7 @@ class QueryDependentNodeResolver(DependentNodeResolver):
         """
         if not peer_uuids:
             return set()
-        query = await DependentNodesQuery.init(
-            db=self.db,
+        query = await DependentNodesQueryBuilder(db=self.db).build(
             branch=self.branch,
             at=self.at,
             node_kind=node_kind,

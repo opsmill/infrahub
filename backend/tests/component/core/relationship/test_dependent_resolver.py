@@ -1,3 +1,6 @@
+from dataclasses import dataclass
+from typing import Any
+
 import pytest
 
 from infrahub.core import registry
@@ -6,6 +9,14 @@ from infrahub.core.constants import RelationshipCardinality, RelationshipDirecti
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
+from infrahub.core.query.dependent_nodes import (
+    MAX_PEER_EDGES_WITHOUT_NAME_COUNT,
+    DependentNodesNameCountQuery,
+    DependentNodesQuery,
+    DependentNodesStartCounts,
+    DependentNodesStartQuery,
+)
+from infrahub.core.query.dependent_nodes_builder import DependentNodesQueryBuilder
 from infrahub.core.relationship.dependent_resolver import QueryDependentNodeResolver
 from infrahub.core.schema import AttributeSchema, NodeSchema, SchemaRoot
 from infrahub.core.schema.relationship_schema import RelationshipSchema
@@ -13,9 +24,10 @@ from infrahub.database import InfrahubDatabase
 
 TREE_NODE_KIND = "TestingTreeNode"
 TREE_RELATIONSHIP_IDENTIFIER = "testingtreenode__testingtreenode"
+RELATED_RELATIONSHIP_IDENTIFIER = "testingtreenode__related"
 
-# a kind whose relationship points at its own kind: `parent` and `children` share one identifier and
-# are told apart only by the direction of the edges around the Relationship vertex
+# a kind whose relationships point at its own kind: `parent` and `children` share one identifier and
+# are told apart only by the direction of the edges around the Relationship vertex, and `related` has no direction
 TREE_NODE = NodeSchema(
     name="TreeNode",
     namespace="Testing",
@@ -36,6 +48,14 @@ TREE_NODE = NodeSchema(
             identifier=TREE_RELATIONSHIP_IDENTIFIER,
             cardinality=RelationshipCardinality.MANY,
             direction=RelationshipDirection.INBOUND,
+            optional=True,
+        ),
+        RelationshipSchema(
+            name="related",
+            peer=TREE_NODE_KIND,
+            identifier=RELATED_RELATIONSHIP_IDENTIFIER,
+            cardinality=RelationshipCardinality.MANY,
+            direction=RelationshipDirection.BIDIR,
             optional=True,
         ),
     ],
@@ -167,49 +187,246 @@ class TestDependentNodeResolver:
         assert car_prius_main.id in dependents
 
 
-class TestDependentNodeResolverSelfReferential:
-    @pytest.fixture
-    async def tree(self, db: InfrahubDatabase, default_branch: Branch) -> dict[str, Node]:
-        registry.schema.register_schema(schema=SchemaRoot(nodes=[TREE_NODE]), branch=default_branch.name)
+# the relationships that each node of the tree is created with
+TREE_NODES: dict[str, dict[str, str]] = {
+    "root": {},
+    "middle": {"parent": "root"},
+    "leaf": {"parent": "middle"},
+    "twig": {"parent": "middle"},
+    "friend": {"related": "middle"},
+}
 
-        root = await Node.init(db=db, schema=TREE_NODE_KIND, branch=default_branch)
-        await root.new(db=db, name="root")
-        await root.save(db=db)
-        middle = await Node.init(db=db, schema=TREE_NODE_KIND, branch=default_branch)
-        await middle.new(db=db, name="middle", parent=root.id)
-        await middle.save(db=db)
-        leaf = await Node.init(db=db, schema=TREE_NODE_KIND, branch=default_branch)
-        await leaf.new(db=db, name="leaf", parent=middle.id)
-        await leaf.save(db=db)
 
-        return {"root": root, "middle": middle, "leaf": leaf}
+async def _create_tree(db: InfrahubDatabase, branch: Branch) -> dict[str, Node]:
+    registry.schema.register_schema(schema=SchemaRoot(nodes=[TREE_NODE]), branch=branch.name)
+    nodes: dict[str, Node] = {}
+    for name, relationships in TREE_NODES.items():
+        peers: dict[str, Any] = {relationship: nodes[peer].id for relationship, peer in relationships.items()}
+        node = await Node.init(db=db, schema=TREE_NODE_KIND, branch=branch)
+        await node.new(db=db, name=name, **peers)
+        await node.save(db=db)
+        nodes[name] = node
+    return nodes
 
-    async def test_outbound_relationship_resolves_only_the_child_side(
-        self, db: InfrahubDatabase, default_branch: Branch, tree: dict[str, Node]
+
+@dataclass
+class DependentsTestCase:
+    name: str
+    identifier: str
+    direction: RelationshipDirection
+    expected: set[str]
+    """The names of the nodes that depend on `middle`."""
+    on_changed_branch: bool = False
+
+
+DEPENDENTS_TEST_CASES: list[DependentsTestCase] = [
+    DependentsTestCase(
+        name="outbound_finds_only_the_children",
+        identifier=TREE_RELATIONSHIP_IDENTIFIER,
+        direction=RelationshipDirection.OUTBOUND,
+        expected={"leaf", "twig"},
+    ),
+    DependentsTestCase(
+        name="inbound_finds_only_the_parent",
+        identifier=TREE_RELATIONSHIP_IDENTIFIER,
+        direction=RelationshipDirection.INBOUND,
+        expected={"root"},
+    ),
+    DependentsTestCase(
+        name="bidirectional_finds_the_related_node",
+        identifier=RELATED_RELATIONSHIP_IDENTIFIER,
+        direction=RelationshipDirection.BIDIR,
+        expected={"friend"},
+    ),
+    DependentsTestCase(
+        name="node_deleted_on_the_branch",
+        identifier=TREE_RELATIONSHIP_IDENTIFIER,
+        direction=RelationshipDirection.OUTBOUND,
+        expected={"twig"},
+        on_changed_branch=True,
+    ),
+    DependentsTestCase(
+        name="relationship_removed_on_the_branch",
+        identifier=RELATED_RELATIONSHIP_IDENTIFIER,
+        direction=RelationshipDirection.BIDIR,
+        expected=set(),
+        on_changed_branch=True,
+    ),
+]
+
+
+class TestDependentNodesFromEachStart:
+    @pytest.fixture(scope="class")
+    async def tree(self, db: InfrahubDatabase, default_branch_scope_class: Branch) -> dict[str, Node]:
+        return await _create_tree(db=db, branch=default_branch_scope_class)
+
+    @pytest.fixture(scope="class")
+    async def changed_branch(self, db: InfrahubDatabase, tree: dict[str, Node]) -> Branch:
+        """A branch that deletes `leaf` and removes the relationship between `friend` and `middle`."""
+        branch = await create_branch(branch_name="changed-tree", db=db)
+        leaf = await NodeManager.get_one(db=db, id=tree["leaf"].id, branch=branch, raise_on_error=True)
+        await leaf.delete(db=db)
+        friend = await NodeManager.get_one(db=db, id=tree["friend"].id, branch=branch, raise_on_error=True)
+        await friend.get_relationship("related").update(db=db, data=[])
+        await friend.save(db=db)
+        return branch
+
+    @pytest.mark.parametrize("start_from_peers", [True, False], ids=["from_peers", "from_kind"])
+    @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in DEPENDENTS_TEST_CASES])
+    async def test_dependents(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        tree: dict[str, Node],
+        changed_branch: Branch,
+        test_case: DependentsTestCase,
+        start_from_peers: bool,
     ) -> None:
-        """A change to `middle` implicates the node whose `parent` is `middle`, not `middle`'s parent."""
-        resolver = QueryDependentNodeResolver(db=db, branch=default_branch)
-
-        dependents = await resolver.resolve(
+        query = await DependentNodesQuery.init(
+            db=db,
+            branch=changed_branch if test_case.on_changed_branch else default_branch_scope_class,
             node_kind=TREE_NODE_KIND,
-            relationship_identifier=TREE_RELATIONSHIP_IDENTIFIER,
-            relationship_direction=RelationshipDirection.OUTBOUND,
+            relationship_identifier=test_case.identifier,
+            relationship_direction=test_case.direction,
             peer_uuids=[tree["middle"].id],
+            default_branch_name=default_branch_scope_class.name,
+            start_from_peers=start_from_peers,
+        )
+        await query.execute(db=db)
+
+        assert query.get_dependent_uuids() == {tree[name].id for name in test_case.expected}
+
+
+# One more edge on the root puts it above the threshold for checking the name.
+OTHER_RELATIONSHIPS = MAX_PEER_EDGES_WITHOUT_NAME_COUNT
+
+
+@dataclass
+class StartTestCase:
+    name: str
+    peer: str
+    identifier: str
+    direction: RelationshipDirection
+    counts: DependentNodesStartCounts
+    start_from_peers: bool
+
+
+START_TEST_CASES: list[StartTestCase] = [
+    StartTestCase(
+        name="outbound",
+        peer="middle",
+        identifier=TREE_RELATIONSHIP_IDENTIFIER,
+        direction=RelationshipDirection.OUTBOUND,
+        counts=DependentNodesStartCounts(peer_edges=2, kind_edges=5 + 2 * OTHER_RELATIONSHIPS),
+        start_from_peers=True,
+    ),
+    StartTestCase(
+        name="inbound",
+        peer="middle",
+        identifier=TREE_RELATIONSHIP_IDENTIFIER,
+        direction=RelationshipDirection.INBOUND,
+        counts=DependentNodesStartCounts(peer_edges=2, kind_edges=3 + OTHER_RELATIONSHIPS),
+        start_from_peers=True,
+    ),
+    StartTestCase(
+        name="bidirectional",
+        peer="middle",
+        identifier=RELATED_RELATIONSHIP_IDENTIFIER,
+        direction=RelationshipDirection.BIDIR,
+        counts=DependentNodesStartCounts(peer_edges=2, kind_edges=5 + 2 * OTHER_RELATIONSHIPS),
+        start_from_peers=True,
+    ),
+    StartTestCase(
+        name="node_with_many_other_relationships",
+        peer="root",
+        identifier=TREE_RELATIONSHIP_IDENTIFIER,
+        direction=RelationshipDirection.OUTBOUND,
+        counts=DependentNodesStartCounts(peer_edges=1 + OTHER_RELATIONSHIPS, kind_edges=5 + 2 * OTHER_RELATIONSHIPS),
+        start_from_peers=False,
+    ),
+    StartTestCase(
+        name="node_with_many_relationships_of_the_requested_name",
+        peer="root",
+        identifier="testingtreenode__other",
+        direction=RelationshipDirection.OUTBOUND,
+        counts=DependentNodesStartCounts(peer_edges=1 + OTHER_RELATIONSHIPS, kind_edges=5 + 2 * OTHER_RELATIONSHIPS),
+        start_from_peers=True,
+    ),
+    StartTestCase(
+        name="node_with_most_relationships_of_the_kind",
+        peer="twig",
+        identifier=RELATED_RELATIONSHIP_IDENTIFIER,
+        direction=RelationshipDirection.BIDIR,
+        counts=DependentNodesStartCounts(
+            peer_edges=1 + 2 * OTHER_RELATIONSHIPS, kind_edges=5 + 2 * OTHER_RELATIONSHIPS
+        ),
+        start_from_peers=False,
+    ),
+]
+
+
+class TestDependentNodesStart:
+    @pytest.fixture(scope="class")
+    async def tree(self, db: InfrahubDatabase, default_branch_scope_class: Branch) -> dict[str, Node]:
+        """The tree, where `twig` and `root` also have many relationships of another name."""
+        nodes = await _create_tree(db=db, branch=default_branch_scope_class)
+        await db.execute_query(
+            query="""
+            MATCH (twig:Node {uuid: $twig_uuid})
+            MATCH (root:Node {uuid: $root_uuid})
+            UNWIND range(1, $nbr_relationships) AS idx
+            CREATE (twig)-[:IS_RELATED]->(:Relationship {name: "testingtreenode__other"})-[:IS_RELATED]->(root)
+            CREATE (twig)-[:IS_RELATED]->(:Relationship {name: "testingtreenode__other"})
+            """,
+            params={
+                "twig_uuid": nodes["twig"].id,
+                "root_uuid": nodes["root"].id,
+                "nbr_relationships": OTHER_RELATIONSHIPS,
+            },
+        )
+        return nodes
+
+    @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in START_TEST_CASES])
+    async def test_counts(self, db: InfrahubDatabase, tree: dict[str, Node], test_case: StartTestCase) -> None:
+        query = DependentNodesStartQuery(
+            node_kind=TREE_NODE_KIND,
+            relationship_direction=test_case.direction,
+            peer_uuids=[tree[test_case.peer].id],
+        )
+        await query.execute(db=db)
+
+        assert query.get_counts() == test_case.counts
+
+    @pytest.mark.parametrize(
+        ("identifier", "expected"),
+        [
+            ("testingtreenode__other", OTHER_RELATIONSHIPS + 1),
+            (TREE_RELATIONSHIP_IDENTIFIER, 3),
+            ("testingtreenode__absent", 0),
+        ],
+    )
+    async def test_bounded_name_count(
+        self, db: InfrahubDatabase, tree: dict[str, Node], identifier: str, expected: int
+    ) -> None:
+        query = DependentNodesNameCountQuery(relationship_identifier=identifier, count_limit=OTHER_RELATIONSHIPS + 1)
+        await query.execute(db=db)
+        assert query.get_count() == expected
+
+    @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in START_TEST_CASES])
+    async def test_selected_start(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        tree: dict[str, Node],
+        test_case: StartTestCase,
+    ) -> None:
+        query = await DependentNodesQueryBuilder(db=db).build(
+            branch=default_branch_scope_class,
+            node_kind=TREE_NODE_KIND,
+            relationship_identifier=test_case.identifier,
+            relationship_direction=test_case.direction,
+            peer_uuids=[tree[test_case.peer].id],
+            default_branch_name=default_branch_scope_class.name,
         )
 
-        assert dependents == {tree["leaf"].id}
-
-    async def test_inbound_relationship_resolves_only_the_parent_side(
-        self, db: InfrahubDatabase, default_branch: Branch, tree: dict[str, Node]
-    ) -> None:
-        """The same edges seen from `children` implicate the node holding `middle` as a child."""
-        resolver = QueryDependentNodeResolver(db=db, branch=default_branch)
-
-        dependents = await resolver.resolve(
-            node_kind=TREE_NODE_KIND,
-            relationship_identifier=TREE_RELATIONSHIP_IDENTIFIER,
-            relationship_direction=RelationshipDirection.INBOUND,
-            peer_uuids=[tree["middle"].id],
-        )
-
-        assert dependents == {tree["root"].id}
+        assert query.start_from_peers is test_case.start_from_peers
