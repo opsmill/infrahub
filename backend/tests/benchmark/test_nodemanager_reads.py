@@ -7,13 +7,14 @@ import pytest
 
 from infrahub.constants.enums import OrderDirection
 from infrahub.core.branch import Branch
-from infrahub.core.constants import MetadataOptions
+from infrahub.core.constants import SYSTEM_USER_ID, MetadataOptions
 from infrahub.core.manager import NodeManager
 from infrahub.core.order import NodeMetaOrder, OrderModel
 from infrahub.core.query import Query
 from infrahub.core.query.node import NodeGetListQuery, NodeListGetInfoQuery
 from infrahub.core.query.relationship import RelationshipGetPeerQuery
 from infrahub.core.relationship import Relationship
+from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
 from tests.benchmark.conftest import (
     CARS_PER_OWNER,
@@ -52,6 +53,10 @@ def _measure(
         exec_async(func, **kwargs)
 
     aio_benchmark(func, **kwargs)
+
+
+def _last_update(item: Any) -> tuple[Timestamp, str]:
+    return item._get_updated_at(), item._get_updated_by()  # noqa: SLF001
 
 
 def test_get_one_by_id(
@@ -301,6 +306,7 @@ def test_update_metadata_on_a_branch(
     changed_branch: Branch,
 ) -> None:
     """Read when each car, attribute and relationship was last updated, and by whom."""
+    fork = Timestamp(changed_branch.get_branched_from())
 
     async def build_query() -> Query:
         return await NodeListGetInfoQuery.init(
@@ -311,6 +317,13 @@ def test_update_metadata_on_a_branch(
         assert list(cars) == fleet.car_ids
         recolored = [car_id for car_id, car in cars.items() if car.color.value == CHANGED_COLOR]
         assert recolored == fleet.car_ids[:CHANGED_CARS]
+
+        for car_id, car in cars.items():
+            owner = exec_async(car.owner.get, db=db)
+            is_recolored = car_id in recolored
+            for item, changed_on_branch in ((car, is_recolored), (car.color, is_recolored), (owner, False)):
+                updated_at, updated_by = _last_update(item)
+                assert (updated_at > fork, updated_by) == (changed_on_branch, SYSTEM_USER_ID)
 
     check_peak_memory(exec_async(build_query), UPDATE_METADATA_MEMORY_LIMIT)
     _measure(
@@ -335,6 +348,7 @@ def test_peers_ordered_by_update_date_on_a_branch(
     changed_branch: Branch,
 ) -> None:
     """List the cars of every owner, with the update date of each relationship."""
+    fork = Timestamp(changed_branch.get_branched_from())
     peers: dict[str, Any] = {
         "source_kind": "TestPerson",
         "schema": db.schema.get_node_schema(name="TestPerson", branch=changed_branch).get_relationship("cars"),
@@ -352,6 +366,10 @@ def test_peers_ordered_by_update_date_on_a_branch(
         assert len(relationships) == fleet.car_count + NEW_CARS
         changed_cars = [relationship.get_peer_id() for relationship in relationships[NEW_CARS:][:CHANGED_CARS]]
         assert changed_cars == list(reversed(fleet.car_ids[:CHANGED_CARS]))
+
+        updates = [_last_update(relationship) for relationship in relationships]
+        assert [updated_at > fork for updated_at, _ in updates] == [True] * NEW_CARS + [False] * fleet.car_count
+        assert {updated_by for _, updated_by in updates} == {SYSTEM_USER_ID}
 
     check_peak_memory(exec_async(build_query), PEERS_BY_UPDATE_TIME_MEMORY_LIMIT)
     _measure(

@@ -143,3 +143,32 @@ class TestUpdateMetadataOnBranch:
                 filters={"ids": [car_id], "node_metadata__updated_by__ids": [user_id]},
             )
             assert [car.get_id() for car in found] == expected
+
+    async def test_user_ranks_above_an_automatic_change_of_the_same_attribute(
+        self, db: InfrahubDatabase, person_ids: tuple[str, str]
+    ) -> None:
+        """Bob changes the value of an attribute, and the system user changes its owner at the same time."""
+        john_id, jane_id = person_ids
+        car_id = await self._create_car(db=db, name="attribute-changed-by-two", owner_id=john_id)
+        branch = await create_branch(branch_name="attribute-changed-by-two", db=db, at=_at(100).to_string())
+
+        car = await NodeManager.get_one(db=db, id=car_id, branch=branch, raise_on_error=True)
+        car.get_attribute("color").value = "#333333"
+        await car.save(db=db, at=_at(110), user_id=BOB)
+
+        car = await NodeManager.get_one(
+            db=db, id=car_id, branch=branch, include_metadata=MetadataOptions.OWNER, raise_on_error=True
+        )
+        car.get_attribute("color").set_owner(jane_id)
+        await car.save(db=db, at=_at(110), user_id=SYSTEM_USER_ID)
+
+        car = await NodeManager.get_one(
+            db=db,
+            id=car_id,
+            branch=branch,
+            include_metadata=MetadataOptions.USER_TIMESTAMPS | MetadataOptions.OWNER,
+            raise_on_error=True,
+        )
+        color = car.get_attribute("color")
+        assert (color.value, color.owner_id) == ("#333333", jane_id)
+        assert (color._get_updated_at(), color._get_updated_by()) == (_at(110), BOB)
