@@ -1,8 +1,13 @@
 from __future__ import annotations
 
+import os
 import re
+import signal
+import subprocess  # noqa: S404 - only a process of its own can receive Ctrl+C at the prompt
+import sys
 from dataclasses import dataclass
 from datetime import timedelta
+from pathlib import Path
 
 import httpx
 import pytest
@@ -25,6 +30,19 @@ from tests.helpers.task_history_api import (
 )
 
 ANSI_STYLE = re.compile(r"\x1b\[[0-9;]*m")
+BACKEND_DIRECTORY = Path(__file__).parents[3]
+EXIT_TIMEOUT_SECONDS = 20
+# The prompt ends its first line, so that the test can wait for it by reading one line.
+COMMAND_AT_THE_PROMPT = """
+import httpx
+
+from infrahub.cli import app, tasks
+from tests.helpers.task_history_api import ScriptedTaskManager
+
+task_manager = ScriptedTaskManager(responses=[httpx.Response(428, json={"detail": "Keep only 7 days?\\n"})])
+tasks.get_client = lambda sync_client: task_manager.client()
+app(["tasks", "flush", "flow-runs", "--days-to-keep", "7"])
+"""
 
 
 async def _flush(task_manager: ScriptedTaskManager, console: RecordedConsole, rewrite: bool = False) -> int:
@@ -434,10 +452,34 @@ async def test_declining_shorter_retention_stops_before_starting_a_job() -> None
         )
 
     assert exit_code == 1
-    assert "cancelled" in console.lines[-1]
+    assert console.lines == ["ERROR Shorter retention was not confirmed, so this command started no cleanup"]
     assert task_manager.requests == [
         RecordedRequest(method="POST", path=CLEANUP_PATH, body={"rewrite": "never", "days_to_keep": 7})
     ]
+
+
+def test_one_interrupt_at_the_confirmation_prompt_ends_the_command() -> None:
+    """One Ctrl+C at the prompt ends the command with code 1, without an answer and without starting a cleanup."""
+    with subprocess.Popen(  # noqa: S603
+        [sys.executable, "-c", COMMAND_AT_THE_PROMPT],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env=os.environ | {"PYTHONPATH": str(BACKEND_DIRECTORY)},
+    ) as command:
+        assert command.stdout
+        assert command.stderr
+        prompt = command.stdout.readline()
+        command.send_signal(signal.SIGINT)
+        try:
+            # Standard input stays open while waiting, because closing it would also end the prompt.
+            exit_code = command.wait(timeout=EXIT_TIMEOUT_SECONDS)
+        finally:
+            command.kill()
+        last_error = ANSI_STYLE.sub("", command.stderr.read()).splitlines()[-1]
+
+    assert (prompt, exit_code, last_error) == ("Keep only 7 days?\n", 1, "Aborted.")
 
 
 @pytest.mark.usefixtures("prefect_client_without_retries")

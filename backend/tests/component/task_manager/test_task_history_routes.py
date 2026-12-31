@@ -592,6 +592,42 @@ async def test_different_retention_cannot_join_or_raise_the_rewrite_of_a_running
     assert (finished["state"], finished["rewrite"]) == ("completed", "never")
 
 
+async def test_a_running_cleanup_with_the_same_shorter_retention_is_followed_without_confirmation(
+    app: FastAPI, db: PrefectDBInterface
+) -> None:
+    """Asking again for the retention of the running cleanup returns that cleanup, which takes the stronger rewrite."""
+    rewriter = RecordingRewriter(spaces=SPACES, locked=LOCKED, pause_at_call=1)
+    _rewrite_through(app=app, db=db, rewriter=rewriter)
+
+    async with _client(app) as client:
+        first = await client.post(CLEANUP_URL, json={"days_to_keep": 7, "confirm_shorter_retention": True})
+        await rewriter.wait_until_paused()
+        second = await client.post(CLEANUP_URL, json={"days_to_keep": 7, "rewrite": "if_freed"})
+        rewriter.resume()
+        finished = await _finished_job(client=client, job_id=first.json()["id"])
+
+    assert (second.status_code, second.json()) == (202, first.json() | {"rewrite": "if_freed"})
+    assert (finished["state"], finished["rewrite"]) == ("completed", "if_freed")
+
+
+async def test_a_running_cleanup_does_not_confirm_another_shorter_retention(
+    app: FastAPI, db: PrefectDBInterface
+) -> None:
+    """A retention shorter than the configured one needs its own confirmation while a cleanup with another one runs."""
+    rewriter = RecordingRewriter(spaces=SPACES, locked=LOCKED, pause_at_call=1)
+    _rewrite_through(app=app, db=db, rewriter=rewriter)
+
+    async with _client(app) as client:
+        first = await client.post(CLEANUP_URL, json={"days_to_keep": 7, "confirm_shorter_retention": True})
+        await rewriter.wait_until_paused()
+        shorter = await client.post(CLEANUP_URL, json={"days_to_keep": 3, "rewrite": "if_freed"})
+        rewriter.resume()
+        finished = await _finished_job(client=client, job_id=first.json()["id"])
+
+    assert shorter.status_code == 428
+    assert (finished["state"], finished["rewrite"]) == ("completed", "never")
+
+
 async def test_override_cannot_bypass_vacuum_switch_or_retention_limits(app: FastAPI, db: PrefectDBInterface) -> None:
     old = await _seed_old_run(db=db)
     async with _client(app) as client:

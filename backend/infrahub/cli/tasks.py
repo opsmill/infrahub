@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import signal
 from dataclasses import dataclass
 from datetime import UTC, timedelta
 from typing import TYPE_CHECKING
@@ -237,6 +238,16 @@ def _old_runs(measured: TaskHistorySize) -> str:
     return f"{measured.old_runs:,} run" if measured.old_runs == 1 else f"{measured.old_runs:,} runs"
 
 
+def _confirm(message: str) -> bool:
+    """Ask for confirmation from within the event loop, where one Ctrl+C still ends the command."""
+    # asyncio's handler only cancels the task on the first Ctrl+C, which has no effect while the prompt blocks the loop.
+    previous_handler = signal.signal(signal.SIGINT, signal.default_int_handler)
+    try:
+        return typer.confirm(message)
+    finally:
+        signal.signal(signal.SIGINT, previous_handler)
+
+
 async def flush_old_flow_runs(
     client: PrefectClient,
     rewrite: bool,
@@ -244,7 +255,7 @@ async def flush_old_flow_runs(
     poll_interval: timedelta = POLL_INTERVAL,
     give_up_after: timedelta = GIVE_UP_AFTER,
     days_to_keep: int | None = None,
-    confirm: Callable[[str], bool] = typer.confirm,
+    confirm: Callable[[str], bool] = _confirm,
 ) -> int:
     """Delete the finished runs older than the task history retention, printing the progress, waits and outcome.
 

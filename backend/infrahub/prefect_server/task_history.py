@@ -645,6 +645,18 @@ class CleanupJobs:
     def get(self, job_id: str) -> CleanupJob | None:
         return self._jobs.get(job_id)
 
+    async def join(self, retention: timedelta, rewrite: CleanupRewrite) -> CleanupJob | None:
+        """Return the job running in this process if it has this retention, raising its rewrite to a stronger one."""
+        async with self._starting:
+            return self._join_running(retention=retention, rewrite=rewrite)
+
+    def _join_running(self, retention: timedelta | None, rewrite: CleanupRewrite) -> CleanupJob | None:
+        if self._running is None or self._running.retention != retention:
+            return None
+        if rewrite.strength > self._running.rewrite.strength:
+            self._running.rewrite = rewrite
+        return self._running
+
     async def start(self, job: CleanupJob, lock: CleanupLock, cleanup: TaskHistoryCleanup) -> CleanupJob | None:
         """Start the job in the background, unless a job already runs in this process or the lock is held elsewhere.
 
@@ -656,11 +668,7 @@ class CleanupJobs:
         """
         async with self._starting:
             if self._running is not None:
-                if job.retention != self._running.retention:
-                    return None
-                if job.rewrite.strength > self._running.rewrite.strength:
-                    self._running.rewrite = job.rewrite
-                return self._running
+                return self._join_running(retention=job.retention, rewrite=job.rewrite)
             if not await lock.try_acquire():
                 return None
             self._jobs[job.id] = job
@@ -831,11 +839,12 @@ async def start_cleanup(
 ) -> CleanupJob:
     """Start a task history cleanup or follow a running cleanup with the same retention.
 
-    A cleanup already running takes the rewrite asked for when that one is stronger than its own.
+    A cleanup already running takes the rewrite asked for when that one is stronger than its own. Following it
+    needs no confirmation, because its retention was confirmed when it started.
 
     Raises:
-        HTTPException: 403 when task run deletion is off, 428 for an unconfirmed shorter retention, or 409 when
-            a different cleanup holds the lock.
+        HTTPException: 403 when task run deletion is off, 428 for an unconfirmed shorter retention that no running
+            cleanup has, or 409 when a different cleanup holds the lock.
 
     """
     vacuum = get_current_settings().server.services.db_vacuum
@@ -846,6 +855,8 @@ async def start_cleanup(
     retention = vacuum.retention_period
     if body.days_to_keep is not None:
         retention = timedelta(days=body.days_to_keep)
+        if (running := await jobs.join(retention=retention, rewrite=body.rewrite)) is not None:
+            return running
         if retention < vacuum.retention_period and not body.confirm_shorter_retention:
             raise HTTPException(
                 status_code=status.HTTP_428_PRECONDITION_REQUIRED,

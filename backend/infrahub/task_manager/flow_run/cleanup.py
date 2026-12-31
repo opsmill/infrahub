@@ -117,10 +117,11 @@ async def run_task_history_cleanup(
     """Run a task history cleanup in the task manager to its end, or return None when the task manager does not provide it.
 
     Only a cleanup with the same retention can be followed. A shorter retention needs confirmation from the
-    caller before the server starts the job. The task manager raises the rewrite to the one asked for when that
-    is stronger. The client waits and retries if another cleanup holds the lock, the task manager loses the job
-    or it becomes unreachable after answering, including through a proxy that answers 502, 503 or 504. Committed
-    deletes remain in effect. The last known count for each lost job is included in the next cleanup's total.
+    caller before the server starts the job. The event loop is blocked while `confirm` runs. The task manager
+    raises the rewrite to the one asked for when that is stronger. The client waits and retries if another cleanup
+    holds the lock, the task manager loses the job or it becomes unreachable after answering, including through a
+    proxy that answers 502, 503 or 504. Committed deletes remain in effect. The last known count for each lost job
+    is included in the next cleanup's total.
     Report progress when the day or the number of deleted runs changes. Report a wait when it starts,
     when its reason changes, and when it resumes after the task manager returned a job.
 
@@ -153,9 +154,9 @@ async def run_task_history_cleanup(
         except _ConfirmationRequiredError as exc:
             if days_to_keep is None or body.confirm_shorter_retention or confirm is None:
                 raise
-            if not await asyncio.to_thread(confirm, exc.message):
+            if not confirm(exc.message):
                 raise TaskHistoryCleanupError(
-                    message="Shorter retention was not confirmed. Cleanup cancelled."
+                    message="Shorter retention was not confirmed, so this command started no cleanup"
                 ) from exc
             body.confirm_shorter_retention = True
             # The task manager answered. A lost response to the confirmed start may leave a running cleanup.

@@ -22,7 +22,7 @@ Response `202`:
 - Response `409` `{"detail": "another cleanup holds the lock"}` when another replica holds the cleanup lock or the local job uses a different retention period.
 - Response `403` `{"detail": "Old task runs are not deleted, because PREFECT_SERVER_SERVICES_DB_VACUUM_ENABLED does not turn on flow_runs"}` when the vacuum switch, as Prefect parses it, does not turn on `flow_runs`, so Prefect's own cleanup deletes no old task runs. For a vacuum type that Prefect does not accept, the detail is `Old task runs are not deleted, because PREFECT_SERVER_SERVICES_DB_VACUUM_ENABLED is not valid: <Prefect's error>`. No job starts and no lock is taken.
 - Optional `days_to_keep` (1 to 365 whole days) replaces the effective retention for this job only. The task manager subtracts the period from its current time. Invalid values and unknown fields return `422`.
-- A shorter period returns `428` with a confirmation prompt before taking the lock. The CLI resubmits the same request with `confirm_shorter_retention: true` only after confirmation.
+- A shorter period returns `428` with a confirmation prompt before taking the lock, unless this replica already runs a job with that period, which it returns instead. The CLI resubmits the same request with `confirm_shorter_retention: true` only after confirmation.
 - No authentication, like Infrahub's existing task-manager route and Prefect's own API; this is a recorded constitution deviation (see plan.md).
 
 ## `GET /infrahub/task-history/cleanup/{id}`

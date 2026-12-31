@@ -62,7 +62,8 @@ prefix. `prefect_plugin/variables.py` turns it into Prefect variables with
 - The cleanup job takes its cutoff from Prefect's `server.services.db_vacuum.retention_period` inside
   the task manager by default. Only a manual cleanup can override it with `--days-to-keep` (1 to 365).
   The task manager checks its effective retention before starting. If the override would delete more
-  history, it returns `428` and the CLI asks for confirmation before retrying. This leaves hourly and
+  history, it returns `428` and the CLI asks for confirmation before retrying. A job that this replica
+  already runs with the same retention is returned without asking again. This leaves hourly and
   upgrade cleanup unchanged.
 - Keep the defaults in `TaskManagerRetentionSettings`. Both processes use the installed edition
   to select the [activity log retention](../../../docs/docs/deploy-manage/run-observe/activity-log.mdx#retention)
