@@ -136,6 +136,7 @@ class SchemaBranch:
         self.computed_attributes = computed_attributes or ComputedAttributes()
         self.display_labels = display_labels or DisplayLabels()
         self.hfids = hfids or HFIDs()
+        self._declared_uniqueness_constraints: dict[str, list[set[str]]] = {}
 
         if data:
             self.nodes = data.get("nodes", {})
@@ -711,6 +712,10 @@ class SchemaBranch:
         self._reconcile_legacy_attribute_parameters(schema)
 
         for item in schema.nodes + schema.generics:
+            # Recorded before merging, to tell them apart from inherited and HFID-derived constraints
+            self._declared_uniqueness_constraints.setdefault(item.kind, []).extend(
+                set(constraint) for constraint in item.uniqueness_constraints or []
+            )
             try:
                 if item.id:
                     new_item = self.get_by_id(id=item.id)
@@ -1025,16 +1030,37 @@ class SchemaBranch:
             if not node_schema.uniqueness_constraints:
                 continue
 
+            try:
+                hfid_constraint = node_schema.convert_hfid_to_uniqueness_constraint(schema_branch=self)
+            except AttributePathParsingError:
+                hfid_constraint = None
+            hfid_constraint_set = set(hfid_constraint) if hfid_constraint else None
+            declared_constraints = self._declared_uniqueness_constraints.get(name, [])
+
             for constraint_paths in node_schema.uniqueness_constraints:
+                # Inherited and stored HFID-derived constraints are not declared, so existing schemas keep loading
+                rejects_non_value = (
+                    set(constraint_paths) in declared_constraints and set(constraint_paths) != hfid_constraint_set
+                )
                 for constraint_path in constraint_paths:
                     element_name = "uniqueness_constraints"
-                    self.validate_schema_path(
+                    schema_attribute_path = self.validate_schema_path(
                         node_schema=node_schema,
                         path=constraint_path,
                         allowed_path_types=SchemaElementPathType.ATTR_WITH_PROP
                         | SchemaElementPathType.REL_ONE_MANDATORY_NO_ATTR,
                         element_name=element_name,
                     )
+                    if (
+                        rejects_non_value
+                        and schema_attribute_path.is_type_attribute
+                        and schema_attribute_path.attribute_property_name != "value"
+                    ):
+                        raise ValueError(
+                            f"{node_schema.kind}.{element_name}: invalid attribute property"
+                            f" '{schema_attribute_path.attribute_property_name}', only 'value' is"
+                            f" supported in uniqueness constraints. (`{constraint_path}`)"
+                        )
 
     def validate_order_by(self) -> None:
         allowed_types = SchemaElementPathType.ATTR_WITH_PROP | SchemaElementPathType.REL_ONE_ATTR_WITH_PROP
