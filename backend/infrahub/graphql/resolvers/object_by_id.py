@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 from infrahub.database import retry_db_transaction
 from infrahub.graphql.field_extractor import extract_graphql_fields
-from infrahub.graphql.loaders.node import GetManyParams, NodeDataLoader
+from infrahub.graphql.loaders.node import ComputedLabelDataLoader, GetManyParams, NodeDataLoader
 from infrahub.graphql.metadata import build_metadata_query_options
 
 if TYPE_CHECKING:
@@ -28,7 +28,7 @@ class ObjectByIdResolver:
     """
 
     def __init__(self) -> None:
-        self._data_loader_instances: dict[GetManyParams, NodeDataLoader] = {}
+        self._data_loader_instances: dict[tuple[type[NodeDataLoader], GetManyParams], NodeDataLoader] = {}
 
     def _get_or_create_loader(
         self,
@@ -36,6 +36,7 @@ class ObjectByIdResolver:
         branch: Branch,
         at: Timestamp | None,
         fields: dict[str, Any],
+        loader_class: type[NodeDataLoader] = NodeDataLoader,
     ) -> NodeDataLoader:
         query_params = GetManyParams(
             fields=fields,
@@ -43,9 +44,10 @@ class ObjectByIdResolver:
             branch=branch,
             include_metadata=build_metadata_query_options(node_fields=fields),
         )
-        if query_params not in self._data_loader_instances:
-            self._data_loader_instances[query_params] = NodeDataLoader(db=db, query_params=query_params)
-        return self._data_loader_instances[query_params]
+        key = (loader_class, query_params)
+        if key not in self._data_loader_instances:
+            self._data_loader_instances[key] = loader_class(db=db, query_params=query_params)
+        return self._data_loader_instances[key]
 
     async def _load(self, graphql_context: GraphqlContext, object_id: str, fields: dict[str, Any]) -> Node | None:
         loader = self._get_or_create_loader(
@@ -62,6 +64,7 @@ class ObjectByIdResolver:
             branch=graphql_context.branch,
             at=graphql_context.at,
             fields=fields_with_all_attributes,
+            loader_class=ComputedLabelDataLoader,
         )
         return await loader.load(object_id)
 

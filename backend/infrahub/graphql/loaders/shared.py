@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from collections.abc import Sequence
 from typing import Any
 
 from aiodataloader import DataLoader
@@ -29,12 +30,15 @@ class ErrorIsolatingDataLoader[ResultT](DataLoader[str, ResultT], ABC):
     """
 
     @abstractmethod
-    async def read(self, keys: list[str]) -> list[ResultT]:
-        """Return one result for each key, in the order of the keys."""
+    async def read(self, keys: list[str]) -> Sequence[ResultT | Exception]:
+        """Return one result for each key, in the order of the keys.
 
-    async def batch_load_fn(self, keys: list[str]) -> list[ResultT]:
+        An exception as the result of a key is raised for this key only.
+        """
+
+    async def batch_load_fn(self, keys: list[str]) -> list[Any]:
         try:
-            return await self.read(keys=keys)
+            return list(await self.read(keys=keys))
         except UNREADABLE_NODE_ERRORS:
             if len(keys) == 1:
                 raise

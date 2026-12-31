@@ -69,7 +69,7 @@ from .base import BaseNode, BaseNodeMeta, BaseNodeOptions
 from .node_property_attribute import DisplayLabel, HumanFriendlyIdentifier
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Collection, Sequence
     from typing import Self
 
     from infrahub.core.branch import Branch
@@ -339,6 +339,19 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
             HumanFriendlyIdentifier(node_schema=self._schema, template=self._schema.human_friendly_id),
         )
         return any(name in definition.node_relationships for definition in label_definitions)
+
+    def get_relationship_names_to_compute_labels(self, fields: Collection[str]) -> set[str]:
+        """Return the relationships that `fields` needs to compute the display label or the HFID without a stored value."""
+        names: set[str] = set()
+        if "hfid" in fields and self.hfid_needs_read():
+            names.update(
+                HumanFriendlyIdentifier(
+                    node_schema=self._schema, template=self._schema.human_friendly_id
+                ).node_relationships
+            )
+        if "display_label" in fields and self.display_label_needs_read():
+            names.update(DisplayLabel(node_schema=self._schema, template=self._schema.display_label).node_relationships)
+        return names
 
     async def compute_labels(self, db: InfrahubDatabase) -> None:
         """Recompute the display label and HFID from the node's current fields, without saving them."""
