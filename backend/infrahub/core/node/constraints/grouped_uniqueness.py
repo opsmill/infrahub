@@ -13,7 +13,6 @@ from infrahub.core.validators.uniqueness.model import (
     QueryAttributePathValued,
     QueryRelationshipPathValued,
 )
-from infrahub.core.validators.uniqueness.query import UniquenessValidationQuery
 from infrahub.exceptions import HFIDViolatedError, UniquenessViolationError
 
 from .interface import NodeConstraintInterface
@@ -30,6 +29,7 @@ if TYPE_CHECKING:
         SchemaAttributePath,
     )
     from infrahub.core.timestamp import Timestamp
+    from infrahub.core.validators.uniqueness.query.builder import UniquenessValidationQueryBuilder
     from infrahub.database import InfrahubDatabase
     from infrahub.pools.number_pool_conflict import PooledNumberConflict
 
@@ -49,12 +49,14 @@ class NodeGroupedUniquenessConstraint(NodeConstraintInterface):
         self,
         db: InfrahubDatabase,
         branch: Branch,
+        query_builder: UniquenessValidationQueryBuilder,
         message_builder: UniquenessViolationMessageBuilder,
         number_pool_conflict_finder: PooledNumberConflictFinder,
     ) -> None:
         self.db = db
         self.branch = branch
         self.schema_branch = registry.schema.get_schema_branch(branch.name)
+        self._query_builder = query_builder
         self._message_builder = message_builder
         self._number_pool_conflict_finder = number_pool_conflict_finder
 
@@ -138,8 +140,7 @@ class NodeGroupedUniquenessConstraint(NodeConstraintInterface):
             )
 
             # Execute the query
-            query = await UniquenessValidationQuery.init(
-                db=self.db,
+            query = await self._query_builder.build(
                 branch=self.branch,
                 at=at,
                 query_request=valued_query_request,

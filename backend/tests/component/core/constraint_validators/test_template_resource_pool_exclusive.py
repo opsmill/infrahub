@@ -19,6 +19,7 @@ from infrahub.core.relationship.constraints.template_resource_pool_exclusive imp
     TemplateResourcePoolExclusiveConstraint,
 )
 from infrahub.core.schema import RelationshipSchema, SchemaRoot
+from infrahub.core.validators.uniqueness.query.builder import UniquenessValidationQueryBuilder
 from infrahub.exceptions import ValidationError
 from infrahub.pools.number_pool_conflict import NumberPoolConflictFinder
 from infrahub.pools.number_pool_repository import NumberPoolRepository
@@ -452,6 +453,7 @@ class TestNodeConstraintRunnerPoolFilterExpansion:
             uniqueness_constraint=NodeGroupedUniquenessConstraint(
                 db=db,
                 branch=default_branch_scope_class,
+                query_builder=UniquenessValidationQueryBuilder(db=db),
                 message_builder=UniquenessViolationMessageBuilder(
                     schema_branch=registry.schema.get_schema_branch(default_branch_scope_class.name)
                 ),
@@ -498,6 +500,7 @@ class TestNodeConstraintRunnerPoolFilterExpansion:
             uniqueness_constraint=NodeGroupedUniquenessConstraint(
                 db=db,
                 branch=default_branch_scope_class,
+                query_builder=UniquenessValidationQueryBuilder(db=db),
                 message_builder=UniquenessViolationMessageBuilder(
                     schema_branch=registry.schema.get_schema_branch(default_branch_scope_class.name)
                 ),

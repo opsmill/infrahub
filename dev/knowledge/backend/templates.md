@@ -99,13 +99,17 @@ at, which the walk already holds and reads again — the batched read has no way
 in hand. A create pays one of those reads for the template and one for each level of subtemplates
 under it. The rest of its cost is the 2 queries reading the template node itself, the node's own
 uniqueness check and write, and 2 queries per component — its uniqueness check and its write — plus
-a count constraint for any mandatory parent that component declares. None of it grows with the
-number of objects created from the template before. A component that draws from a pool, or holds one
+a count constraint for any mandatory parent that component declares. A uniqueness constraint of two
+or more fields also sends one query that selects
+[where its check starts](query-shape-from-data.md#decide-first-then-build). Components with the same
+value or peer in the first field of the constraint, such as the interfaces of one device, share that
+query when few edges end at the value or peer. None of it grows with the number of objects created
+from the template before. A component that draws from a pool, or holds one
 that does, is also built once as an unsaved preview before the locks; see
 [Pool locks of a create from a template](mutations.md#pool-locks-of-a-create-from-a-template).
 
 On the test schema's device -> interface -> SFP, a device created from a template carrying ten
-interfaces costs 30 queries, and one carrying five interfaces each holding an SFP costs 38.
+interfaces costs 31 queries, and one carrying five interfaces each holding an SFP costs 40.
 Widening a level costs only what its components cost; deepening the tree adds one level read.
 `test_template_reads.py` measures both depths and guards the per-level read.
 

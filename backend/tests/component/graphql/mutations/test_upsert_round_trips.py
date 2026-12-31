@@ -139,6 +139,8 @@ async def test_upsert_of_a_new_node_reads_its_peers_once(
     assert result.data["TestingInterfaceUpsert"]["ok"] is True
     # Both peers come back from one read, which the constraints, the labels and the create all use.
     assert executed_queries == [
+        # The count of edges chooses whether the check starts from the device or from the name.
+        "uniqueness_constraint_index_start",
         "uniqueness_constraint_validation",
         "node_list_get_info",
         "node_list_get_attribute",
@@ -169,6 +171,7 @@ async def test_upsert_of_an_existing_node_reads_its_new_peer_once(
     assert result.data["TestingInterfaceUpsert"]["object"]["id"] == interface_id
     assert executed_queries == [
         # The create attempt stops at the uniqueness check, which finds the existing node.
+        "uniqueness_constraint_index_start",
         "uniqueness_constraint_validation",
         # The existing node, read for the mutation and again for the lock preview.
         "node_list_get_info",

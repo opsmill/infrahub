@@ -11,6 +11,7 @@ from infrahub.core.node.constraints.grouped_uniqueness import NodeGroupedUniquen
 from infrahub.core.node.constraints.uniqueness_violation_message import UniquenessViolationMessageBuilder
 from infrahub.core.schema import AttributeSchema, NodeSchema, SchemaRoot
 from infrahub.core.schema.schema_branch import SchemaBranch
+from infrahub.core.validators.uniqueness.query.builder import UniquenessValidationQueryBuilder
 from infrahub.database import InfrahubDatabase
 from infrahub.exceptions import UniquenessViolationError
 from infrahub.pools.attribute_pool_applier_factory import build_attribute_pool_applier
@@ -28,6 +29,7 @@ async def test_node_validate_constraint_node_uniqueness_failure(
     constraint = NodeGroupedUniquenessConstraint(
         db=db,
         branch=default_branch,
+        query_builder=UniquenessValidationQueryBuilder(db=db),
         message_builder=UniquenessViolationMessageBuilder(
             schema_branch=registry.schema.get_schema_branch(default_branch.name)
         ),
@@ -90,6 +92,7 @@ async def test_node_validate_constraint_node_uniqueness_success(
     constraint = NodeGroupedUniquenessConstraint(
         db=db,
         branch=default_branch,
+        query_builder=UniquenessValidationQueryBuilder(db=db),
         message_builder=UniquenessViolationMessageBuilder(
             schema_branch=registry.schema.get_schema_branch(default_branch.name)
         ),
@@ -119,6 +122,7 @@ async def test_hierarchical_uniqueness_constraint(
     constraint = NodeGroupedUniquenessConstraint(
         db=db,
         branch=default_branch,
+        query_builder=UniquenessValidationQueryBuilder(db=db),
         message_builder=UniquenessViolationMessageBuilder(
             schema_branch=registry.schema.get_schema_branch(default_branch.name)
         ),

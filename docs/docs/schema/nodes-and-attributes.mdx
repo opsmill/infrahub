@@ -184,13 +184,11 @@ Infrahub loads a schema with this combination without a warning. To see every co
 
 ### Optimizing uniqueness constraints
 
-When defining uniqueness constraints, the order of the elements in each constraint array can significantly impact performance. The uniqueness checker processes constraints from left to right, so listing the most selective elements first can dramatically improve performance.
+The order of the elements in a uniqueness constraint never changes which nodes break the constraint. It can change how long a check takes:
 
-:::info How It Works
-
-The uniqueness checker runs Cypher queries to validate constraints. When elements are ordered from most to least selective, the database can quickly eliminate non-matching candidates earlier in the query execution.
-
-:::
+- When you create or update a node, you do not need to choose an order. When many nodes share the first element, Infrahub starts from another element that clearly fewer nodes share.
+- When you rebase or merge a branch, or open a proposed change, Infrahub checks the nodes changed on the branch. It starts from the first element of the constraint that is not a `List`, `JSON` or `TextArea` attribute. List the most selective element first, which is the one that the fewest nodes share.
+- When you add or change a uniqueness constraint, Infrahub checks every node of the kind, whatever the order.
 
 For example, consider an IP address model with a uniqueness constraint:
 
@@ -199,20 +197,14 @@ uniqueness_constraints:
   - ["ip_namespace", "address__value"]
 ```
 
-If many IP addresses share the same namespace but few share the same address value, this constraint would require checking all nodes with the same namespace before filtering by address. A more efficient ordering would be:
+If many IP addresses share the same namespace but few share the same address value, the check of a branch reads every address of the namespace before it compares the address values. A more efficient ordering is:
 
 ```yaml
 uniqueness_constraints:
   - ["address__value", "ip_namespace"]
 ```
 
-This allows the system to first filter by the more selective address value, resulting in fewer nodes to check against the namespace constraint.
-
-:::success Best Practice
-
-Order uniqueness constraint elements from most selective (returning fewer matches) to least selective (returning more matches) to optimize database query performance.
-
-:::
+With this order, the check first finds the few nodes with the same address value, then compares their namespace.
 
 ## Display label
 

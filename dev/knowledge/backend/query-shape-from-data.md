@@ -50,6 +50,7 @@ Where the codebase already does this:
 
 - Path traversal: the resolver in `backend/infrahub/graphql/queries/path.py` calls `SchemaPlanner.plan()` and passes the plan to `PathTraversalExecutor` (`backend/infrahub/graph_traversal/executor.py`), which hands it to the queries in `backend/infrahub/graph_traversal/path.py`. None of them calls the planner.
 - Filtered list reads: `NodeGetListQueryBuilder` (`backend/infrahub/core/query/node_get_list_builder.py`) runs `NodeGetListIndexStartQuery` and passes the selected start to the constructor of `NodeGetListQuery`. Both read the filters through `get_filter_requirements` (`backend/infrahub/core/query/node_get_list_filters.py`).
+- Uniqueness check of a node being saved: `UniquenessValidationQueryBuilder` (`backend/infrahub/core/validators/uniqueness/query/builder.py`) runs `UniquenessIndexStartQuery` and passes `UniquenessValidationQuery` the fields of the constraint with the selected start first. It keeps the first field of the schema when few edges end at its value or peer. Later checks of the same operation that begin with that value or peer then send no count, so the components that a template creates on one device send one count together. A check of one field sends no count.
 
 ## Write Cypher patterns in the query modules
 
