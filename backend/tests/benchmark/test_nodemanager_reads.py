@@ -3,15 +3,31 @@
 from collections.abc import Callable
 from typing import Any
 
+import pytest
+
 from infrahub.constants.enums import OrderDirection
+from infrahub.core.branch import Branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.order import NodeMetaOrder, OrderModel
+from infrahub.core.query import Query
+from infrahub.core.query.node import NodeGetListQuery
 from infrahub.database import InfrahubDatabase
-from tests.benchmark.conftest import CARS_PER_OWNER, NBR_WARMUP, Fleet
+from tests.benchmark.conftest import (
+    CARS_PER_OWNER,
+    CHANGED_CARS,
+    NBR_WARMUP,
+    NEW_CARS,
+    Fleet,
+    create_changed_branch,
+)
+from tests.helpers.planner_statistics import refresh_planner_statistics
 
 PAGE_SIZE = 20
 MANY_IDS = 50
 SEATS = 2
+
+# In bytes, about twice what Neo4j Enterprise reports for the query on this data.
+UPDATE_TIME_PAGE_MEMORY_LIMIT = 800_000
 
 
 def _measure(
@@ -222,3 +238,48 @@ def test_count_all_nodes_of_a_kind(
         assert count == fleet.car_count
 
     _measure(exec_async, aio_benchmark, check, NodeManager.count, db=db, schema="TestCar", branch=fleet.branch)
+
+
+@pytest.fixture(scope="module")
+async def changed_branch(db: InfrahubDatabase, fleet: Fleet) -> Branch:
+    branch = await create_changed_branch(db=db, fleet=fleet, branch_name="changed")
+    # The memory of a query depends on its plan, which must not come from the data of an earlier benchmark module.
+    await refresh_planner_statistics(db=db)
+    return branch
+
+
+def test_query_ordered_by_update_date_on_a_branch(
+    exec_async: Callable[..., Any],
+    aio_benchmark: Callable[..., Any],
+    check_peak_memory: Callable[[Query, int], None],
+    db: InfrahubDatabase,
+    fleet: Fleet,
+    changed_branch: Branch,
+) -> None:
+    """The update date of a node on a branch is the latest one of its attributes and relationships."""
+    newest_first = OrderModel(node_metadata=NodeMetaOrder(updated_at=OrderDirection.DESC))
+
+    async def build_query() -> Query:
+        schema = db.schema.get_node_schema(name="TestCar", branch=changed_branch)
+        return await NodeGetListQuery.init(
+            db=db, schema=schema, limit=PAGE_SIZE, order=newest_first, branch=changed_branch
+        )
+
+    def check(nodes: list[Any]) -> None:
+        names = [node.name.value for node in nodes]
+        new_cars = [f"{changed_branch.name}-car-{index}" for index in reversed(range(NEW_CARS))]
+        changed_cars = list(reversed(fleet.car_names[:CHANGED_CARS]))
+        assert names == [*new_cars, *changed_cars][:PAGE_SIZE]
+
+    check_peak_memory(exec_async(build_query), UPDATE_TIME_PAGE_MEMORY_LIMIT)
+    _measure(
+        exec_async,
+        aio_benchmark,
+        check,
+        NodeManager.query,
+        db=db,
+        schema="TestCar",
+        limit=PAGE_SIZE,
+        order=newest_first,
+        branch=changed_branch,
+    )

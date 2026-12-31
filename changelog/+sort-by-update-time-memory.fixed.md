@@ -1,0 +1,1 @@
+Reduced the database memory needed, previously more than 1 GB for 120,000 objects, to list the objects of a kind sorted or filtered by update time, or filtered by the user of the last update, on a branch other than the default branch.

@@ -2069,28 +2069,32 @@ WITH %(tracked_vars)s, created_at, created_by
     END AS to_details
                 """
 
+            # On the pipelined runtime, the memory of a sort in these subqueries grows with the number of nodes.
             updated_query = """
-MATCH (n)-[r:HAS_ATTRIBUTE|IS_RELATED]-(field:Attribute|Relationship)
-WHERE %(branch_filter)s
-WITH DISTINCT %(tracked_vars)s, field
-CALL (field) {
-    MATCH (field)-[r]-(property)
+CALL (n) {
+    MATCH (n)-[r:HAS_ATTRIBUTE|IS_RELATED]-(field:Attribute|Relationship)
     WHERE %(branch_filter)s
-    %(time_details)s
-    WITH collect(from_details) AS from_details_list, collect(to_details) AS to_details_list
-    WITH from_details_list + to_details_list AS details_list
-    UNWIND details_list AS one_details
-    WITH one_details[0] AS updated_at_val, one_details[1] AS updated_by_val
-    WHERE updated_at_val IS NOT NULL
-    ORDER BY updated_at_val DESC
-    LIMIT 1
-    RETURN updated_at_val, updated_by_val
+    WITH DISTINCT field
+    CALL (field) {
+        MATCH (field)-[r]-(property)
+        WHERE %(branch_filter)s
+        %(time_details)s
+        WITH collect(from_details) + collect(to_details) AS changes
+        RETURN reduce(latest = [NULL, NULL], change IN changes |
+            CASE WHEN latest[0] IS NULL OR change[0] > latest[0] THEN change ELSE latest END
+        ) AS field_change
+    }
+    WITH field_change
+    WHERE field_change[0] IS NOT NULL
+    WITH max(field_change[0]) AS updated_at,
+        // an edge stored before Infrahub tracked users has no user
+        collect(CASE WHEN field_change[1] IS NOT NULL THEN field_change END) AS changes_with_user
+    WHERE updated_at IS NOT NULL
+    RETURN updated_at, reduce(latest = [NULL, NULL], change IN changes_with_user |
+        CASE WHEN latest[0] IS NULL OR change[0] > latest[0] THEN change ELSE latest END
+    )[1] AS updated_by
 }
-WITH %(tracked_vars)s, updated_at_val, updated_by_val
-ORDER BY elementId(n), updated_at_val DESC
-WITH %(tracked_vars)s,
-     head(collect(updated_at_val)) AS updated_at,
-     head(collect(updated_by_val)) AS updated_by
+WITH %(tracked_vars)s, updated_at, updated_by
             """ % {"branch_filter": branch_filter, "time_details": time_details, "tracked_vars": tracked_vars}
 
         self.add_to_query(updated_query)
