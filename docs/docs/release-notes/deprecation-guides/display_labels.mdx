@@ -1,14 +1,18 @@
 # How to migrate from display_labels to display_label
 
+:::info Affected versions
+
+- Status: deprecated. Schemas that use `display_labels` still load.
+- Deprecated in: Infrahub 1.5.0
+- Removal planned in: not announced yet
+- Applies when: your schema files contain `display_labels`
+- Announced in: [Infrahub 1.5.0 release notes](../infrahub/release-1_5_0.mdx#refactor-the-display_labels-of-objects)
+
+:::
+
 With Infrahub version 1.5, the `display_labels` configuration was deprecated in favor of a Jinja2-based `display_label` configuration that provides more flexibility and consistency.
 
-This guide shows you how to update your schema files to use the new `display_label` syntax and remove the deprecated `display_labels` field.
-
-Learn more about this change in the [release notes](https://github.com/opsmill/infrahub/releases).
-
-:::info
-This guide applies only to Infrahub instances that were migrated from a version prior to 1.5. If you're starting with Infrahub 1.5 or later, your schemas already use the new format.
-:::
+This guide shows you how to update your schema files to use the new `display_label` syntax and remove the deprecated `display_labels` field. If your schema files do not contain `display_labels`, you have nothing to change.
 
 ## Step 1: Update display_labels in schema files
 
@@ -156,5 +160,5 @@ If the schema loads without errors and your objects display correctly, the migra
 
 ## Related resources
 
-- [Release notes for Infrahub 1.5](https://github.com/opsmill/infrahub/releases)
+- [Release notes for Infrahub 1.5](../infrahub/release-1_5_0.mdx#refactor-the-display_labels-of-objects)
 - [Schema topic](../../schema/overview)

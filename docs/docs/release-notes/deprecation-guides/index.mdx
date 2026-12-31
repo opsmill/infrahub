@@ -1,0 +1,19 @@
+---
+title: Deprecation guides
+description: The Infrahub version that deprecated or changed each feature, the planned removal version, and the guide to migrate.
+slug: /release-notes/deprecation-guides
+---
+
+# Deprecation guides
+
+Before you upgrade, read every guide whose "Deprecated or changed in" or "Removal planned in" version is later than your current version and not later than the version you upgrade to. Each guide explains what to change in your schema files, scripts, queries or configuration.
+
+| Guide | Deprecated or changed in | Removal planned in | Status |
+| --- | --- | --- | --- |
+| [Remove extensions of built-in kinds](./restricted-namespace-extensions.mdx) | 1.12.4 | Not applicable | Rejected from 1.12.4 |
+| [Migrate number pools to `ranges`](./number-pool-ranges.mdx) | 1.12.0 | Not announced yet | Deprecated, still works |
+| [Migrate off the SSO account-name fallback](./sso-account-name-fallback.mdx) | 1.8.7 and 1.9.7 (deprecated), 1.12.0 (disabled by default) | 1.13 | Deprecated, disabled by default from 1.12.0 |
+| [Schema load validation and the write contract](./schema-load-write-contract.mdx) | 1.11.0 and 1.11.3 | Not applicable | Invalid values rejected from 1.11.0 |
+| [Migrate from `display_labels` to `display_label`](./display_labels.mdx) | 1.5.0 | Not announced yet | Deprecated, still works |
+
+The table lists the most recent change first. "Not applicable" means that Infrahub stopped accepting the earlier input in the version listed, so no later removal is planned.
