@@ -1,6 +1,6 @@
-import { constructPath } from "@/shared/api/rest/fetch";
 import { Row } from "@/shared/components/container";
 import { Icon } from "@/shared/components/display/icon";
+import { useAppHref } from "@/shared/routing/use-app-href";
 
 import { HomeEvents } from "@/entities/events/ui/node-details-events-homepage";
 import { HomeCard } from "@/entities/homepage/ui/home-card";
@@ -10,6 +10,7 @@ interface EventsWidgetProps {
 }
 
 export const EventsWidget = ({ className }: EventsWidgetProps) => {
+  const href = useAppHref();
   return (
     <HomeCard className={className}>
       <HomeCard.Title>
@@ -17,7 +18,7 @@ export const EventsWidget = ({ className }: EventsWidgetProps) => {
           <Icon icon={"mdi:file-replace-outline"} /> Recent Activities
         </Row>
 
-        <HomeCard.Link to={constructPath("/activities")}>
+        <HomeCard.Link to={href("/activities")}>
           View all <Icon icon={"mdi:chevron-right"} />
         </HomeCard.Link>
       </HomeCard.Title>

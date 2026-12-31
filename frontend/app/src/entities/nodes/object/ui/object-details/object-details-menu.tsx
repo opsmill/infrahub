@@ -10,14 +10,13 @@ import {
 } from "@infrahub/ui";
 import { BookTextIcon, ChevronDownIcon, GroupIcon, PencilLineIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
-import { useNavigate } from "react-router";
 
 import TasksStatusIcon from "@/assets/icons/tasks-status.svg?react";
 
-import { constructPath } from "@/shared/api/rest/fetch";
 import { Icon } from "@/shared/components/display/icon";
 import { SlideOverTitle } from "@/shared/components/display/slide-over";
 import { CopyToClipboardMenuItem } from "@/shared/components/menu/copy-to-clipboard-menu-item";
+import { useAppHref } from "@/shared/routing/use-app-href";
 
 import { NodeChecksMenuSection } from "@/entities/checks/ui/node-checks-menu-section";
 import { NodeGeneratorsMenuSection } from "@/entities/generators/ui/node-generators-menu-section";
@@ -27,12 +26,7 @@ import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-labe
 import { isNodeRelationshipOne } from "@/entities/nodes/object/domain/rules/is-node-relationship-one";
 import ModalDeleteObject from "@/entities/nodes/object/ui/modal-delete-object";
 import { ObjectEditSheet } from "@/entities/nodes/object/ui/object-edit/object-edit-sheet";
-import {
-  getDocumentationUrl,
-  getObjectDetailsUrl,
-  getObjectGraphqlSandboxUrl,
-  getObjectTasksUrl,
-} from "@/entities/nodes/object/ui/routing/object-urls";
+import { getDocumentationUrl, useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import type { Permission } from "@/entities/permission/domain/model/permission";
 import { getFieldDecision } from "@/entities/permission/domain/rules/get-field-decision";
 import { getNodeDecision } from "@/entities/permission/domain/rules/get-node-decision";
@@ -58,12 +52,14 @@ export function ObjectDetailsMenu({
   permission,
   ...props
 }: ObjectDetailsMenuProps) {
+  const objectUrls = useObjectUrls();
+  const href = useAppHref();
+
   const [isManageGroupsDrawerOpen, setIsManageGroupsDrawerOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isCheckConnectivityOpen, setIsCheckConnectivityOpen] = useState(false);
   const [isAbandonPushOpen, setIsAbandonPushOpen] = useState(false);
-  const navigate = useNavigate();
 
   const nodeLabel = getNodeLabel(objectData);
 
@@ -92,23 +88,19 @@ export function ObjectDetailsMenu({
             </MenuSection>
 
             <MenuSection title="Go to">
-              <MenuItem href={getObjectTasksUrl(objectData.id)}>
+              <MenuItem href={objectUrls.tasks(objectData.id)}>
                 <TasksStatusIcon width="12" height="12" className="ml-0.5" />
                 Tasks
               </MenuItem>
-              <MenuItem
-                href={constructPath("/path-traversal", [{ name: "source", value: objectData.id }])}
-              >
+              <MenuItem href={href("/path-traversal", { query: { source: objectData.id } })}>
                 <Icon icon="mdi:map-marker-path" />
                 Find paths
               </MenuItem>
-              <MenuItem
-                href={constructPath("/schema", [{ name: "kind", value: objectSchema.kind }])}
-              >
+              <MenuItem href={href("/schema", { query: { kind: objectSchema.kind } })}>
                 <Icon icon="mdi:code-json" />
                 View schema
               </MenuItem>
-              <MenuItem href={getObjectGraphqlSandboxUrl(objectData.__typename, objectData.id)}>
+              <MenuItem href={objectUrls.graphqlSandbox(objectData.__typename, objectData.id)}>
                 <Icon icon="mdi:graphql" />
                 GraphQL sandbox
               </MenuItem>
@@ -159,7 +151,7 @@ export function ObjectDetailsMenu({
               <MenuItem
                 isDisabled={!deleteDecision.isAllowed}
                 tooltip={deleteDecision.message}
-                href={constructPath(`/objects/${objectData.__typename}/${objectData.id}/convert`)}
+                href={objectUrls.convert(objectData.__typename, objectData.id)}
               >
                 <Icon icon="mdi:swap-horizontal" className="size-3" />
                 Convert object type
@@ -203,15 +195,11 @@ export function ObjectDetailsMenu({
         rowToDelete={objectData}
         isOpen={isDeleteModalOpen}
         onOpenChange={setIsDeleteModalOpen}
-        onDelete={() => {
-          if (isNodeRelationshipOne(objectData.parent) && objectData.parent.node) {
-            navigate(
-              getObjectDetailsUrl(objectData.parent.node.__typename, objectData.parent.node.id)
-            );
-          } else {
-            navigate(getObjectDetailsUrl(objectSchema.kind as string));
-          }
-        }}
+        redirectTo={
+          isNodeRelationshipOne(objectData.parent) && objectData.parent.node
+            ? objectUrls.details(objectData.parent.node.__typename, objectData.parent.node.id)
+            : objectUrls.details(objectSchema.kind as string)
+        }
       />
 
       {isRepository && isCheckConnectivityOpen && (

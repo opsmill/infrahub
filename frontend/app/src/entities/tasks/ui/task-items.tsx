@@ -3,7 +3,6 @@ import { useAtomValue } from "jotai";
 import { InfoIcon } from "lucide-react";
 import { useLocation } from "react-router";
 
-import { constructPath } from "@/shared/api/rest/fetch";
 import { RefreshButton } from "@/shared/components/buttons/refresh-button";
 import { Col, Row } from "@/shared/components/container";
 import { LoadFailedScreen } from "@/shared/components/errors/load-failed-screen";
@@ -25,7 +24,7 @@ import { FilterPicker } from "@/entities/nodes/object/ui/filters/filter-picker";
 import { FilterSearchInput } from "@/entities/nodes/object/ui/filters/filter-search-input";
 import { useGetTaskList } from "@/entities/tasks/ui/queries/get-task-list.query";
 import { tasksQueryKeys } from "@/entities/tasks/ui/queries/tasks.query-keys";
-import { getTaskDetailsUrl } from "@/entities/tasks/ui/routing/task-urls";
+import { useTaskUrls } from "@/entities/tasks/ui/routing/task-urls";
 import {
   getTaskListColumns,
   taskListGridTemplateColumns,
@@ -48,6 +47,8 @@ interface TaskItemsProps {
 }
 
 export function TaskItems({ relatedNodeId }: TaskItemsProps) {
+  const taskUrls = useTaskUrls();
+
   const { pathname } = useLocation();
   const branches = useAtomValue(listedBranchesState);
   const [filters, setFilters] = useFilters();
@@ -59,15 +60,6 @@ export function TaskItems({ relatedNodeId }: TaskItemsProps) {
   const columns = useCandidateColumnVisibility(
     getTaskColumnCandidates(fields, { showRelatedNodes })
   );
-
-  const getTaskUrl = (id: string) => {
-    if (!relatedNodeId) {
-      return getTaskDetailsUrl(id);
-    }
-
-    // pathname already ends in /tasks (parent route is the tasks tab); append /:taskId
-    return constructPath(`${pathname.replace(/\/$/, "")}/${id}`);
-  };
 
   return (
     <>
@@ -101,7 +93,7 @@ export function TaskItems({ relatedNodeId }: TaskItemsProps) {
         requestFilters={requestFilters}
         columns={getTaskListColumns({
           fields,
-          getTaskUrl,
+          getTaskUrl: (id) => taskUrls.details(id, relatedNodeId ? pathname : undefined),
           showRelatedNodes,
           hideColumn: columns.hideColumn,
         })}

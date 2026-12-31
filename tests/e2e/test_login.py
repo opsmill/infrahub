@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from constants import ADMIN_CREDENTIALS
@@ -138,7 +138,9 @@ class TestLoginNotLoggedIn:
         await page.get_by_role("button", name="Log in").click()
 
         await expect(page.get_by_test_id("authenticated-menu-trigger")).to_be_visible()
-        assert initial_page in page.url
+        destination = urlsplit(page.url)
+        assert destination.path == "/objects/BuiltinTag"
+        assert parse_qs(destination.query, keep_blank_values=True) == {"at": [date], "branch": ["atl1-delete-upstream"]}
 
 
 class TestLoginLoggedIn:

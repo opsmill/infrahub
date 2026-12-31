@@ -2,7 +2,6 @@ import { Card, CardContent, CardHeader, Tooltip } from "@infrahub/ui";
 import type { HTMLAttributes } from "react";
 import { useNavigate, useParams } from "react-router";
 
-import { constructPath } from "@/shared/api/rest/fetch";
 import Accordion from "@/shared/components/display/accordion";
 import { Avatar } from "@/shared/components/display/avatar";
 import { DateDisplay } from "@/shared/components/display/date-display";
@@ -19,6 +18,7 @@ import { PcReviewButton } from "@/entities/proposed-changes/ui/action-button/pc-
 import { getProposedChangesStateBadgeType } from "@/entities/proposed-changes/ui/get-proposed-changes-state-badge-type";
 import { Overview } from "@/entities/proposed-changes/ui/overview";
 import { ProposedChangeEditTrigger } from "@/entities/proposed-changes/ui/proposed-change-edit-trigger";
+import { useProposedChangeUrls } from "@/entities/proposed-changes/ui/routing/proposed-change-urls";
 import {
   PROPOSED_CHANGE_MERGE_WORKFLOW,
   TASK_ONGOING_STATES,
@@ -36,6 +36,8 @@ export const ProposedChangeDetails = ({
   className,
   ...props
 }: ProposedChangeDetailsProps) => {
+  const proposedChangeUrls = useProposedChangeUrls();
+
   const { proposedChangeId } = useParams();
   const navigate = useNavigate();
 
@@ -55,7 +57,7 @@ export const ProposedChangeDetails = ({
   const approvedBy = proposedChangeData?.approved_by?.edges?.map((edge) => edge.node) ?? [];
   const reviewers = proposedChangeData?.reviewers?.edges?.map((edge) => edge.node) ?? [];
 
-  const path = constructPath("/proposed-changes");
+  const path = proposedChangeUrls.list();
   const state = proposedChangeData?.state?.value;
   const isDraft = proposedChangeData?.is_draft?.value;
 

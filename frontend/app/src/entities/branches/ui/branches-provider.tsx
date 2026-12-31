@@ -1,4 +1,3 @@
-import { useQueryState } from "nuqs";
 import React from "react";
 import { Navigate } from "react-router";
 import { toast } from "react-toastify";
@@ -8,20 +7,18 @@ import ErrorScreen from "@/shared/components/errors/error-screen";
 import { InfrahubLoading } from "@/shared/components/loading/infrahub-loading";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 import { QSP } from "@/shared/config/qsp";
+import { useSelectionQuery } from "@/shared/routing/navigation";
 
 import type { BranchListItem } from "@/entities/branches/domain/model/branch";
 import { findSelectedBranch } from "@/entities/branches/domain/rules/find-selected-branch";
 import { getActiveMergeStatus } from "@/entities/branches/domain/rules/get-active-merge-status";
+import {
+  BranchContext,
+  CurrentBranchProvider,
+} from "@/entities/branches/ui/current-branch-provider";
 import { useConfirmBranchIsGone } from "@/entities/branches/ui/hooks/use-confirm-branch-is-gone";
 import { useGetBranches } from "@/entities/branches/ui/queries/get-branches.query";
-
-type BranchContext = {
-  currentBranch: BranchListItem;
-  mergeProtection?: ReturnType<typeof getActiveMergeStatus>;
-  setCurrentBranch: (branch: BranchListItem) => void;
-};
-
-export const BranchContext = React.createContext<BranchContext | null>(null);
+import { SourceBranchesProvider } from "@/entities/branches/ui/queries/source-branch.query";
 
 export function useCurrentBranch() {
   const context = React.use(BranchContext);
@@ -34,7 +31,7 @@ export function useCurrentBranch() {
 
 export const BranchesProvider = ({ children }: { children?: React.ReactNode }) => {
   const { data: branches, isPending, error } = useGetBranches({ watchMerge: true });
-  const [branchInQueryString, setBranchInQueryString] = useQueryState(QSP.BRANCH);
+  const [branchInQueryString, setBranchInQueryString] = useSelectionQuery(QSP.BRANCH);
 
   const currentBranch = branches ? findSelectedBranch(branches, branchInQueryString) : null;
 
@@ -86,6 +83,7 @@ export const BranchesProvider = ({ children }: { children?: React.ReactNode }) =
 
   if (goneBranchName !== null) {
     // replace, not push: Back must not land on the gone-branch URL and bounce here forever
+    // biome-ignore lint/plugin: Clear the missing branch and start on the default branch.
     return <Navigate to="/" replace />;
   }
 
@@ -104,8 +102,10 @@ export const BranchesProvider = ({ children }: { children?: React.ReactNode }) =
   const mergeProtection =
     currentBranch.is_default && branches ? getActiveMergeStatus(branches) : undefined;
   return (
-    <BranchContext value={{ currentBranch, setCurrentBranch, mergeProtection }}>
-      {children}
-    </BranchContext>
+    <SourceBranchesProvider>
+      <CurrentBranchProvider value={{ currentBranch, setCurrentBranch, mergeProtection }}>
+        {children}
+      </CurrentBranchProvider>
+    </SourceBranchesProvider>
   );
 };

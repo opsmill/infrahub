@@ -1,10 +1,12 @@
-import { constructPath } from "@/shared/api/rest/fetch";
 import { DataViewer } from "@/shared/components/data-viewer/data-viewer";
 import { DataViewerLinkButton } from "@/shared/components/data-viewer/data-viewer-action-button";
 import { DataViewerCopyButton } from "@/shared/components/data-viewer/data-viewer-copy-button";
 import { DataViewerDownloadButton } from "@/shared/components/data-viewer/data-viewer-download-button";
+import { useAppHref } from "@/shared/routing/use-app-href";
 
 export function GraphqlQueryViewerCard({ query }: { query: string }) {
+  const href = useAppHref();
+
   return (
     <DataViewer
       title="Query"
@@ -12,7 +14,7 @@ export function GraphqlQueryViewerCard({ query }: { query: string }) {
       contentType="application/graphql"
       actions={
         <>
-          <DataViewerLinkButton href={constructPath("/graphql", [{ name: "query", value: query }])}>
+          <DataViewerLinkButton href={href("/graphql", { query: { query } })}>
             GraphQL sandbox
           </DataViewerLinkButton>
           <DataViewerCopyButton data={query} />

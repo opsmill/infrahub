@@ -11,6 +11,7 @@ import { router } from "@/app/router";
 
 import { queryClient } from "@/shared/api/rest/client";
 import { ErrorBoundaryApp } from "@/shared/components/errors/error-boundary-app";
+import { SelectionNavigationProvider } from "@/shared/routing/navigation";
 import { store } from "@/shared/stores";
 
 import { AuthProvider } from "@/entities/authentication/ui/auth-provider";
@@ -38,7 +39,9 @@ export function App() {
                   <DocumentTitle />
                   <InstanceFavicon />
                   <DatePreferencesProvider>
-                    <RouterProvider router={router} />
+                    <SelectionNavigationProvider router={router}>
+                      <RouterProvider router={router} />
+                    </SelectionNavigationProvider>
                   </DatePreferencesProvider>
                 </ConfigProvider>
               </AuthProvider>

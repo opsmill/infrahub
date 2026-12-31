@@ -10,7 +10,7 @@ import { ObjectAutocomplete } from "@/entities/nodes/object/ui/object-autocomple
 import { ObjectRelationshipList } from "@/entities/nodes/object/ui/object-relationship-list";
 import {
   getObjectDetailsTabSegment,
-  getObjectDetailsUrl,
+  useObjectUrls,
 } from "@/entities/nodes/object/ui/routing/object-urls";
 import type { GetRelationshipsParams } from "@/entities/nodes/relationships/domain/use-cases/get-relationships";
 import type { RelationshipSchema } from "@/entities/schema/domain/model/schema";
@@ -29,18 +29,16 @@ export function BreadcrumbItemObject({
   parentRelationshipSchema?: RelationshipSchema;
   filterQuery?: GetRelationshipsParams["filterQuery"];
 }) {
+  const objectUrls = useObjectUrls();
   const { schema } = useSchema(node.__typename);
   const { objectId } = useParams();
   const { pathname } = useLocation();
   const tabSegment =
     objectId === node.id ? getObjectDetailsTabSegment(pathname, objectId) : undefined;
   const getItemHref = (item: NodeCore) =>
-    getObjectDetailsUrl(
-      item.__typename,
-      item.id,
-      undefined,
-      item.__typename === node.__typename ? tabSegment : undefined
-    );
+    objectUrls.details(item.__typename, item.id, {
+      tab: item.__typename === node.__typename ? tabSegment : undefined,
+    });
 
   const { schema: parentSchema } = useSchema(parentRelationshipSchema?.peer);
   const parentToChildRelationshipSchema = parentRelationshipSchema
@@ -68,14 +66,14 @@ export function BreadcrumbItemObject({
       <Row className="items-end gap-0.5 pr-1 pl-2">
         <Col className="gap-0 py-0.5">
           <Link
-            to={getObjectDetailsUrl(node.__typename)}
+            to={objectUrls.details(node.__typename)}
             className="truncate text-xs leading-3.5 text-foreground-muted hover:underline"
           >
             {schema?.label}
           </Link>
 
           <Link
-            to={getObjectDetailsUrl(node.__typename, node.id)}
+            to={objectUrls.details(node.__typename, node.id)}
             className="truncate text-sm leading-4 font-medium hover:underline"
           >
             {getNodeLabel(node)}

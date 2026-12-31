@@ -17,7 +17,7 @@ import { getRelationshipsVisibleInListView } from "@/entities/nodes/object/domai
 import { NodeMetadataPopover } from "@/entities/nodes/object/ui/metadata/node-metadata-popover";
 import { DetailsButtons } from "@/entities/nodes/object/ui/object-details/action-buttons/details-buttons";
 import { ObjectDetailsMenu } from "@/entities/nodes/object/ui/object-details/object-details-menu";
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import type { Permission } from "@/entities/permission/domain/model/permission";
 import type {
   AttributeSchema,
@@ -140,12 +140,15 @@ interface RelationshipDisplayProps extends Omit<LinkProps, "to"> {
   node: NodeCore;
 }
 
-const RelationshipDisplay = ({ className, node, ...props }: RelationshipDisplayProps) => (
-  <Link
-    to={getObjectDetailsUrl(node.__typename, node.id)}
-    className={classNames("inline-flex underline decoration-dotted", className)}
-    {...props}
-  >
-    {getNodeLabel(node)}
-  </Link>
-);
+function RelationshipDisplay({ className, node, ...props }: RelationshipDisplayProps) {
+  const objectUrls = useObjectUrls();
+  return (
+    <Link
+      to={objectUrls.details(node.__typename, node.id)}
+      className={classNames("inline-flex underline decoration-dotted", className)}
+      {...props}
+    >
+      {getNodeLabel(node)}
+    </Link>
+  );
+}

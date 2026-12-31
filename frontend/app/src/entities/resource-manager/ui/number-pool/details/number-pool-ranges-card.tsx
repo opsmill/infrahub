@@ -13,7 +13,7 @@ import {
   type NumberPoolType,
 } from "@/entities/resource-manager/domain/model/pool";
 import { NumberPoolUsageBar } from "@/entities/resource-manager/ui/number-pool/details/number-pool-usage-bar";
-import { getNumberPoolRangeUrl } from "@/entities/resource-manager/ui/routing/number-pool-urls";
+import { useNumberPoolUrls } from "@/entities/resource-manager/ui/routing/number-pool-urls";
 
 const ALL_RANGES_KEY = "all";
 
@@ -30,7 +30,8 @@ interface RangeItem {
   href: string;
 }
 
-const getRangeItems = (poolId: string, utilization: NumberPoolUtilization): RangeItem[] => {
+function useRangeItems(poolId: string, utilization: NumberPoolUtilization): RangeItem[] {
+  const poolUrls = useNumberPoolUrls();
   const { ranges, usage } = utilization;
 
   return [
@@ -39,17 +40,17 @@ const getRangeItems = (poolId: string, utilization: NumberPoolUtilization): Rang
       title: "All ranges",
       subtitle: pluralize(ranges.length, "range"),
       usage,
-      href: getNumberPoolRangeUrl(poolId),
+      href: poolUrls.range(poolId),
     },
     ...ranges.map((range) => ({
       id: range.id,
       title: range.display_label,
       subtitle: `Weight ${range.allocation_weight.value}`,
       usage: range.usage,
-      href: getNumberPoolRangeUrl(poolId, range.id),
+      href: poolUrls.range(poolId, range.id),
     })),
   ];
-};
+}
 
 interface NoRangesCardProps {
   poolType: NumberPoolType;
@@ -84,6 +85,7 @@ export function NumberPoolRangesCard({
   utilization,
   selectedRangeId,
 }: NumberPoolRangesCardProps) {
+  const items = useRangeItems(poolId, utilization);
   if (utilization.ranges.length === 0) {
     return <NoRangesCard poolType={poolType} />;
   }
@@ -96,7 +98,7 @@ export function NumberPoolRangesCard({
         selectionMode="single"
         selectionIndicator="highlight"
         selectedKeys={getSelectedKeys(utilization, selectedRangeId)}
-        items={getRangeItems(poolId, utilization)}
+        items={items}
       >
         {(item) => (
           <ListBoxItem

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { store } from "@/shared/stores";
 
+import { fetchAllBranches } from "@/entities/branches/domain/use-cases/get-branches";
 import { branchesState } from "@/entities/branches/stores";
 import { getNodeLabelFromApi } from "@/entities/nodes/object/api/get-display-label-from-api";
 import { NodeLabel } from "@/entities/nodes/object/ui/node-label";
@@ -12,6 +13,7 @@ import { generateBranch } from "../../../../../tests/fake/branch";
 import { generateNodeSchema } from "../../../../../tests/fake/schema";
 
 vi.mock("@/entities/nodes/object/api/get-display-label-from-api");
+vi.mock("@/entities/branches/domain/use-cases/get-branches");
 
 type NodeLabelApiResult = Awaited<ReturnType<typeof getNodeLabelFromApi>>;
 
@@ -63,6 +65,7 @@ describe("NodeLabel", () => {
   test("shows the node id without querying a branch that no longer exists", async () => {
     // GIVEN
     setBranchList(["main"]);
+    vi.mocked(fetchAllBranches).mockResolvedValue(store.get(branchesState));
 
     // WHEN
     const component = await render(
@@ -145,6 +148,7 @@ describe("NodeLabel", () => {
     // GIVEN
     const createdElsewhere = "created-elsewhere";
     setBranchList(["main"]);
+    vi.mocked(fetchAllBranches).mockResolvedValue(store.get(branchesState));
     mockEmptyLabel();
     const component = await render(
       <NodeLabel id={NODE_ID} kind="CoreAccount" branch={createdElsewhere} />

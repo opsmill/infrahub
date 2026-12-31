@@ -16,7 +16,7 @@ import { FieldEditLock } from "@/entities/nodes/object/ui/metadata/field-edit-lo
 import { FieldMetadata } from "@/entities/nodes/object/ui/metadata/field-metadata";
 import { ExtraFieldIndicator } from "@/entities/nodes/object/ui/object-details/object-data-display/extra-field-indicator";
 import { ObjectDataRow } from "@/entities/nodes/object/ui/object-details/object-data-display/object-data-row";
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import type { RelationshipSchema } from "@/entities/schema/domain/model/schema";
 
 interface ObjectRelationshipRowProps {
@@ -61,12 +61,14 @@ export function ObjectRelationshipRow({
 }
 
 function RelatedNodeLinks({ nodes }: { nodes: NodeCore[] }) {
+  const objectUrls = useObjectUrls();
+
   if (nodes.length === 0) return "-";
 
   return (
     <Col className="items-start gap-0">
       {nodes.map((node) => (
-        <Link key={node.id} to={getObjectDetailsUrl(node.__typename, node.id)}>
+        <Link key={node.id} to={objectUrls.details(node.__typename, node.id)}>
           {getNodeLabel(node)}
         </Link>
       ))}

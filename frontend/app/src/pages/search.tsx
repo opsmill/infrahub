@@ -3,10 +3,10 @@ import { XIcon } from "lucide-react";
 import React from "react";
 import { useLocation, useNavigate } from "react-router";
 
-import { constructPath } from "@/shared/api/rest/fetch";
 import Content from "@/shared/components/layout/content";
 import { useDebounce } from "@/shared/hooks/useDebounce";
 import { useTitle } from "@/shared/hooks/useTitle";
+import { useAppHref } from "@/shared/routing/use-app-href";
 import { hasModifierKey } from "@/shared/utils/keyboard";
 
 import { useSearchResultsParams } from "@/entities/search/ui/hooks/use-search-results-params";
@@ -17,6 +17,8 @@ import { SearchResultsList } from "@/entities/search/ui/search-results/search-re
 const SEARCH_RESULTS_DEBOUNCE_MS = 300;
 
 export function Component() {
+  const appHref = useAppHref();
+
   const [{ search, caseSensitive }, setParams] = useSearchResultsParams();
   const searchDebounced = useDebounce(search.trim(), SEARCH_RESULTS_DEBOUNCE_MS);
   const fieldRef = React.useRef<HTMLDivElement>(null);
@@ -39,7 +41,7 @@ export function Component() {
   const closeSearch = () => {
     // Going back, rather than opening that page again, keeps Back from returning to the search page.
     if (isOpenedFromSearchDialog(location.state)) navigate(-1);
-    else navigate(constructPath("/"));
+    else navigate(appHref("/"));
   };
 
   return (

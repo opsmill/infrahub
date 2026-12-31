@@ -1,21 +1,26 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { store } from "@/shared/stores";
 
 import type { NodeObject } from "@/entities/nodes/object/domain/model/node";
+import { deleteObject } from "@/entities/nodes/object/domain/use-cases/delete-object";
 import type { NodePermissionData, Permission } from "@/entities/permission/domain/model/permission";
 import { getPermission } from "@/entities/permission/domain/rules/get-permission";
 import { nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
-import { render } from "../../../../../../tests/components/render";
+import { renderOnWorkingBranch as render } from "../../../../../../tests/components/render";
 import { initPointerTracking } from "../../../../../../tests/components/utils";
+import { generateBranch } from "../../../../../../tests/fake/branch";
 import {
   generateNodePermissionData,
   generatePermission,
 } from "../../../../../../tests/fake/permission";
 import { generateNodeSchema } from "../../../../../../tests/fake/schema";
+import { deferred } from "../../../../../../tests/helpers/deferred";
 import { DetailsButtons } from "./action-buttons/details-buttons";
 import { ObjectDetailsMenu } from "./object-details-menu";
+
+vi.mock("@/entities/nodes/object/domain/use-cases/delete-object");
 
 const deviceSchema = generateNodeSchema({
   kind: "TestDevice",
@@ -46,9 +51,14 @@ afterAll(() => {
   store.set(nodeSchemasAtom, initialNodeSchemas);
 });
 
-async function openMenu(permission: Permission) {
+async function openMenu(permission: Permission, objectData = device) {
   const component = await render(
-    <ObjectDetailsMenu objectSchema={deviceSchema} objectData={device} permission={permission} />
+    <ObjectDetailsMenu
+      objectSchema={deviceSchema}
+      objectData={objectData}
+      permission={permission}
+    />,
+    generateBranch({ name: "work" })
   );
   await initPointerTracking(component.locator);
   await component.getByTestId("object-details-menu").click();
@@ -56,6 +66,56 @@ async function openMenu(permission: Permission) {
 }
 
 describe("ObjectDetailsMenu", () => {
+  it.each([
+    { object: device, expected: "/objects/TestDevice?branch=work" },
+    {
+      object: { ...device, parent: { node: { __typename: "TestRack", id: "rack-1" } } },
+      expected: "/objects/TestRack/rack-1?branch=work",
+    },
+  ])(
+    "returns to $expected after deletion if the user stayed on the page",
+    async ({ object, expected }) => {
+      const initialUrl = window.location.href;
+      try {
+        window.history.replaceState(null, "", "/objects/TestDevice/device-1?branch=work");
+        vi.mocked(deleteObject).mockResolvedValue(undefined);
+        const page = await openMenu(generatePermission(), object);
+        await page.getByRole("menuitem", { name: "Delete" }).click();
+        await page.getByTestId("modal-delete-confirm").click();
+
+        await expect.poll(() => window.location.pathname + window.location.search).toBe(expected);
+      } finally {
+        vi.mocked(deleteObject).mockReset();
+        window.history.replaceState(null, "", initialUrl);
+      }
+    }
+  );
+
+  it("keeps the previous tab and branch when Back is pressed during deletion", async () => {
+    const initialUrl = window.location.href;
+    const request = deferred<void>();
+    vi.mocked(deleteObject).mockReturnValue(request.promise);
+    const previous = "/objects/TestDevice/device-1/tasks";
+    try {
+      window.history.replaceState(null, "", previous);
+      window.history.pushState(null, "", "/objects/TestDevice/device-1?branch=work");
+      const page = await openMenu(generatePermission());
+      await page.getByRole("menuitem", { name: "Delete" }).click();
+      await page.getByTestId("modal-delete-confirm").click();
+      await expect.poll(() => vi.mocked(deleteObject).mock.calls.length).toBe(1);
+
+      window.history.back();
+      await expect.poll(() => window.location.pathname).toBe(previous);
+      request.resolve();
+
+      await expect.element(page.getByText(/Object .* deleted/)).toBeVisible();
+      expect(window.location.pathname + window.location.search).toBe(previous);
+    } finally {
+      vi.mocked(deleteObject).mockReset();
+      window.history.replaceState(null, "", initialUrl);
+    }
+  });
+
   it("offers every change of a node that allows it", async () => {
     // WHEN
     const component = await openMenu(permissionForNode({}));

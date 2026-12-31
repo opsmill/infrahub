@@ -8,7 +8,7 @@ import type {
   NodeRelationshipOne,
 } from "@/entities/nodes/object/domain/model/node";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import type { RelationshipSchema } from "@/entities/schema/domain/model/schema";
 import { getSchemaIcon } from "@/entities/schema/domain/rules/get-schema-icon";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
@@ -52,6 +52,8 @@ export function RelationshipNodeDisplay({
   isLink = true,
   className = "min-w-0 shrink",
 }: RelationshipNodeDisplayProps) {
+  const objectUrls = useObjectUrls();
+
   const { schema } = useSchema(node.__typename);
 
   if (!schema) return `Schema for ${node.__typename} not found`;
@@ -75,11 +77,7 @@ export function RelationshipNodeDisplay({
   }
 
   return (
-    <LinkPill
-      href={getObjectDetailsUrl(node.__typename, node.id)}
-      size={size}
-      className={className}
-    >
+    <LinkPill href={objectUrls.details(node.__typename, node.id)} size={size} className={className}>
       {content}
     </LinkPill>
   );

@@ -1,6 +1,4 @@
-import { useAtomValue } from "jotai";
-
-import { datetimeAtom } from "@/shared/stores/time.atom";
+import { useTimeFrameDate } from "@/shared/routing/time-frame-provider";
 
 import type { ArtifactObject } from "@/entities/artifacts/domain/model/artifact";
 import {
@@ -15,7 +13,7 @@ export function useArtifactEncryptionState(
 ): ArtifactEncryptionState | null {
   const { data: appInfo } = useGetAppInfo();
   const { data: check } = useCheckArtifactEncryption(artifact.id);
-  const timeMachineDate = useAtomValue(datetimeAtom);
+  const timeMachineDate = useTimeFrameDate();
 
   // A check describes the file and the key as they are now, so a past date only has the value stored at that date.
   const currentCheck = timeMachineDate === null ? check : undefined;

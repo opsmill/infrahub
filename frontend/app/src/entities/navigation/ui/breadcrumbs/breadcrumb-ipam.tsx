@@ -12,7 +12,7 @@ import { useParams } from "react-router";
 import { QSP } from "@/shared/config/qsp";
 
 import { IP_ADDRESS_GENERIC } from "@/entities/ipam/ip-addresses/domain/model/ip-address";
-import { constructPathForIpam } from "@/entities/ipam/ip-namespaces/ui/routing/ipam-urls";
+import { useIpamHref } from "@/entities/ipam/ip-namespaces/ui/routing/ipam-urls";
 import {
   IP_PREFIX_GENERIC,
   IP_PREFIX_RELATIONSHIP_NAME,
@@ -40,9 +40,10 @@ export function BreadcrumbIpam() {
 }
 
 export function BreadcrumbIpamBase({ children }: { children?: React.ReactNode }) {
+  const ipamHref = useIpamHref();
   return (
     <Breadcrumbs data-testid="breadcrumb-ipam">
-      <BreadcrumbItem href={constructPathForIpam("/ipam")}>IP Address Manager</BreadcrumbItem>
+      <BreadcrumbItem href={ipamHref("/ipam")}>IP Address Manager</BreadcrumbItem>
       {children}
     </Breadcrumbs>
   );

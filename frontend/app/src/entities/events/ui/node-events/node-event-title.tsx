@@ -2,29 +2,31 @@ import { useAtomValue } from "jotai";
 
 import type { NodeMutatedEvent } from "@/shared/api/graphql/generated/types";
 import { Link } from "@/shared/components/ui/link";
-import { QSP } from "@/shared/config/qsp";
 
 import { EventAccountLabel } from "@/entities/events/ui/event-account-label";
 import { NODE_EVENTS_MAPPING } from "@/entities/events/ui/node-events/constants";
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useSourceObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import { schemaKindLabelState } from "@/entities/schema/stores/schemaKindLabel.atom";
 
 const NodeEventTitleContent = ({ primary_node, event, payload, branch }: NodeMutatedEvent) => {
+  const deleted = event.includes("deleted");
+  const objectUrls = useSourceObjectUrls(
+    primary_node?.id && primary_node.kind && !deleted ? branch : undefined
+  );
+
   const displayLabel = payload.data.changelog?.display_label;
 
   if (!primary_node?.id || !primary_node?.kind) {
     return "-";
   }
 
-  if (event.includes("deleted")) {
+  if (deleted) {
     return <span>{displayLabel ?? primary_node.id}</span>;
   }
 
   return (
     <Link
-      to={getObjectDetailsUrl(primary_node.kind, primary_node.id, [
-        { name: QSP.BRANCH, value: branch },
-      ])}
+      to={objectUrls.details(primary_node.kind, primary_node.id)}
       className="min-w-0 flex-1 cursor-pointer truncate rounded-md"
     >
       {displayLabel ?? primary_node.id}

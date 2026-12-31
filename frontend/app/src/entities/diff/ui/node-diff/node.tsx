@@ -6,12 +6,11 @@ import Accordion from "@/shared/components/display/accordion";
 import { DiffBadge } from "@/shared/components/display/diff";
 import { Icon } from "@/shared/components/display/icon";
 import { Badge } from "@/shared/components/ui/badge";
-import { QSP } from "@/shared/config/qsp";
 import { classNames } from "@/shared/utils/common";
 
 import type { DiffTreeNode } from "@/entities/diff/domain/model/diff-lineage-metadata";
 import type { DiffStatus } from "@/entities/diff/domain/model/diff-node";
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
 import { buildDiffCardRows, type DiffCardRow } from "./build-diff-card-rows";
@@ -27,6 +26,8 @@ interface DiffNodeProps {
 }
 
 export function DiffNode({ sourceBranch, destinationBranch, node }: DiffNodeProps) {
+  const objectUrls = useObjectUrls();
+
   const { "*": branchName } = useParams();
   const { schema } = useSchema(node.kind);
   const { hash } = useLocation();
@@ -69,9 +70,7 @@ export function DiffNode({ sourceBranch, destinationBranch, node }: DiffNodeProp
                   {schema?.label || schema?.name || node.kind}
                 </Badge>
                 <Link
-                  to={getObjectDetailsUrl(node.kind, node.uuid, [
-                    { name: QSP.BRANCH, value: destinationBranch },
-                  ])}
+                  to={objectUrls.details(node.kind, node.uuid, { branch: destinationBranch })}
                   className="px-2 py-1 font-medium text-foreground hover:text-accent hover:underline"
                   onClick={(e) => e.stopPropagation()}
                 >

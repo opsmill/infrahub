@@ -4,12 +4,15 @@ import { Badge } from "@/shared/components/ui/badge";
 
 import { NODE_OBJECT } from "@/entities/nodes/object/domain/model/object-kinds";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
-import { useNodeLabel } from "@/entities/nodes/object/ui/queries/get-display-label.query";
+import {
+  type NodeLabelBranch,
+  useNodeLabel,
+} from "@/entities/nodes/object/ui/queries/get-display-label.query";
 
 type tId = {
   id: string;
   kind?: string;
-  branch?: string | null;
+  branch?: NodeLabelBranch;
   date?: Date | null;
   preventCopy?: boolean;
 };

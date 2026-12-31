@@ -46,6 +46,7 @@ sequenceDiagram
 
 ```ts
 // ✅ The user learns that the merge failed, on whichever page they are
+const toastTaskStarted = useToastTaskStarted();
 return useMutation({
   mutationFn: mergeBranch,
   onSuccess: ({ taskId }) => {

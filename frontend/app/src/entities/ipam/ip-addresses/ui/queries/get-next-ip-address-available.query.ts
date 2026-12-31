@@ -1,8 +1,7 @@
 import { queryOptions, skipToken, useQuery } from "@tanstack/react-query";
-import { useAtomValue } from "jotai";
 
 import type { ContextParams, QueryConfig } from "@/shared/api/types";
-import { datetimeAtom } from "@/shared/stores/time.atom";
+import { useTimeFrameDate } from "@/shared/routing/time-frame-provider";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import { getNextIpAddressAvailable } from "@/entities/ipam/ip-addresses/domain/use-cases/get-next-ip-address-available";
@@ -38,7 +37,7 @@ export function useGetNextIpAddressAvailable(
   config?: UseGetNextIpAddressAvailableOptions
 ) {
   const { currentBranch } = useCurrentBranch();
-  const atDate = useAtomValue(datetimeAtom);
+  const atDate = useTimeFrameDate();
 
   return useQuery({
     ...getNextIpAddressAvailableQueryOptions({

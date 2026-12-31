@@ -6,7 +6,7 @@ import { LinkTab } from "@/shared/components/ui/link";
 import type { NodeObject } from "@/entities/nodes/object/domain/model/node";
 import { getRelationshipsVisibleInTab } from "@/entities/nodes/object/domain/rules/get-relationships-visible-in-tab";
 import { ObjectTaskTab, RelationshipTab } from "@/entities/nodes/object/ui/object-tabs";
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import { GENERIC_REPOSITORY_KIND } from "@/entities/repository/domain/model/repository";
 import { getRepositoryInternalStatus } from "@/entities/repository/domain/rules/get-repository-internal-status";
 import { RepositoryCommitsTab } from "@/entities/repository/ui/repository-commits-tab";
@@ -21,6 +21,8 @@ interface ObjectDetailsTabsProps {
 }
 
 export function ObjectDetailsTabs({ objectSchema, objectData }: ObjectDetailsTabsProps) {
+  const objectUrls = useObjectUrls();
+
   const objectId = objectData.id;
   const objectKind = objectData.__typename;
   const relationshipsTabs = getRelationshipsVisibleInTab(objectSchema.relationships ?? []);
@@ -31,7 +33,7 @@ export function ObjectDetailsTabs({ objectSchema, objectData }: ObjectDetailsTab
     <ScrollArea type="auto" scrollX scrollY={false} className="shrink-0">
       <nav aria-label="Tabs" className="pb-1">
         <Row className="items-end gap-4 px-4" data-testid="object-details-tabs">
-          <LinkTab to={getObjectDetailsUrl(objectKind, objectId)} scrollIntoViewOnActive>
+          <LinkTab to={objectUrls.details(objectKind, objectId)} scrollIntoViewOnActive>
             Details
           </LinkTab>
           {relationshipsTabs.map((tab) => (

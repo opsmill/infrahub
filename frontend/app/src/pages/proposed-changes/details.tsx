@@ -12,10 +12,10 @@ import { Badge } from "@/shared/components/ui/badge";
 import { useRequiredParams } from "@/shared/hooks/use-required-params";
 import { useTitle } from "@/shared/hooks/useTitle";
 
-import { getBranchDetailsUrl } from "@/entities/branches/ui/routing/branch-urls";
+import { useBranchUrls } from "@/entities/branches/ui/routing/branch-urls";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
 import { ObjectHelpButton } from "@/entities/nodes/object/ui/object-help-button";
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import type { ProposedChangeDetail } from "@/entities/proposed-changes/domain/model/proposed-change";
 import { PROPOSED_CHANGE_OBJECT } from "@/entities/proposed-changes/domain/model/proposed-change";
 import { OPEN_STATE } from "@/entities/proposed-changes/domain/model/proposed-change-state";
@@ -27,6 +27,9 @@ import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 import { schemaChangesQueryKeys } from "@/entities/schema-changes/ui/queries/schema-change.query-keys";
 
 export function Component() {
+  const objectUrls = useObjectUrls();
+  const branchUrls = useBranchUrls();
+
   const queryClient = useQueryClient();
   const { proposedChangeId } = useRequiredParams("proposedChangeId");
   const { schema } = useSchema(PROPOSED_CHANGE_OBJECT, { throwIfNotFound: true });
@@ -102,21 +105,21 @@ export function Component() {
           <div className="inline-flex items-center gap-1 text-xs">
             {metadata?.created_by ? (
               <Link
-                to={getObjectDetailsUrl(metadata.created_by.__typename, metadata.created_by.id)}
+                to={objectUrls.details(metadata.created_by.__typename, metadata.created_by.id)}
                 className="text-custom-blue-green font-semibold"
               >
                 {getNodeLabel(metadata.created_by)}
               </Link>
             ) : null}
             wants to merge
-            <Link to={getBranchDetailsUrl(sourceBranchValue)}>
+            <Link to={branchUrls.details(sourceBranchValue)}>
               <Badge variant="blue">
                 <Icon icon="mdi:layers-triple" className="mr-1" />
                 {sourceBranchValue}
               </Badge>
             </Link>
             into
-            <Link to={getBranchDetailsUrl(destinationBranchValue)}>
+            <Link to={branchUrls.details(destinationBranchValue)}>
               <Badge variant="green" className="items-center">
                 <Icon icon="mdi:layers-triple" className="mr-1" />
                 {destinationBranchValue}

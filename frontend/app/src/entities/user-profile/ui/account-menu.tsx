@@ -18,10 +18,8 @@ import {
   SlidersHorizontalIcon,
 } from "lucide-react";
 import React from "react";
-import { useLocation } from "react-router";
 
 import { queryClient } from "@/shared/api/rest/client";
-import { constructPath } from "@/shared/api/rest/fetch";
 import { Avatar } from "@/shared/components/display/avatar";
 import { Icon } from "@/shared/components/display/icon";
 import { Skeleton } from "@/shared/components/loading/skeleton";
@@ -31,10 +29,12 @@ import {
   INFRAHUB_GITHUB_URL,
   INFRAHUB_SWAGGER_DOC_URL,
 } from "@/shared/config/config";
+import { useAppHref } from "@/shared/routing/use-app-href";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { clearSessionCache } from "@/entities/authentication/ui/queries/clear-session-cache";
 import { useLogoutMutation } from "@/entities/authentication/ui/queries/logout.mutation";
+import { useLoginReturnPath } from "@/entities/authentication/ui/routing/use-login-return-path";
 import { AboutModal } from "@/entities/config/ui/about-modal";
 import { AppInfo } from "@/entities/config/ui/app-info";
 import { ThemeMenuItem } from "@/entities/config/ui/theme-menu-item";
@@ -60,6 +60,7 @@ export const AccountMenu = () => {
 };
 
 const CommonMenuItems = ({ onAboutClick }: { onAboutClick: () => void }) => {
+  const href = useAppHref();
   return (
     <>
       <ThemeMenuItem />
@@ -76,7 +77,7 @@ const CommonMenuItems = ({ onAboutClick }: { onAboutClick: () => void }) => {
         <FileTextIcon /> Infrahub documentation
       </MenuItem>
 
-      <MenuItem href={constructPath("/graphql")}>
+      <MenuItem href={href("/graphql")}>
         <Icon icon="mdi:graphql" className="text-base" />
         GraphQL Sandbox
       </MenuItem>
@@ -108,7 +109,7 @@ const AppInfoFooter = () => (
 );
 
 const UnauthenticatedAccountMenu = ({ onAboutClick }: { onAboutClick: () => void }) => {
-  const location = useLocation();
+  const from = useLoginReturnPath();
 
   return (
     <div className="relative">
@@ -117,7 +118,7 @@ const UnauthenticatedAccountMenu = ({ onAboutClick }: { onAboutClick: () => void
         size="sm"
         className="h-10 w-full justify-stretch gap-2 data-pressed:scale-100"
         href="/login"
-        routerOptions={{ state: { from: location } }}
+        routerOptions={{ state: { from } }}
       >
         <div className="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-border">
           <Icon icon="mdi:user" className="relative top-1 text-3xl text-subtle-muted" />
@@ -145,7 +146,7 @@ const UnauthenticatedAccountMenu = ({ onAboutClick }: { onAboutClick: () => void
           <Menu variant="picker" aria-label="Account menu">
             <CommonMenuItems onAboutClick={onAboutClick} />
             <MenuSeparator />
-            <MenuItem href="/login" routerOptions={{ state: { from: location } }}>
+            <MenuItem href="/login" routerOptions={{ state: { from } }}>
               <LogInIcon />
               Log in
             </MenuItem>
@@ -158,6 +159,7 @@ const UnauthenticatedAccountMenu = ({ onAboutClick }: { onAboutClick: () => void
 };
 
 const AuthenticatedAccountMenu = ({ onAboutClick }: { onAboutClick: () => void }) => {
+  const href = useAppHref();
   const { setToken } = useAuth();
   const { data: profile, isPending } = useGetAccountProfile();
   const { data: canManageGlobalPreferences = false } =
@@ -201,12 +203,12 @@ const AuthenticatedAccountMenu = ({ onAboutClick }: { onAboutClick: () => void }
 
       <Popover placement="right bottom">
         <Menu variant="picker" aria-label="Account menu">
-          <MenuItem href={constructPath("/profile")}>
+          <MenuItem href={href("/profile")}>
             <CircleUserIcon /> Account settings
           </MenuItem>
 
           {canManageGlobalPreferences && (
-            <MenuItem href={constructPath("/global-preferences")}>
+            <MenuItem href={href("/global-preferences")}>
               <SlidersHorizontalIcon /> Global preferences
             </MenuItem>
           )}

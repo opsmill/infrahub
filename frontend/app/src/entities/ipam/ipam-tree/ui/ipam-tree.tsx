@@ -16,7 +16,7 @@ import type { IpamTreeNode } from "@/entities/ipam/ipam-tree/domain/model/ipam-t
 import { useGetIpamTreeNodesByParent } from "@/entities/ipam/ipam-tree/ui/queries/get-ipam-tree-nodes-by-parent.query";
 import { useGetObjectAncestors } from "@/entities/nodes/hierarchy/ui/queries/get-object-ancestors.query";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import { getSchemaIcon } from "@/entities/schema/domain/rules/get-schema-icon";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
@@ -105,6 +105,7 @@ function IpamTreeItem({
   currentNodeId,
   defaultExpandedKeys,
 }: IpamTreeItemProps) {
+  const objectUrls = useObjectUrls();
   const descendantsCount = node.descendants.count;
   const hasChildren = descendantsCount > 0;
   const treeItemId = parentTreeNodeId + node.id;
@@ -129,7 +130,7 @@ function IpamTreeItem({
     <TreeItem
       id={treeItemId}
       textValue={nodeLabel}
-      href={getObjectDetailsUrl(node.__typename, node.id)}
+      href={objectUrls.details(node.__typename, node.id)}
       className={classNames(
         currentNodeId === node.id &&
           "bg-selected text-selected-foreground shadow-selected hover:bg-selected-highlight"

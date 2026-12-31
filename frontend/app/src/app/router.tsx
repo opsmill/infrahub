@@ -1,19 +1,22 @@
-import { createBrowserRouter, Navigate, Outlet } from "react-router";
-import { Slide, ToastContainer } from "react-toastify";
+import { createBrowserRouter, Outlet } from "react-router";
 
+import { AppToastContainer } from "@/app/app-toast-container";
 import { ReactAriaRouterProvider } from "@/app/providers/react-aria-router-provider";
 
 import { ErrorBoundaryRouter } from "@/shared/components/errors/error-boundary-router";
+import { TimeFrameProvider } from "@/shared/routing/time-frame-provider";
 
 import { ARTIFACT_OBJECT } from "@/entities/artifacts/domain/model/artifact";
 import { RequireAuth } from "@/entities/authentication/ui/require-auth";
 import { BranchesProvider } from "@/entities/branches/ui/branches-provider";
+import { AppRedirect } from "@/entities/navigation/ui/routing/app-redirect";
 import { SchemaProvider } from "@/entities/schema/ui/providers/schema-provider";
 import {
   SCHEMA_MIGRATIONS_PATH,
   STAGED_SCHEMA_PATH,
 } from "@/entities/schema-changes/ui/routing/schema-migrations-urls";
 import { SEARCH_RESULTS_PATH } from "@/entities/search/ui/routing/search-results-urls";
+import { TASK_LIST_PATH } from "@/entities/tasks/ui/routing/task-urls";
 
 export const router = createBrowserRouter([
   {
@@ -21,14 +24,7 @@ export const router = createBrowserRouter([
     errorElement: <ErrorBoundaryRouter />,
     element: (
       <ReactAriaRouterProvider>
-        <ToastContainer
-          hideProgressBar
-          transition={Slide}
-          autoClose={5000}
-          closeOnClick={false}
-          newestOnTop
-          position="bottom-right"
-        />
+        <AppToastContainer />
         <Outlet />
       </ReactAriaRouterProvider>
     ),
@@ -38,9 +34,11 @@ export const router = createBrowserRouter([
         element: (
           <RequireAuth>
             <BranchesProvider>
-              <SchemaProvider>
-                <Outlet />
-              </SchemaProvider>
+              <TimeFrameProvider>
+                <SchemaProvider>
+                  <Outlet />
+                </SchemaProvider>
+              </TimeFrameProvider>
             </BranchesProvider>
           </RequireAuth>
         ),
@@ -90,9 +88,8 @@ export const router = createBrowserRouter([
                       },
                       {
                         // Redirect /branches/:branchName/<unknown> back to the branch's index tab.
-                        // `.` resolves to the parent matched route, i.e. /branches/:branchName.
                         path: "*",
-                        element: <Navigate to="." replace />,
+                        element: <AppRedirect to=".." />,
                       },
                     ],
                   },
@@ -167,7 +164,7 @@ export const router = createBrowserRouter([
                           {
                             // Redirect /objects/:kind/:id/<unknown> back to the index.
                             path: "*",
-                            element: <Navigate to="." replace />,
+                            element: <AppRedirect to=".." />,
                           },
                         ],
                       },
@@ -197,7 +194,7 @@ export const router = createBrowserRouter([
                   },
                   {
                     path: "*",
-                    element: <Navigate to="/profile" replace />,
+                    element: <AppRedirect to="/profile" />,
                   },
                 ],
               },
@@ -284,14 +281,14 @@ export const router = createBrowserRouter([
                       {
                         // Redirect unknown sub-paths back to the proposed-change overview.
                         path: "*",
-                        element: <Navigate to="." replace />,
+                        element: <AppRedirect to=".." />,
                       },
                     ],
                   },
                 ],
               },
               {
-                path: "/tasks",
+                path: TASK_LIST_PATH,
                 children: [
                   {
                     lazy: () => import("@/pages/tasks/layout"),
@@ -424,7 +421,7 @@ export const router = createBrowserRouter([
                               },
                               {
                                 path: "*",
-                                element: <Navigate to="." replace />,
+                                element: <AppRedirect to=".." />,
                               },
                             ],
                           },
@@ -498,13 +495,13 @@ export const router = createBrowserRouter([
               },
               {
                 path: "*",
-                element: <Navigate to="/" />,
+                element: <AppRedirect to="/" />,
               },
             ],
           },
           {
             path: "*",
-            element: <Navigate to="/" />,
+            element: <AppRedirect to="/" />,
           },
         ],
       },

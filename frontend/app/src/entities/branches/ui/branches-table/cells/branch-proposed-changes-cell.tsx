@@ -7,13 +7,13 @@ import { TableCell } from "@/shared/components/table/table-cell";
 import { LinkPill } from "@/shared/components/ui/link-pill";
 import { QSP } from "@/shared/config/qsp";
 
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
 import { PROPOSED_CHANGE_OBJECT } from "@/entities/proposed-changes/domain/model/proposed-change";
 import {
   OPEN_STATE,
   STATE_VALUES_FILTER,
 } from "@/entities/proposed-changes/domain/model/proposed-change-state";
 import { useGetProposedChanges } from "@/entities/proposed-changes/ui/queries/get-proposed-changes.query";
+import { useProposedChangeUrls } from "@/entities/proposed-changes/ui/routing/proposed-change-urls";
 import { getSchemaIcon } from "@/entities/schema/domain/rules/get-schema-icon";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
@@ -24,6 +24,8 @@ interface BranchProposedChangesCellProps {
 }
 
 export function BranchProposedChangesCell({ branchName }: BranchProposedChangesCellProps) {
+  const proposedChangeUrls = useProposedChangeUrls();
+
   const { schema } = useSchema(PROPOSED_CHANGE_OBJECT, { throwIfNotFound: true });
   const filters = [{ name: "source_branch__value", value: branchName }, OPEN_STATE_FILTER];
   const { data, isPending } = useGetProposedChanges({ schema, filters });
@@ -48,10 +50,8 @@ export function BranchProposedChangesCell({ branchName }: BranchProposedChangesC
   }
 
   const remainingCount = totalCount - 1;
-  const detailUrl = getObjectDetailsUrl(PROPOSED_CHANGE_OBJECT, firstPC.id);
-  const listUrl = getObjectDetailsUrl(PROPOSED_CHANGE_OBJECT, undefined, [
-    { name: QSP.FILTER, value: JSON.stringify(filters) },
-  ]);
+  const detailUrl = proposedChangeUrls.details(firstPC.id);
+  const listUrl = proposedChangeUrls.list({ query: { [QSP.FILTER]: JSON.stringify(filters) } });
 
   return (
     <TableCell className="h-auto min-h-14">

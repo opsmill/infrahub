@@ -7,15 +7,17 @@ import {
 import { useAtomValue } from "jotai";
 
 import type { PaginationParams } from "@/shared/api/types";
+import { store } from "@/shared/stores";
 
 import { BRANCHES_PER_PAGE } from "@/entities/branches/api/get-branches-from-api";
 import { excludeBranches } from "@/entities/branches/domain/rules/exclude-branches";
 import { getActiveMergeStatus } from "@/entities/branches/domain/rules/get-active-merge-status";
 import {
+  fetchAllBranches,
   type GetBranchesParams,
-  getAllBranches,
   getBranches,
 } from "@/entities/branches/domain/use-cases/get-branches";
+import { branchesState } from "@/entities/branches/stores";
 import { branchesQueryKeys } from "@/entities/branches/ui/queries/branch.query-keys";
 import { deletingBranchIdsState } from "@/entities/branches/ui/stores/listed-branches.atom";
 
@@ -69,7 +71,11 @@ export function useGetBranchesPaginated(params: GetBranchesInfiniteQueryOptionsP
 export function getAllBranchesQueryOptions() {
   return queryOptions({
     queryKey: branchesQueryKeys.all,
-    queryFn: getAllBranches,
+    queryFn: async () => {
+      const branches = await fetchAllBranches();
+      store.set(branchesState, branches);
+      return branches;
+    },
   });
 }
 

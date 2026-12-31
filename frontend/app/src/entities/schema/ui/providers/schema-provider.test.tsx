@@ -4,7 +4,7 @@ import { cleanup } from "vitest-browser-react";
 
 import { store } from "@/shared/stores";
 
-import { BranchContext } from "@/entities/branches/ui/branches-provider";
+import { CurrentBranchProvider } from "@/entities/branches/ui/current-branch-provider";
 import { ConfigContext } from "@/entities/config/ui/config-provider";
 import { getObjectForEditing } from "@/entities/nodes/object/domain/use-cases/get-object-for-editing";
 import { useGetObjectForEditing } from "@/entities/nodes/object/ui/queries/get-object-for-editing.query";
@@ -72,14 +72,14 @@ interface AppProps {
 function App({ edition = "community", branchName = "branch-a", children = "App" }: AppProps) {
   return (
     <ConfigContext value={generateConfig({ installation_type: edition })}>
-      <BranchContext
+      <CurrentBranchProvider
         value={{
           currentBranch: generateBranch({ name: branchName }),
           setCurrentBranch: () => {},
         }}
       >
         <SchemaProvider>{children}</SchemaProvider>
-      </BranchContext>
+      </CurrentBranchProvider>
     </ConfigContext>
   );
 }

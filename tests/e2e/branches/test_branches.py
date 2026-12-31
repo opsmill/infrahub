@@ -61,6 +61,31 @@ class TestBranchesCreationDeletion:
         await expect(admin_page.get_by_role("button", name=new_branch_name, exact=True)).to_be_visible()
         await expect(admin_page).to_have_url(re.compile(rf".*?branch={new_branch_name}"))
 
+    async def test_sidebar_keeps_the_branch_after_revisiting_it(self, admin_page: Page, existing_branch: str) -> None:
+        await admin_page.goto("/")
+        selector = admin_page.get_by_test_id("branch-selector-trigger")
+        sidebar = admin_page.get_by_test_id("sidebar")
+        changes = sidebar.get_by_role("link", name="Proposed Changes")
+        await expect(changes).to_have_attribute("href", "/proposed-changes")
+
+        default_branch = await selector.inner_text()
+        for branch in (existing_branch, default_branch, existing_branch):
+            await selector.click()
+            await admin_page.get_by_placeholder("Search...").fill(branch)
+            await admin_page.get_by_label("branch list").get_by_title(branch, exact=True).click()
+            await expect(selector).to_contain_text(branch)
+            query = f"?branch={branch}" if branch == existing_branch else ""
+            await expect(changes).to_have_attribute("href", f"/proposed-changes{query}")
+
+        await changes.click()
+        await expect(admin_page).to_have_url(f"/proposed-changes?branch={existing_branch}")
+        await sidebar.get_by_role("button", name="Actions", exact=True).click()
+        await admin_page.get_by_role("menuitem", name="Generator Definitions").click()
+        await expect(admin_page).to_have_url(f"/objects/CoreGeneratorDefinition?branch={existing_branch}")
+        await sidebar.get_by_role("link", name="Infrahub home").click()
+        await expect(admin_page).to_have_url(f"/?branch={existing_branch}")
+        await expect(selector).to_contain_text(existing_branch)
+
     async def test_should_display_the_new_branch(self, admin_page: Page, existing_branch: str) -> None:
         await admin_page.goto("/")
         await admin_page.get_by_test_id("branch-selector-trigger").click()
@@ -104,28 +129,35 @@ class TestBranchesCreationDeletion:
             await admin_page.get_by_test_id("branch-selector-trigger").click()
             await expect(admin_page.get_by_label("branch list")).to_contain_text(active_branch)
             await expect(admin_page.get_by_label("branch list")).not_to_contain_text(target_branch)
-            assert f"/branches?branch={active_branch}" in admin_page.url
+            await expect(admin_page).to_have_url(f"/branches?branch={active_branch}")
         finally:
             for name in (active_branch, target_branch):
                 with contextlib.suppress(Exception):
                     await branch_api.delete(name)
 
-    async def test_delete_currently_selected_branch(self, admin_page: Page, branch_api: BranchAPI) -> None:
-        branch = generate_random_branch_name("branches-selected-")
-        await branch_api.create(branch)
-        try:
+    @pytest.mark.parametrize("switch_on_page", [True, False], ids=["switch-on-page", "direct-link"])
+    async def test_delete_currently_selected_branch(
+        self, admin_page: Page, existing_branch: str, switch_on_page: bool
+    ) -> None:
+        selected_url = f"/branches/{existing_branch}?branch={existing_branch}"
+        if switch_on_page:
             await admin_page.goto("/branches")
-            await admin_page.get_by_text(branch).click()
-            await admin_page.get_by_role("button", name="Delete").click()
-            await admin_page.get_by_test_id("modal-delete-confirm").click()
+            await admin_page.get_by_role("link", name=existing_branch, exact=True).click()
+            await admin_page.get_by_test_id("switch-to-viewed-branch").click()
+        else:
+            await admin_page.goto(selected_url)
 
-            await expect(admin_page.get_by_role("heading", name="Branches")).to_be_visible()
-            assert "/branches" in admin_page.url
-            await admin_page.get_by_test_id("branch-selector-trigger").click()
-            await expect(admin_page.get_by_label("branch list")).not_to_contain_text(branch)
-        finally:
-            with contextlib.suppress(Exception):
-                await branch_api.delete(branch)
+        selector = admin_page.get_by_test_id("branch-selector-trigger")
+        await expect(selector).to_contain_text(existing_branch)
+        await expect(admin_page).to_have_url(selected_url)
+
+        await admin_page.get_by_role("button", name="Delete").click()
+        await admin_page.get_by_test_id("modal-delete-confirm").click()
+
+        await expect(admin_page.get_by_role("heading", name="Branches")).to_be_visible()
+        await selector.click()
+        await expect(admin_page.get_by_label("branch list")).not_to_contain_text(existing_branch)
+        await expect(admin_page).to_have_url("/branches")
 
     async def test_search_for_a_branch(self, admin_page: Page, data_scenario_branches: ScenarioBranchesHandle) -> None:
         await admin_page.goto("/branches")

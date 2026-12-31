@@ -5,7 +5,7 @@ import { useState } from "react";
 import { DeleteObjectModal } from "@/entities/nodes/object/ui/delete-object-modal";
 import { ObjectEditSheet } from "@/entities/nodes/object/ui/object-edit/object-edit-sheet";
 import { StickyRightCell } from "@/entities/nodes/object/ui/object-table/cells/style";
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import type { Permission } from "@/entities/permission/domain/model/permission";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
@@ -24,6 +24,8 @@ export function ObjectActionsCell({
   permission,
   extraRelationshipNames,
 }: ActionsCellProps) {
+  const objectUrls = useObjectUrls();
+
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showEditForm, setShowEditForm] = useState(false);
   const { schema } = useSchema(objectKind);
@@ -50,7 +52,7 @@ export function ObjectActionsCell({
 
           <Popover placement="bottom end">
             <Menu aria-label="Object actions">
-              <MenuItem href={getObjectDetailsUrl(objectKind, objectId)}>
+              <MenuItem href={objectUrls.details(objectKind, objectId)}>
                 <Maximize2Icon />
                 <span>View details</span>
               </MenuItem>

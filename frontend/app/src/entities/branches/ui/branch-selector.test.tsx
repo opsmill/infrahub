@@ -6,7 +6,7 @@ import { BranchStatus } from "@/shared/api/graphql/generated/types";
 import { AuthContext } from "@/entities/authentication/ui/auth-provider";
 import type { BranchListItem } from "@/entities/branches/domain/model/branch";
 import { BranchSelector } from "@/entities/branches/ui/branch-selector";
-import { BranchContext } from "@/entities/branches/ui/branches-provider";
+import { CurrentBranchProvider } from "@/entities/branches/ui/current-branch-provider";
 import { useGetBranchesPaginated } from "@/entities/branches/ui/queries/get-branches.query";
 
 import { render } from "../../../../tests/components/render";
@@ -141,9 +141,9 @@ describe("BranchSelector", () => {
 
     // WHEN
     const component = await render(
-      <BranchContext value={{ currentBranch, setCurrentBranch: () => {} }}>
+      <CurrentBranchProvider value={{ currentBranch, setCurrentBranch: () => {} }}>
         <BranchSelector />
-      </BranchContext>
+      </CurrentBranchProvider>
     );
 
     // THEN

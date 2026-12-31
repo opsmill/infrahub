@@ -8,10 +8,6 @@ import { useTitle } from "@/shared/hooks/useTitle";
 import { branchGitStatusQueryKeys } from "@/entities/branch-git-status/ui/queries/branch-git-status.query-keys";
 import { BRANCH_FILTER_DEFINITIONS } from "@/entities/branches/ui/branches-table/branch-field-schemas";
 import { BranchesTable } from "@/entities/branches/ui/branches-table/branches-table";
-import {
-  useRefreshOnTaskEndTaskIdFromNavigation,
-  useRefreshQueriesOnTaskEnd,
-} from "@/entities/branches/ui/hooks/use-refresh-queries-on-task-end";
 import { branchesQueryKeys } from "@/entities/branches/ui/queries/branch.query-keys";
 import { useGetBranchesCount } from "@/entities/branches/ui/queries/get-branches-count.query";
 import { ActiveFilterTags } from "@/entities/nodes/filters/ui/active-filter-tags";
@@ -73,7 +69,6 @@ function BranchesListContent() {
 
 export default function BranchesList() {
   useTitle("Branches list");
-  useRefreshQueriesOnTaskEnd(useRefreshOnTaskEndTaskIdFromNavigation());
 
   return (
     <Content.Card>

@@ -7,10 +7,7 @@ import type { ScheduledWorkflow } from "@/entities/tasks/domain/model/scheduled-
 import type { TaskState } from "@/entities/tasks/domain/model/task";
 import { describeCronSchedule } from "@/entities/tasks/domain/rules/describe-cron-schedule";
 import { getCronFields, getCronFieldWidth } from "@/entities/tasks/domain/rules/get-cron-fields";
-import {
-  getScheduledWorkflowRunsUrl,
-  getTaskDetailsUrl,
-} from "@/entities/tasks/ui/routing/task-urls";
+import { useTaskUrls } from "@/entities/tasks/ui/routing/task-urls";
 import { getStateBadge } from "@/entities/tasks/ui/task-item-details";
 
 function getColumns(windowHours: number | undefined) {
@@ -32,13 +29,15 @@ interface ScheduledWorkflowsTableProps {
 }
 
 export function ScheduledWorkflowsTable({ workflows, windowHours }: ScheduledWorkflowsTableProps) {
+  const taskUrls = useTaskUrls();
+
   const cronFieldWidth = getCronFieldWidth(workflows.flatMap((workflow) => workflow.schedules));
 
   const rows = workflows.map((workflow) => {
     const latestRunTime = workflow.latestRun?.startTime ?? workflow.latestRun?.expectedStartTime;
 
     return {
-      link: getScheduledWorkflowRunsUrl(workflow.name, workflow.windowStart, workflow.windowEnd),
+      link: taskUrls.scheduledRuns(workflow.name, workflow.windowStart, workflow.windowEnd),
       values: {
         name: {
           value: workflow.name,
@@ -63,7 +62,7 @@ export function ScheduledWorkflowsTable({ workflows, windowHours }: ScheduledWor
         },
         latest_state: {
           value: workflow.latestRun?.state ?? null,
-          link: workflow.latestRun ? getTaskDetailsUrl(workflow.latestRun.id) : undefined,
+          link: workflow.latestRun ? taskUrls.details(workflow.latestRun.id) : undefined,
           display: workflow.latestRun ? (
             <LatestRunState state={workflow.latestRun.state} />
           ) : (

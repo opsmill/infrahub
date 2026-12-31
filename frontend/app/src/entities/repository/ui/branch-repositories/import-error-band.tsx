@@ -1,12 +1,11 @@
-import { getBranchQsp } from "@/entities/branches/ui/routing/branch-urls";
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import type {
   BranchRepository,
   RepositoryImportError,
 } from "@/entities/repository/domain/model/branch-repository";
 import { RepositoryErrorBand } from "@/entities/repository/ui/branch-repositories/repository-error-band";
 import { useGetRepositoryImportError } from "@/entities/repository/ui/queries/get-repository-import-error.query";
-import { getTaskDetailsUrl } from "@/entities/tasks/ui/routing/task-urls";
+import { useTaskUrls } from "@/entities/tasks/ui/routing/task-urls";
 
 interface ImportErrorBandProps {
   repository: BranchRepository;
@@ -26,24 +25,27 @@ export function ImportErrorBand({ repository, branchName, isSyncing }: ImportErr
       tone="danger"
       repositoryName={repository.name}
       problem="import failed"
-      action={getImportErrorAction(importError, repository, branchName)}
+      action={useImportErrorAction(importError, repository, branchName)}
     >
       <ImportErrorDetails importError={importError} />
     </RepositoryErrorBand>
   );
 }
 
-function getImportErrorAction(
+function useImportErrorAction(
   importError: RepositoryImportError | undefined,
   repository: BranchRepository,
   branchName: string
 ) {
+  const taskUrls = useTaskUrls();
+  const objectUrls = useObjectUrls();
+
   if (!importError) return;
   if (importError.taskId) {
-    return { to: getTaskDetailsUrl(importError.taskId), label: "View task log →" };
+    return { to: taskUrls.details(importError.taskId), label: "View task log →" };
   }
   return {
-    to: getObjectDetailsUrl(repository.kind, repository.id, [getBranchQsp(branchName)]),
+    to: objectUrls.details(repository.kind, repository.id, { branch: branchName }),
     label: "Open repository",
   };
 }

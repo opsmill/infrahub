@@ -1,8 +1,7 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
-import { useAtomValue } from "jotai";
 
 import type { ContextParams } from "@/shared/api/types";
-import { datetimeAtom } from "@/shared/stores/time.atom";
+import { useTimeFrameDate } from "@/shared/routing/time-frame-provider";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import { type GetGroupsParams, getGroups } from "@/entities/groups/domain/use-cases/get-groups";
@@ -17,7 +16,7 @@ export function getGroupsQueryOptions(params: GetGroupsParams) {
 
 export function useGetGroups({ objectKind, objectId }: Omit<GetGroupsParams, keyof ContextParams>) {
   const { currentBranch } = useCurrentBranch();
-  const timeMachineDate = useAtomValue(datetimeAtom);
+  const timeMachineDate = useTimeFrameDate();
 
   return useQuery(
     getGroupsQueryOptions({

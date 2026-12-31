@@ -47,19 +47,25 @@ describe("LinkTab", () => {
     expect(link?.className).not.toMatch(/border-custom-blue-600/);
   });
 
-  test("scrolls into view when active and scrollIntoViewOnActive is true", async () => {
-    const scrollIntoView = vi
-      .spyOn(Element.prototype, "scrollIntoView")
-      .mockImplementation(() => {});
-    await renderAt(
-      "/parent/data",
-      <LinkTab to="/parent/data" scrollIntoViewOnActive>
-        Data
-      </LinkTab>
-    );
-    expect(scrollIntoView).toHaveBeenCalledWith(expect.objectContaining({ behavior: "smooth" }));
-    scrollIntoView.mockRestore();
-  });
+  test.each(["/parent/data", "/parent/data?branch=feature#details"])(
+    "scrolls the active tab into view for %s",
+    async (to) => {
+      // GIVEN
+      const scrollIntoView = vi
+        .spyOn(Element.prototype, "scrollIntoView")
+        .mockImplementation(() => {});
+      // WHEN
+      await renderAt(
+        to,
+        <LinkTab to={to} scrollIntoViewOnActive>
+          Data
+        </LinkTab>
+      );
+      // THEN
+      expect(scrollIntoView).toHaveBeenCalledWith(expect.objectContaining({ behavior: "smooth" }));
+      scrollIntoView.mockRestore();
+    }
+  );
 
   test("does not scroll when inactive", async () => {
     const scrollIntoView = vi

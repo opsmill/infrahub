@@ -2,10 +2,11 @@ import { useCommandState } from "cmdk";
 import { useAtomValue } from "jotai";
 import { useId, useMemo } from "react";
 
-import { constructPath } from "@/shared/api/rest/fetch";
 import { Row } from "@/shared/components/container";
 import { Icon } from "@/shared/components/display/icon";
 import { Badge } from "@/shared/components/ui/badge";
+import { QSP } from "@/shared/config/qsp";
+import { useAppHref } from "@/shared/routing/use-app-href";
 
 import type { MenuItem } from "@/entities/navigation/domain/model/menu";
 import { useMenu } from "@/entities/navigation/ui/queries/get-menu.query";
@@ -91,7 +92,9 @@ type ActionOnMenuProps = {
 };
 
 const ActionOnMenu = ({ menuItem }: ActionOnMenuProps) => {
-  const url = constructPath(menuItem.path);
+  const appHref = useAppHref();
+
+  const url = appHref(menuItem.path);
   const uniqueId = useId();
 
   return (
@@ -106,9 +109,11 @@ const ActionOnMenu = ({ menuItem }: ActionOnMenuProps) => {
 };
 
 const ActionOnSchema = ({ model }: { model: ModelSchema }) => {
+  const appHref = useAppHref();
+
   const { kind, label, name } = model;
   const modelName = label || name || kind;
-  const url = constructPath("/schema", [{ name: "kind", value: kind }]);
+  const url = appHref("/schema", { query: { [QSP.KIND]: kind } });
   const uniqueId = useId();
 
   return (

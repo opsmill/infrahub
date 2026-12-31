@@ -3,7 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 import { render } from "../../../../tests/components/render";
 import { generateBranch } from "../../../../tests/fake/branch";
 import { BranchWorkingNotice } from "./branch-working-notice";
-import { BranchContext } from "./branches-provider";
+import { CurrentBranchProvider } from "./current-branch-provider";
 
 // The render helper seeds the branch context with generateBranch(), so a branch
 // named "test-branch" is the one being worked on.
@@ -46,9 +46,9 @@ describe("BranchWorkingNotice", () => {
     const branch = generateBranch({ name: "platform-upgrade" });
     const setCurrentBranch = vi.fn();
     const component = await render(
-      <BranchContext value={{ currentBranch: generateBranch(), setCurrentBranch }}>
+      <CurrentBranchProvider value={{ currentBranch: generateBranch(), setCurrentBranch }}>
         <BranchWorkingNotice branch={branch} />
-      </BranchContext>
+      </CurrentBranchProvider>
     );
 
     // WHEN

@@ -1,4 +1,4 @@
-import { getProposedChangeDetailsUrl } from "@/entities/proposed-changes/ui/routing/proposed-change-urls";
+import { useProposedChangeUrls } from "@/entities/proposed-changes/ui/routing/proposed-change-urls";
 import { ProposedChangeTab } from "@/entities/proposed-changes/ui/tabs/proposed-change-tab";
 
 export interface OverviewTabProps {
@@ -6,5 +6,7 @@ export interface OverviewTabProps {
 }
 
 export function OverviewTab({ proposedChangeId }: OverviewTabProps) {
-  return <ProposedChangeTab to={getProposedChangeDetailsUrl(proposedChangeId)} label="Overview" />;
+  const proposedChangeUrls = useProposedChangeUrls();
+
+  return <ProposedChangeTab to={proposedChangeUrls.details(proposedChangeId)} label="Overview" />;
 }

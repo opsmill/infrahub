@@ -6,18 +6,19 @@ import { focusVisibleStyle } from "@/shared/components/aria/style-rac";
 import { classNames, getTextColor } from "@/shared/utils/common";
 
 import type { NodeCore } from "@/entities/nodes/object/domain/model/node";
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 
 export interface GitRepositoryData extends NodeCore {
   sync_status?: Dropdown | null;
 }
 
 export const GitRepositoryItem = ({ repository }: { repository: GitRepositoryData }) => {
+  const objectUrls = useObjectUrls();
   const { id, __typename, display_label, sync_status } = repository;
 
   return (
     <ListBoxItem
-      href={getObjectDetailsUrl(__typename, id)}
+      href={objectUrls.details(__typename, id)}
       className={classNames(
         focusVisibleStyle,
         "flex items-center justify-between p-4 text-sm",

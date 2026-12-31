@@ -8,7 +8,7 @@ import { store } from "@/shared/stores";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import type { BranchListItem } from "@/entities/branches/domain/model/branch";
-import { BranchContext } from "@/entities/branches/ui/branches-provider";
+import { CurrentBranchProvider } from "@/entities/branches/ui/current-branch-provider";
 import { CHECK_INSTANCE_KIND } from "@/entities/checks/domain/model/check-definition";
 import type { CheckRunPermission } from "@/entities/checks/domain/rules/can-run-check-definitions";
 import { useCanRunCheckDefinitions } from "@/entities/checks/ui/hooks/use-can-run-check-definitions";
@@ -31,9 +31,9 @@ const renderOnBranch = async (
   const wrapper = ({ children }: { children: React.ReactNode }) => (
     <Provider store={store}>
       <QueryClientProvider client={queryClient}>
-        <BranchContext value={{ currentBranch: branch, setCurrentBranch: () => {} }}>
+        <CurrentBranchProvider value={{ currentBranch: branch, setCurrentBranch: () => {} }}>
           {children}
-        </BranchContext>
+        </CurrentBranchProvider>
       </QueryClientProvider>
     </Provider>
   );

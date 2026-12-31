@@ -3,14 +3,14 @@ import type React from "react";
 import { vi } from "vitest";
 
 import { queryClient } from "../../src/shared/api/rest/client";
-import { render } from "./render";
+import { renderOnWorkingBranch } from "./render";
 
 /**
  * Opens a page on the query client of the application, whose cache outlives the page and which marks every query as
- * stale after a mutation. The client that `render` creates does neither.
+ * stale after a mutation. The client that a test creates by default does neither.
  */
 export const openPage = (page: React.ReactElement) =>
-  render(<QueryClientProvider client={queryClient}>{page}</QueryClientProvider>);
+  renderOnWorkingBranch(<QueryClientProvider client={queryClient}>{page}</QueryClientProvider>);
 
 /** Moves the clock that decides whether cached data is stale. Timers and requests keep running in real time. */
 export const passTime = (seconds: number) => vi.setSystemTime(Date.now() + seconds * 1000);

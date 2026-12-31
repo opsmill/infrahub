@@ -1,5 +1,4 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useAtomValue } from "jotai";
 
 import { DISPLAY_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
 import type { ContextParams, InfiniteQueryConfig, PaginationParams } from "@/shared/api/types";
@@ -7,7 +6,7 @@ import {
   infiniteQueryOptionsWithOptimizedPageSize,
   type OptimizedPageSizeConfig,
 } from "@/shared/libs/react-query/infinite-query-options-with-optimized-page-size";
-import { datetimeAtom } from "@/shared/stores/time.atom";
+import { useTimeFrameDate } from "@/shared/routing/time-frame-provider";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import { IP_NAMESPACE_GENERIC } from "@/entities/ipam/ip-namespaces/domain/model/ip-namespace";
@@ -51,7 +50,7 @@ export function useGetIpNamespaceList(
   config?: InfiniteQueryConfig<typeof getIpNamespaceListInfiniteQueryOptions>
 ) {
   const { currentBranch } = useCurrentBranch();
-  const timeMachineDate = useAtomValue(datetimeAtom);
+  const timeMachineDate = useTimeFrameDate();
 
   const {
     data: totalCount,

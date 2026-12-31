@@ -1,8 +1,7 @@
 import { notifyManager, useQueryClient } from "@tanstack/react-query";
-import { useAtomValue } from "jotai";
 import React from "react";
 
-import { datetimeAtom } from "@/shared/stores/time.atom";
+import { useTimeFrameDate } from "@/shared/routing/time-frame-provider";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import type {
@@ -32,7 +31,7 @@ export function FieldMetadata({ objectData, fieldSchema, fieldData }: FieldMetad
   const queryClient = useQueryClient();
   const [editor, setEditor] = React.useState<"closed" | "loading" | "open">("closed");
   const { currentBranch, mergeProtection } = useCurrentBranch();
-  const atDate = useAtomValue(datetimeAtom);
+  const atDate = useTimeFrameDate();
   const restriction = React.use(FieldWriteRestriction);
   const fieldPermission = getFieldEditDecision({
     fieldSchema,

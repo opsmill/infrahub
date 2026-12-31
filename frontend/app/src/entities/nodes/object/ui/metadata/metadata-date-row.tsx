@@ -4,7 +4,7 @@ import { useFormatDate } from "@/shared/context/date-preferences-context";
 import type { NodeCore } from "@/entities/nodes/object/domain/model/node";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
 import { MetadataRow, MetadataRowValue } from "@/entities/nodes/object/ui/metadata/metadata-list";
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import { SYSTEM_ACCOUNT_ID } from "@/entities/role-manager/domain/model/account";
 
 interface MetadataDateRowProps {
@@ -43,12 +43,14 @@ export function MetadataDateRow({ label, date, account }: MetadataDateRowProps) 
 }
 
 function AccountName({ account }: { account: NodeCore }) {
+  const objectUrls = useObjectUrls();
+
   if (account.id === SYSTEM_ACCOUNT_ID) return account.display_label;
 
   const label = getNodeLabel(account);
 
   return (
-    <Link to={getObjectDetailsUrl(account.__typename, account.id)} title={label}>
+    <Link to={objectUrls.details(account.__typename, account.id)} title={label}>
       {label}
     </Link>
   );

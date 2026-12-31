@@ -1,4 +1,4 @@
-import { Link, type LinkProps, useMatch } from "react-router";
+import { Link, type LinkProps, useMatch, useResolvedPath } from "react-router";
 
 import { classNames } from "@/shared/utils/common";
 
@@ -7,8 +7,8 @@ interface LinkToggleButtonProps extends LinkProps {
 }
 
 export const LinkToggleButton = ({ className, to, matchPath, ...props }: LinkToggleButtonProps) => {
-  const path = matchPath ?? (typeof to === "string" ? to : "");
-  const match = useMatch(path);
+  const { pathname } = useResolvedPath(to);
+  const match = useMatch(matchPath ?? pathname);
   const isActive = !!match;
 
   return (

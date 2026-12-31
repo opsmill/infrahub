@@ -6,7 +6,7 @@ import { Pulse } from "@/shared/components/ui/pulse";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import { getRepositorySyncHealthQueryOptions } from "@/entities/repository/ui/queries/get-repository-sync-health.query";
-import { getRepositoriesUrl } from "@/entities/repository/ui/routing/repository-urls";
+import { useRepositoryUrls } from "@/entities/repository/ui/routing/repository-urls";
 
 const REFETCH_INTERVAL = 10_000;
 
@@ -21,6 +21,8 @@ const LABELS: Record<IndicatorState, string> = {
 };
 
 export function RepositorySyncStatus() {
+  const repositoryUrls = useRepositoryUrls();
+
   const { currentBranch } = useCurrentBranch();
 
   const {
@@ -54,7 +56,7 @@ export function RepositorySyncStatus() {
         shape="square"
         variant="outline"
         size="sm"
-        href={getRepositoriesUrl(currentBranch, { onlyFailing: failing })}
+        href={repositoryUrls.list({ onlyFailing: failing })}
         aria-label={label}
         data-testid="repository-sync-status"
         className={state === "none" ? "opacity-60" : undefined}

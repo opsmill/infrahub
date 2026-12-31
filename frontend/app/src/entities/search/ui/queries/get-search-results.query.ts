@@ -1,8 +1,7 @@
 import { infiniteQueryOptions, keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
-import { useAtomValue } from "jotai";
 
 import type { ContextParams } from "@/shared/api/types";
-import { datetimeAtom } from "@/shared/stores/time.atom";
+import { useTimeFrameDate } from "@/shared/routing/time-frame-provider";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import { getSearchResults } from "@/entities/search/domain/use-cases/get-search-results";
@@ -31,7 +30,7 @@ export function getSearchResultsInfiniteQueryOptions(params: SearchResultsKeyPar
 
 export function useGetSearchResults(params: Omit<SearchResultsKeyParams, keyof ContextParams>) {
   const { currentBranch } = useCurrentBranch();
-  const timeMachineDate = useAtomValue(datetimeAtom);
+  const timeMachineDate = useTimeFrameDate();
 
   return useInfiniteQuery({
     ...getSearchResultsInfiniteQueryOptions({

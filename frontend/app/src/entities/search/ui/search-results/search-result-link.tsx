@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { focusVisibleStyle } from "@/shared/components/ui/style";
 import { classNames } from "@/shared/utils/common";
 
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 import type { ObjectResult } from "@/entities/search/domain/model/search-result";
 import {
@@ -17,6 +17,8 @@ const rowStyle =
 
 // A slow or failing details request does not keep the user from opening the node, because the row is a link from the start.
 export function SearchResultLink({ node }: { node: ObjectResult }) {
+  const objectUrls = useObjectUrls();
+
   const { schema } = useSchema(node.kind);
 
   if (!schema) return null;
@@ -24,7 +26,7 @@ export function SearchResultLink({ node }: { node: ObjectResult }) {
   return (
     <li>
       <Link
-        to={getObjectDetailsUrl(node.kind, node.id)}
+        to={objectUrls.details(node.kind, node.id)}
         className={classNames(
           rowStyle,
           focusVisibleStyle,

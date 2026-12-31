@@ -9,13 +9,10 @@ import { SearchInput } from "@/shared/components/inputs/search-input";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 import { List } from "@/shared/components/table/list";
 import { Badge } from "@/shared/components/ui/badge";
-import { Id } from "@/shared/components/ui/id";
-import { Link } from "@/shared/components/ui/link";
-import { QSP } from "@/shared/config/qsp";
 
 import { CHECK_DEFINITION_KIND } from "@/entities/checks/domain/model/check-definition";
 import { CheckInstancesLink } from "@/entities/checks/ui/check-run-started-message";
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useSourceObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import { isOfKind } from "@/entities/schema/domain/rules/is-of-kind";
 import { getSchema } from "@/entities/schema/domain/use-cases/get-schema";
 import {
@@ -23,6 +20,7 @@ import {
   WORKFLOW_TYPE_LABELS,
 } from "@/entities/tasks/domain/model/task";
 import { useGetTaskDetails } from "@/entities/tasks/ui/queries/get-task-details.query";
+import { TaskRelatedNodeLink } from "@/entities/tasks/ui/task-related-node-link";
 
 import { Logs, type tLog } from "./logs";
 
@@ -50,6 +48,9 @@ export const TaskItemDetails = ({ ref }: TaskItemDetailsProps) => {
 
   const { isLoading, error, data, refetch } = useGetTaskDetails({ ids });
 
+  const object = data?.[0];
+  const objectUrls = useSourceObjectUrls(object?.related_nodes?.length ? object.branch : undefined);
+
   // Provide refetch function to parent
   React.useImperativeHandle(ref, () => ({ refetch }));
 
@@ -60,8 +61,6 @@ export const TaskItemDetails = ({ ref }: TaskItemDetailsProps) => {
   if (isLoading) {
     return <LoadingIndicator message="Loading task..." className="h-100" />;
   }
-
-  const edges = data ?? [];
 
   const columns = [
     {
@@ -94,8 +93,6 @@ export const TaskItemDetails = ({ ref }: TaskItemDetailsProps) => {
     },
   ];
 
-  const object = edges[0];
-
   if (!object) {
     return <ErrorScreen message="Task not found." />;
   }
@@ -114,20 +111,13 @@ export const TaskItemDetails = ({ ref }: TaskItemDetailsProps) => {
             if (!item.id || !item.kind) return null;
 
             const relatedNode = (
-              <Link
+              <TaskRelatedNodeLink
                 key={item.id}
-                to={getObjectDetailsUrl(item.kind, item.id, [
-                  { name: QSP.BRANCH, value: object.branch ?? undefined },
-                ])}
-              >
-                <Id
-                  id={item.id}
-                  kind={item.kind}
-                  branch={object.branch ?? undefined}
-                  date={new Date(object.updated_at)}
-                  preventCopy
-                />
-              </Link>
+                id={item.id}
+                kind={item.kind}
+                updatedAt={object.updated_at}
+                urls={objectUrls}
+              />
             );
 
             if (object.workflow !== CHECK_DEFINITION_RUN_WORKFLOW || !object.branch)
@@ -143,9 +133,7 @@ export const TaskItemDetails = ({ ref }: TaskItemDetailsProps) => {
               <React.Fragment key={item.id}>
                 {relatedNode}
                 <CheckInstancesLink
-                  definitionKind={item.kind}
-                  definitionId={item.id}
-                  branchName={object.branch}
+                  url={objectUrls.details(item.kind, item.id, { tab: "instances", at: null })}
                 />
               </React.Fragment>
             );

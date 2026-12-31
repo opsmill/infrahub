@@ -2,6 +2,7 @@ import { toast } from "react-toastify";
 
 import { ModalDanger } from "@/shared/components/modals/modal-danger";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
+import { usePrepareRedirect } from "@/shared/routing/navigation";
 
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
 import { useDeleteObjectMutation } from "@/entities/nodes/object/ui/queries/delete-object.mutation";
@@ -13,6 +14,7 @@ interface ModalDeleteObjectProps {
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
   onDelete?: () => void;
+  redirectTo?: string;
 }
 
 export default function ModalDeleteObject({
@@ -21,7 +23,9 @@ export default function ModalDeleteObject({
   isOpen,
   onOpenChange,
   onDelete,
+  redirectTo,
 }: ModalDeleteObjectProps) {
+  const prepareRedirect = usePrepareRedirect();
   const { mutateAsync, isPending } = useDeleteObjectMutation();
 
   const objectDisplay =
@@ -38,6 +42,7 @@ export default function ModalDeleteObject({
       return;
     }
 
+    const redirect = prepareRedirect();
     await mutateAsync(
       {
         objectKind:
@@ -49,6 +54,7 @@ export default function ModalDeleteObject({
       {
         onSuccess: async () => {
           if (onDelete) await onDelete();
+          if (redirectTo) redirect(redirectTo);
 
           onOpenChange(false);
 

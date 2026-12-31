@@ -4,7 +4,6 @@ import { ListBoxItem } from "react-aria-components";
 import { Link } from "react-router";
 
 import { DISPLAY_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
-import { constructPath } from "@/shared/api/rest/fetch";
 import { Row } from "@/shared/components/container";
 import { DateDisplay } from "@/shared/components/display/date-display";
 import { Icon } from "@/shared/components/display/icon";
@@ -19,6 +18,7 @@ import { useSort } from "@/entities/nodes/sort/ui/hooks/use-sort";
 import type { ProposedChangeItem } from "@/entities/proposed-changes/domain/use-cases/get-proposed-changes";
 import { ProposedChangeDiffSummary } from "@/entities/proposed-changes/ui/diff-summary/proposed-change-diff-summary";
 import { ProposedChangesActionCell } from "@/entities/proposed-changes/ui/proposed-changes-actions-cell";
+import { useProposedChangeUrls } from "@/entities/proposed-changes/ui/routing/proposed-change-urls";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 import { TASK_OBJECT } from "@/entities/tasks/domain/model/task";
 
@@ -87,12 +87,14 @@ const ProposedChangesInfo = ({
   updatedAt,
   branchName,
 }: ProposedChangesInfoProps) => {
+  const proposedChangeUrls = useProposedChangeUrls();
+
   return (
     <div>
       <div className="flex flex-col gap-2">
         <span className="flex items-center space-x-4">
           <Link
-            to={constructPath(`/proposed-changes/${id}`)}
+            to={proposedChangeUrls.details(id)}
             className={classNames(
               "text-lg font-semibold transition-all hover:text-foreground-muted"
             )}

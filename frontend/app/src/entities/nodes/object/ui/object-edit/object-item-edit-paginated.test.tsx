@@ -23,7 +23,7 @@ import {
   passTime,
   useMovableClock,
 } from "../../../../../../tests/components/application-query-client";
-import { render } from "../../../../../../tests/components/render";
+import { renderOnWorkingBranch as render } from "../../../../../../tests/components/render";
 import {
   generateNodeAttributeWithMetadata,
   generateRelationshipNode,

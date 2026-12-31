@@ -1,4 +1,3 @@
-import { constructPath } from "@/shared/api/rest/fetch";
 import ErrorScreen from "@/shared/components/errors/error-screen";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 import { PropertyList } from "@/shared/components/table/property-list";
@@ -6,6 +5,7 @@ import { Link } from "@/shared/components/ui/link";
 import { useFormatDate } from "@/shared/context/date-preferences-context";
 
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
+import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import {
   type UseGetRelationshipPropertiesParams,
   useGetRelationshipProperties,
@@ -14,6 +14,8 @@ import {
 export interface RelationshipPropertiesProps extends UseGetRelationshipPropertiesParams {}
 
 export function RelationshipProperties(props: RelationshipPropertiesProps) {
+  const objectUrls = useObjectUrls();
+
   const { data, isPending, error } = useGetRelationshipProperties(props);
   const { formatDate } = useFormatDate();
 
@@ -31,9 +33,7 @@ export function RelationshipProperties(props: RelationshipPropertiesProps) {
     {
       name: "Source",
       value: source ? (
-        <Link to={constructPath(`/objects/${source.__typename}/${source.id}`)}>
-          {getNodeLabel(source)}
-        </Link>
+        <Link to={objectUrls.details(source.__typename, source.id)}>{getNodeLabel(source)}</Link>
       ) : (
         "-"
       ),
@@ -45,9 +45,7 @@ export function RelationshipProperties(props: RelationshipPropertiesProps) {
     {
       name: "Owner",
       value: owner ? (
-        <Link to={constructPath(`/objects/${owner.__typename}/${owner.id}`)}>
-          {getNodeLabel(owner)}
-        </Link>
+        <Link to={objectUrls.details(owner.__typename, owner.id)}>{getNodeLabel(owner)}</Link>
       ) : (
         "-"
       ),

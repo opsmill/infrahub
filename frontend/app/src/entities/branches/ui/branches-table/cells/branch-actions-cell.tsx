@@ -1,14 +1,15 @@
 import { Button, Menu, MenuItem, MenuTrigger, Popover } from "@infrahub/ui";
 import { Trash2Icon } from "lucide-react";
-import { useState } from "react";
 
 import { Icon } from "@/shared/components/display/icon";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import type { BranchListItem } from "@/entities/branches/domain/model/branch";
-import { DELETE_BRANCH_SCOPE, ModalDeleteBranch } from "@/entities/branches/ui/modal-delete-branch";
-import { useDeleteBranchesMutation } from "@/entities/branches/ui/queries/delete-branches.mutation";
-import { getBranchDetailsUrl } from "@/entities/branches/ui/routing/branch-urls";
+import {
+  ModalDeleteBranch,
+  useDeleteBranchDialog,
+} from "@/entities/branches/ui/modal-delete-branch";
+import { useBranchUrls } from "@/entities/branches/ui/routing/branch-urls";
 import { StickyRightCell } from "@/entities/nodes/object/ui/object-table/cells/style";
 
 export interface BranchActionsCellProps {
@@ -16,16 +17,15 @@ export interface BranchActionsCellProps {
 }
 
 export function BranchActionsCell({ branch }: BranchActionsCellProps) {
+  const branchUrls = useBranchUrls();
+
   const { isAuthenticated } = useAuth();
-  const [showDeleteModal, setShowDeleteModal] = useState(false);
-  const { mutateAsync: deleteBranches, isPending: isDeleting } = useDeleteBranchesMutation();
+  const deletion = useDeleteBranchDialog(branch);
 
-  const isDeleteAllowed = isAuthenticated && !branch.is_default;
-
-  const handleDelete = async (deleteFromGit: boolean) => {
-    await deleteBranches({ branches: [branch], deleteFromGit });
-    setShowDeleteModal(false);
-  };
+  let deleteDisabledReason: string | undefined;
+  if (branch.is_default) deleteDisabledReason = "Cannot delete the default branch";
+  else if (!isAuthenticated) deleteDisabledReason = "Login required";
+  else if (deletion.isPending) deleteDisabledReason = "Deletion in progress";
 
   return (
     <>
@@ -42,16 +42,16 @@ export function BranchActionsCell({ branch }: BranchActionsCellProps) {
 
           <Popover placement="bottom end">
             <Menu aria-label="Branch actions">
-              <MenuItem href={getBranchDetailsUrl(branch.name)}>
+              <MenuItem href={branchUrls.details(branch.name)}>
                 <Icon icon="mdi:arrow-expand" />
                 <span>View details</span>
               </MenuItem>
 
               <MenuItem
-                isDisabled={!isDeleteAllowed}
-                tooltip={branch.is_default ? "Cannot delete the default branch" : "Login required"}
+                isDisabled={!!deleteDisabledReason}
+                tooltip={deleteDisabledReason}
                 className="text-danger"
-                onAction={() => setShowDeleteModal(true)}
+                onAction={deletion.open}
               >
                 <Trash2Icon />
                 <span>Delete</span>
@@ -61,13 +61,7 @@ export function BranchActionsCell({ branch }: BranchActionsCellProps) {
         </MenuTrigger>
       </StickyRightCell>
 
-      <ModalDeleteBranch
-        branches={[branch]}
-        onDelete={(scope) => handleDelete(scope === DELETE_BRANCH_SCOPE.LOCAL_AND_REMOTE)}
-        isOpen={showDeleteModal}
-        onOpenChange={setShowDeleteModal}
-        isLoading={isDeleting}
-      />
+      <ModalDeleteBranch {...deletion.dialogProps} />
     </>
   );
 }

@@ -3,7 +3,6 @@ import { ChevronsUpDownIcon } from "lucide-react";
 import React from "react";
 import { Button as AriaButton } from "react-aria-components";
 
-import { constructPath } from "@/shared/api/rest/fetch";
 import { Col, Row } from "@/shared/components/container";
 import ErrorScreen from "@/shared/components/errors/error-screen";
 import {
@@ -14,6 +13,7 @@ import {
   ComboboxLoadMoreItem,
 } from "@/shared/components/ui/combobox";
 import { focusVisibleStyle } from "@/shared/components/ui/style";
+import { useAppHref } from "@/shared/routing/use-app-href";
 import { classNames, debounce } from "@/shared/utils/common";
 
 import type { IpNamespace } from "@/entities/ipam/ip-namespaces/domain/use-cases/get-ip-namespace-list";
@@ -26,6 +26,7 @@ interface IpNamespaceSelectorProps {
 }
 
 export default function IpNamespaceSelector({ className }: IpNamespaceSelectorProps) {
+  const href = useAppHref();
   const { currentIpNamespace, setCurrentIpNamespace } = useCurrentIpNamespace();
   const [isOpen, setIsOpen] = React.useState(false);
 
@@ -58,7 +59,7 @@ export default function IpNamespaceSelector({ className }: IpNamespaceSelectorPr
 
         <Col className="border-t p-2">
           <LinkButton
-            href={constructPath("/ipam/namespaces")}
+            href={href("/ipam/namespaces")}
             variant="ghost"
             size="sm"
             className="justify-start text-xs"

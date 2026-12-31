@@ -4,7 +4,7 @@ import { SchemaMigrationsTabContent } from "@/pages/schema-migrations/schema-mig
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { getBranchActionState } from "@/entities/branches/domain/use-cases/get-branch-action-state";
-import { BranchContext } from "@/entities/branches/ui/branches-provider";
+import { CurrentBranchProvider } from "@/entities/branches/ui/current-branch-provider";
 import { useBranchStatus } from "@/entities/branches/ui/hooks/use-branch-status";
 import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branch";
 import { hasGlobalPermission } from "@/entities/permission/domain/use-cases/has-global-permission";
@@ -126,11 +126,11 @@ function mockMergeAttempt(wire: Parameters<typeof generateMergeApplicationApiRes
 
 function renderStagedPage() {
   return render(
-    <BranchContext
+    <CurrentBranchProvider
       value={{ currentBranch: generateBranch({ name: "branch-1" }), setCurrentBranch: () => {} }}
     >
       <StagedSchemaPage />
-    </BranchContext>
+    </CurrentBranchProvider>
   );
 }
 

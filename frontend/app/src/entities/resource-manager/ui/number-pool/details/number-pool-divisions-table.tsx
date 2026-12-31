@@ -16,7 +16,7 @@ import {
   type NumberPoolDivisionSort,
 } from "@/entities/resource-manager/ui/hooks/use-number-pool-division-table-state";
 import { NumberPoolUsageBar } from "@/entities/resource-manager/ui/number-pool/details/number-pool-usage-bar";
-import { getNumberPoolDivisionUrl } from "@/entities/resource-manager/ui/routing/number-pool-urls";
+import { useNumberPoolUrls } from "@/entities/resource-manager/ui/routing/number-pool-urls";
 
 // a collapsed table border stays with the table, so the pinned column draws its own edge
 const pinnedEdge =
@@ -119,6 +119,7 @@ export function NumberPoolDivisionsTable({
   sort,
   onSortChange,
 }: NumberPoolDivisionsTableProps) {
+  const poolUrls = useNumberPoolUrls();
   const navigate = useNavigate();
 
   return (
@@ -147,7 +148,7 @@ export function NumberPoolDivisionsTable({
       <tbody className="bg-table-cell-pinned">
         {divisions.map((division) => {
           const values = division.entries.map((entry) => entry.value);
-          const url = getNumberPoolDivisionUrl(poolId, values);
+          const url = poolUrls.division(poolId, values);
 
           return (
             <tr

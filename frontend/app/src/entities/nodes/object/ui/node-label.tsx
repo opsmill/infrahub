@@ -3,12 +3,15 @@ import { classNames } from "@/shared/utils/common";
 
 import { NODE_OBJECT } from "@/entities/nodes/object/domain/model/object-kinds";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
-import { useNodeLabel } from "@/entities/nodes/object/ui/queries/get-display-label.query";
+import {
+  type NodeLabelBranch,
+  useNodeLabel,
+} from "@/entities/nodes/object/ui/queries/get-display-label.query";
 
 type NodeLabelProps = {
   id?: string | null;
   kind?: string;
-  branch?: string | null;
+  branch?: NodeLabelBranch;
   atDate?: Date | null;
   fallbackAtDate?: Date | null;
   className?: string;

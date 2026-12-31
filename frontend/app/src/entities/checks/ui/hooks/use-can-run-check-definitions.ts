@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { useAtomValue } from "jotai";
 
-import { datetimeAtom } from "@/shared/stores/time.atom";
+import { useTimeFrameDate } from "@/shared/routing/time-frame-provider";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
@@ -22,7 +21,7 @@ export function useCanRunCheckDefinitions(): CheckRunPermission {
   const auth = useAuth();
   const { isAuthenticated } = auth;
   const { currentBranch } = useCurrentBranch();
-  const timeMachineDate = useAtomValue(datetimeAtom);
+  const timeMachineDate = useTimeFrameDate();
   const isDefaultBranch = !!currentBranch.is_default;
   const isSchemaLoaded = useAllSchemas().length > 0;
   const { schema: checkInstanceSchema } = useSchema(CHECK_INSTANCE_KIND);

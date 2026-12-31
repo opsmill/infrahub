@@ -10,8 +10,8 @@ import { classNames } from "@/shared/utils/common";
 import { searchCaseSensitiveAtom } from "@/entities/search/stores/search-case-sensitive.atom";
 import { useSearchInDocsUrl } from "@/entities/search/ui/hooks/use-search-in-docs-url";
 import {
-  getSearchResultsUrl,
   OpenedFromSearchDialogState,
+  useSearchResultsUrl,
 } from "@/entities/search/ui/routing/search-results-urls";
 import { useSearchAnywhereContext } from "@/entities/search/ui/search-anywhere/search-anywhere-context";
 import { SearchCaseSensitiveToggle } from "@/entities/search/ui/search-case-sensitive-toggle";
@@ -20,6 +20,8 @@ export function SearchAnywhereInput({
   className,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.Input>) {
+  const searchResultsUrl = useSearchResultsUrl();
+
   const [caseSensitive, setCaseSensitive] = useAtom(searchCaseSensitiveAtom);
   const search = useCommandState((state) => state.search).trim();
   const searchInDocsUrl = useSearchInDocsUrl();
@@ -33,7 +35,7 @@ export function SearchAnywhereInput({
     event.preventDefault();
     if (search === "") return;
 
-    navigate(getSearchResultsUrl({ search, caseSensitive }), {
+    navigate(searchResultsUrl({ search, caseSensitive }), {
       state: OpenedFromSearchDialogState,
     });
     closeDialog();

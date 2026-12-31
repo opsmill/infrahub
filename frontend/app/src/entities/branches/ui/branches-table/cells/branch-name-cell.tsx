@@ -8,7 +8,7 @@ import type { BranchListItem } from "@/entities/branches/domain/model/branch";
 import { BranchDefaultBadge } from "@/entities/branches/ui/branch-list-item/branch-default-badge";
 import { BranchGitSyncBadge } from "@/entities/branches/ui/branch-list-item/branch-git-sync-badge";
 import { BranchSchemaChangesBadge } from "@/entities/branches/ui/branch-list-item/branch-schema-changes-badge";
-import { getBranchDetailsUrl } from "@/entities/branches/ui/routing/branch-urls";
+import { useBranchUrls } from "@/entities/branches/ui/routing/branch-urls";
 import { StickyLeftCell } from "@/entities/nodes/object/ui/object-table/cells/style";
 
 interface BranchNameCellProps {
@@ -18,6 +18,8 @@ interface BranchNameCellProps {
 }
 
 export function BranchNameCell({ branch, isSelected, onClickCheckbox }: BranchNameCellProps) {
+  const branchUrls = useBranchUrls();
+
   const { isAuthenticated } = useAuth();
 
   return (
@@ -41,7 +43,7 @@ export function BranchNameCell({ branch, isSelected, onClickCheckbox }: BranchNa
             <LinkButton
               variant="ghost"
               size="sm"
-              href={getBranchDetailsUrl(branch.name)}
+              href={branchUrls.details(branch.name)}
               className="min-w-0 shrink rounded-full px-2.5 text-accent data-hovered:bg-accent/10 data-hovered:underline"
             >
               {/* The ellipsis has to sit on a child: `text-overflow` does nothing on

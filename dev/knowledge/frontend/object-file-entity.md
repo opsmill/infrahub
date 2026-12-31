@@ -83,7 +83,7 @@ export function getObjectFileRawUrl(urlParams: GetObjectFileUrlParams): string {
 TanStack Query integration:
 
 - `getObjectFileQueryOptions(params: GetObjectFileParams)`: wraps `getObjectFile(params)` with `objectFileQueryKeys.file(params)`. No `enabled` guard — callers render the component only when a `nodeId` exists.
-- `useGetObjectFile(params, config?)`: resolves context internally (`useCurrentBranch()` for the branch, `datetimeAtom` for the time), so consumers pass only the non-context params:
+- `useGetObjectFile(params, config?)`: resolves context internally (`useCurrentBranch()` for the branch, `useTimeFrameDate()` for the time), so consumers pass only the non-context params:
 
 ```typescript
 export function useGetObjectFile(
@@ -107,4 +107,4 @@ Render states:
 {isCopyableContentType(contentType) && <DataViewerCopyButton data={data} />}
 ```
 
-The URL helpers need the same context the hook resolves internally, so the component also reads `useCurrentBranch()` and `datetimeAtom` to build `{ nodeId, branchName: currentBranch.name, atDate }` for `getObjectFileRawUrl` and `getObjectFileDownloadUrl`.
+The URL helpers need the same context the hook resolves internally, so the component also reads `useCurrentBranch()` and `useTimeFrameDate()` to build `{ nodeId, branchName: currentBranch.name, atDate }` for `getObjectFileRawUrl` and `getObjectFileDownloadUrl`.

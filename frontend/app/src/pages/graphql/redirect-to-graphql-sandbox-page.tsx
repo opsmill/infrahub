@@ -1,18 +1,14 @@
 import { Navigate, useLocation, useParams } from "react-router";
 
-import { constructPath } from "@/shared/api/rest/fetch";
+import { useAppHref } from "@/shared/routing/use-app-href";
 
 const RedirectToGraphqlSandboxPage = () => {
+  const appHref = useAppHref();
+
   const { branch } = useParams();
   const location = useLocation();
 
-  return (
-    <Navigate
-      to={constructPath("/graphql", [{ name: "branch", value: branch }])}
-      state={{ from: location }}
-      replace
-    />
-  );
+  return <Navigate to={appHref("/graphql", { branch })} state={{ from: location }} replace />;
 };
 
 export function Component() {

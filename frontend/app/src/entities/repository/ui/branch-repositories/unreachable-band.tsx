@@ -1,5 +1,4 @@
-import { getBranchQsp } from "@/entities/branches/ui/routing/branch-urls";
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import type { BranchRepository } from "@/entities/repository/domain/model/branch-repository";
 import { RepositoryErrorBand } from "@/entities/repository/ui/branch-repositories/repository-error-band";
 
@@ -9,6 +8,8 @@ interface UnreachableBandProps {
 }
 
 export function UnreachableBand({ repository, branchName }: UnreachableBandProps) {
+  const objectUrls = useObjectUrls();
+
   const { id, kind, name, operationalStatus } = repository;
 
   return (
@@ -17,7 +18,7 @@ export function UnreachableBand({ repository, branchName }: UnreachableBandProps
       repositoryName={name}
       problem={operationalStatus.label || operationalStatus.value}
       action={{
-        to: getObjectDetailsUrl(kind, id, [getBranchQsp(branchName)]),
+        to: objectUrls.details(kind, id, { branch: branchName }),
         label: "Open repository",
       }}
     >

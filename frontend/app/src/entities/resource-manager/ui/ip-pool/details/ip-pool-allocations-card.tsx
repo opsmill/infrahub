@@ -5,7 +5,7 @@ import type { IpPoolKind } from "@/entities/resource-manager/domain/model/pool";
 import { IpPoolAllocationsTable } from "@/entities/resource-manager/ui/ip-pool/details/ip-pool-allocations-table";
 import { IpPoolNoResourceSelected } from "@/entities/resource-manager/ui/ip-pool/details/ip-pool-no-resource-selected";
 import { PoolItemNotFound } from "@/entities/resource-manager/ui/pool/pool-item-not-found";
-import { getIpPoolResourceUrl } from "@/entities/resource-manager/ui/routing/ip-pool-urls";
+import { useIpPoolUrls } from "@/entities/resource-manager/ui/routing/ip-pool-urls";
 
 export interface IpPoolAllocationsCardProps {
   poolId: string;
@@ -20,6 +20,7 @@ export function IpPoolAllocationsCard({
   resources,
   selectedResourceId,
 }: IpPoolAllocationsCardProps) {
+  const poolUrls = useIpPoolUrls();
   if (resources.length === 0) return null;
   if (selectedResourceId === null) return <IpPoolNoResourceSelected poolKind={poolKind} />;
 
@@ -31,7 +32,7 @@ export function IpPoolAllocationsCard({
         <PoolItemNotFound
           title="Resource prefix not found"
           description="The link points to a resource prefix this pool does not have. It may have been removed from the pool, or it may belong to another pool."
-          href={getIpPoolResourceUrl(poolId)}
+          href={poolUrls.resource(poolId)}
           linkLabel="View the pool"
         />
       </Card>

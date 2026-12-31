@@ -1,10 +1,13 @@
 import { LinkButton } from "@infrahub/ui";
+import type { ReactNode } from "react";
+import { useParams } from "react-router";
 
 import { Icon } from "@/shared/components/display/icon";
 import { Badge } from "@/shared/components/ui/badge";
 
 import { NODE_PATH_EXCLUDELIST } from "@/entities/nodes/object/domain/model/object-kinds";
 import { NodeLabel } from "@/entities/nodes/object/ui/node-label";
+import { useProposedChangeUrls } from "@/entities/proposed-changes/ui/routing/proposed-change-urls";
 
 function extractNodeId(path: string) {
   // Expect an ID immediately following "data/"; support optional leading slash
@@ -30,8 +33,6 @@ export const getThreadLabel = (path?: string) => {
 
 // Get thread title from the thread or a defined label
 export const getThreadTitle = (thread?: any, label?: string) => {
-  const pathname = typeof window !== "undefined" ? window.location.pathname : "";
-
   if (thread?.object_path?.value) {
     // should match the id in "data/185afbed-0447-a991-33a0-c51c1d4e20ef/description" or "data/185afbed-0447-a991-33a0-c51c1d4e20ef"
     const nodeId = extractNodeId(thread.object_path.value);
@@ -40,9 +41,6 @@ export const getThreadTitle = (thread?: any, label?: string) => {
     if (!nodeId) {
       return null;
     }
-
-    // The data tab that shows the object exists only on a proposed change page.
-    const proposedChangePath = pathname.match(/^(\/proposed-changes\/[^/]+)/)?.[1];
 
     const objectLabel = (
       <>
@@ -61,17 +59,7 @@ export const getThreadTitle = (thread?: any, label?: string) => {
       <div className="flex items-center gap-2 text-sm">
         <Badge variant={"gray-outline"}>Object</Badge>
 
-        {proposedChangePath ? (
-          <LinkButton
-            href={`${proposedChangePath}/data#${nodeId}`}
-            className="flex items-center gap-2 px-1"
-            variant={"ghost"}
-          >
-            {objectLabel}
-          </LinkButton>
-        ) : (
-          <div className="flex items-center gap-2 px-1">{objectLabel}</div>
-        )}
+        <ThreadObjectLink nodeId={nodeId}>{objectLabel}</ThreadObjectLink>
       </div>
     );
   }
@@ -105,3 +93,23 @@ export const getThreadTitle = (thread?: any, label?: string) => {
     </div>
   );
 };
+
+interface ThreadObjectLinkProps {
+  nodeId: string;
+  children: ReactNode;
+}
+
+function ThreadObjectLink({ nodeId, children }: ThreadObjectLinkProps) {
+  const { proposedChangeId } = useParams();
+  const proposedChangeUrls = useProposedChangeUrls();
+  if (!proposedChangeId) return <div className="flex items-center gap-2 px-1">{children}</div>;
+  return (
+    <LinkButton
+      href={`${proposedChangeUrls.details(proposedChangeId, "data")}#${nodeId}`}
+      className="flex items-center gap-2 px-1"
+      variant="ghost"
+    >
+      {children}
+    </LinkButton>
+  );
+}

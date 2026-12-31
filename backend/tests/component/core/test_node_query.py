@@ -400,6 +400,54 @@ async def test_query_NodeListGetAttributeQuery_deleted(db: InfrahubDatabase, bas
     assert len(query.get_attributes_group_by_node()["c1"].attrs) == 1
 
 
+DUPLICATE_IDS = {
+    "duplicate-sorts-first": "00000000-0000-0000-0000-000000000000",
+    "duplicate-sorts-last": "ffffffff-ffff-ffff-ffff-ffffffffffff",
+}
+
+
+async def _duplicate_name_attribute(*, db: InfrahubDatabase, node_id: str, duplicate_id: str) -> str:
+    """Give the node a second `name` attribute, a copy of the first with another id, and return the id of the first."""
+    records = await db.execute_query(
+        query="""
+            MATCH (n:Node {uuid: $uuid})-[ha:HAS_ATTRIBUTE]->(a:Attribute {name: "name"})
+            MATCH (a)-[hv:HAS_VALUE]->(av:AttributeValue)
+            MATCH (a)-[hp:IS_PROTECTED]->(protected:Boolean)
+            WHERE ha.status = "active" AND ha.to IS NULL
+                AND hv.status = "active" AND hv.to IS NULL
+                AND hp.status = "active" AND hp.to IS NULL
+            CREATE (n)-[duplicate_ha:HAS_ATTRIBUTE]->(duplicate:Attribute {
+                uuid: $duplicate_id, name: a.name, branch_support: a.branch_support
+            })
+            SET duplicate_ha = properties(ha)
+            CREATE (duplicate)-[duplicate_hv:HAS_VALUE]->(av)
+            SET duplicate_hv = properties(hv)
+            CREATE (duplicate)-[duplicate_hp:IS_PROTECTED]->(protected)
+            SET duplicate_hp = properties(hp)
+            RETURN a.uuid AS original_id
+            """,
+        params={"uuid": node_id, "duplicate_id": duplicate_id},
+    )
+    return records[0]["original_id"]
+
+
+@pytest.mark.parametrize("duplicate_id", [pytest.param(value, id=name) for name, value in DUPLICATE_IDS.items()])
+async def test_query_NodeListGetAttributeQuery_duplicate_attributes_read_as_the_lowest_id(
+    db: InfrahubDatabase, default_branch: Branch, criticality_schema: NodeSchema, duplicate_id: str
+) -> None:
+    """Two attributes with the same name, branch and time read as one attribute, whatever the order of the rows."""
+    node = await Node.init(db=db, schema=criticality_schema, branch=default_branch)
+    await node.new(db=db, name="duplicated", level=4)
+    await node.save(db=db)
+    original_id = await _duplicate_name_attribute(db=db, node_id=node.id, duplicate_id=duplicate_id)
+
+    query = await NodeListGetAttributeQuery.init(db=db, ids=[node.id], branch=default_branch)
+    await query.execute(db=db)
+
+    attributes = query.get_attributes_group_by_node()[node.id].attrs
+    assert attributes["name"].attr_uuid == min(original_id, duplicate_id)
+
+
 async def test_query_NodeListGetRelationshipsQuery(
     db: InfrahubDatabase, default_branch: Branch, person_jack_tags_main: Node, tag_blue_main: Node, tag_red_main: Node
 ) -> None:
