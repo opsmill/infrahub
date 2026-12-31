@@ -30,6 +30,7 @@ from infrahub.core.merge.start_gate import MergeStartGate
 from infrahub.core.merge.write_blocker import MergeProtection, MergeProtectionState, MergeWriteBlocker
 from infrahub.core.registry import registry
 from infrahub.core.rollback import GraphRollbacker
+from infrahub.core.schema.branch_synchronizer import BranchSchemaSynchronizer
 from infrahub.core.schema.update_coordinator import SchemaUpdateCoordinator
 from infrahub.core.timestamp import Timestamp
 from infrahub.git.sync_status import RepositoryBranchSyncStatus, RepositoryBranchSyncStatusReader
@@ -275,6 +276,7 @@ class _Harness:
             graph_merger=self.graph_merger,
             schema_analyzer=_NoSchemaChangeAnalyzer(),
             schema_manager=registry.schema,
+            schema_synchronizer=BranchSchemaSynchronizer(db=db, schema_manager=registry.schema),
             schema_update_coordinator=SchemaUpdateCoordinator(
                 db=db,
                 schema_manager=registry.schema,

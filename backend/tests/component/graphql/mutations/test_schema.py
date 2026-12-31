@@ -2,6 +2,7 @@ from collections.abc import Callable
 from typing import Any, Generator
 
 import pytest
+from graphql import GraphQLError
 
 from infrahub import lock
 from infrahub.auth.session import AccountSession
@@ -12,6 +13,8 @@ from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.initialization import create_branch
 from infrahub.core.merge.write_blocker import MergeProtectionState, MergeWriteBlocker
 from infrahub.core.node import Node
+from infrahub.core.schema import SchemaRoot
+from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.database import InfrahubDatabase
 from infrahub.exceptions import ValidationError
 from infrahub.graphql.initialization import prepare_graphql_params
@@ -21,6 +24,8 @@ from infrahub.services.component import InfrahubComponent
 from tests.adapters.cache import MemoryCache
 from tests.adapters.message_bus import BusRecorder
 from tests.helpers.graphql import graphql
+from tests.helpers.schema.choices import do_choices_schema
+from tests.helpers.schema_load import lab_node_names, lab_node_schema, load_schema_on_branch, store_the_registry_schema
 from tests.helpers.schema_lock import ActingLockRegistry, SchemaLockAction
 
 
@@ -39,7 +44,10 @@ async def test_delete_last_dropdown_option(
     }
     """
     default_branch.update_schema_hash()
-    gql_params = await prepare_graphql_params(db=db, branch=default_branch, account_session=session_admin)
+    service = await _new_api_server_service(db=db)
+    gql_params = await prepare_graphql_params(
+        db=db, branch=default_branch, account_session=session_admin, service=service
+    )
     result = await graphql(
         schema=gql_params.schema,
         source=query,
@@ -67,7 +75,10 @@ async def test_delete_last_enum_option(
     }
     """
     default_branch.update_schema_hash()
-    gql_params = await prepare_graphql_params(db=db, branch=default_branch, account_session=session_admin)
+    service = await _new_api_server_service(db=db)
+    gql_params = await prepare_graphql_params(
+        db=db, branch=default_branch, account_session=session_admin, service=service
+    )
     result = await graphql(
         schema=gql_params.schema,
         source=query,
@@ -95,7 +106,10 @@ async def test_delete_enum_option_that_does_not_exist(
     }
     """
     default_branch.update_schema_hash()
-    gql_params = await prepare_graphql_params(db=db, branch=default_branch, account_session=session_admin)
+    service = await _new_api_server_service(db=db)
+    gql_params = await prepare_graphql_params(
+        db=db, branch=default_branch, account_session=session_admin, service=service
+    )
     result = await graphql(
         schema=gql_params.schema,
         source=query,
@@ -123,7 +137,10 @@ async def test_delete_drop_option_that_does_not_exist(
     }
     """
     default_branch.update_schema_hash()
-    gql_params = await prepare_graphql_params(db=db, branch=default_branch, account_session=session_admin)
+    service = await _new_api_server_service(db=db)
+    gql_params = await prepare_graphql_params(
+        db=db, branch=default_branch, account_session=session_admin, service=service
+    )
     result = await graphql(
         schema=gql_params.schema,
         source=query,
@@ -151,7 +168,10 @@ async def test_add_enum_option_that_exist(
     }
     """
     default_branch.update_schema_hash()
-    gql_params = await prepare_graphql_params(db=db, branch=default_branch, account_session=session_admin)
+    service = await _new_api_server_service(db=db)
+    gql_params = await prepare_graphql_params(
+        db=db, branch=default_branch, account_session=session_admin, service=service
+    )
     result = await graphql(
         schema=gql_params.schema,
         source=query,
@@ -571,6 +591,42 @@ mutation {
 """
 
 
+_ADD_CI_TO_SECTION = """
+mutation {
+    SchemaDropdownAdd(data: {kind: "BaseChoice", attribute: "section", dropdown: "ci"}) {
+        ok
+    }
+}
+"""
+
+
+_REMOVE_CI_FROM_SECTION = """
+mutation {
+    SchemaDropdownRemove(data: {kind: "BaseChoice", attribute: "section", dropdown: "ci"}) {
+        ok
+    }
+}
+"""
+
+
+_ADD_IMPERIAL_TO_MEASURING_SYSTEM = """
+mutation {
+    SchemaEnumAdd(data: {kind: "BaseChoice", attribute: "measuring_system", enum: "imperial"}) {
+        ok
+    }
+}
+"""
+
+
+_ADD_PURPLE_TO_COLOR = """
+mutation {
+    SchemaEnumAdd(data: {kind: "BaseChoice", attribute: "color", enum: "purple"}) {
+        ok
+    }
+}
+"""
+
+
 async def test_add_enum_option_refused_when_a_merge_starts_while_it_waits_for_the_schema_lock(
     db: InfrahubDatabase,
     default_permission_backend: Generator[None, Any, Any],
@@ -673,3 +729,145 @@ async def test_add_enum_option_keeps_a_branch_change_made_while_it_waits_for_the
     color_attr = registry.schema.get_schema_branch(name=feature.name).get(name="BaseChoice").get_attribute("color")
     assert color_attr.enum == ["red", "green", "blue", "yellow"]
     assert registry.branch[feature.name].active_schema_hash.main == stored_feature.active_schema_hash.main
+
+
+@pytest.fixture(scope="class")
+async def main_with_stored_schema(
+    db: InfrahubDatabase,
+    default_permission_backend_scope_class: None,
+    default_branch_scope_class: Branch,
+    node_group_schema_scope_class: None,
+    session_admin_scope_class: AccountSession,
+) -> Branch:
+    """The default branch with its whole registry schema stored in the database, as a deployed database holds it."""
+    do_choices_schema(branch=default_branch_scope_class)
+    main = registry.get_branch_from_registry(branch=default_branch_scope_class.name)
+    await store_the_registry_schema(db=db, branch=main)
+    return main
+
+
+async def _run_mutation(
+    db: InfrahubDatabase, branch: Branch, session: AccountSession, service: InfrahubServices, source: str
+) -> list[GraphQLError] | None:
+    params = await prepare_graphql_params(db=db, branch=branch, account_session=session, service=service)
+    result = await graphql(
+        schema=params.schema, source=source, context_value=params.context, root_value=None, variable_values={}
+    )
+    return result.errors
+
+
+class TestSchemaMutationOnAProcessWithALaggingRegistry:
+    """Each test changes its own attribute, so the tests share one stored schema without depending on each other."""
+
+    @staticmethod
+    async def _lag_behind_the_next_stored_change(db: InfrahubDatabase, branch_name: str) -> tuple[Branch, SchemaBranch]:
+        return await Branch.get_by_name(db=db, name=branch_name), registry.schema.get_schema_branch(
+            name=branch_name
+        ).duplicate()
+
+    @staticmethod
+    def _serve(branch: Branch, schema: SchemaBranch) -> None:
+        # The process handling the mutation has not refreshed since the other process stored its change.
+        registry.schema.set_schema_branch(name=branch.name, schema=schema)
+        registry.branch[branch.name] = branch
+
+    async def test_add_enum_option_keeps_a_schema_another_process_stored(
+        self, db: InfrahubDatabase, main_with_stored_schema: Branch, session_admin_scope_class: AccountSession
+    ) -> None:
+        """A mutation handled by a process whose registry has not seen a stored schema change keeps that change."""
+        service = await _new_api_server_service(db=db)
+        main = main_with_stored_schema
+        cached_main, cached_schema = await self._lag_behind_the_next_stored_change(db=db, branch_name=main.name)
+        await load_schema_on_branch(
+            db=db,
+            branch=registry.get_branch_from_registry(branch=main.name),
+            schema=SchemaRoot(**lab_node_schema(name="Xnet")),
+        )
+        assert lab_node_names(await registry.schema.load_schema_from_db(db=db, branch=main.name)) == {"LabXnet"}
+        self._serve(branch=cached_main, schema=cached_schema)
+
+        errors = await _run_mutation(
+            db=db,
+            branch=cached_main,
+            session=session_admin_scope_class,
+            service=service,
+            source=_ADD_IMPERIAL_TO_MEASURING_SYSTEM,
+        )
+
+        assert errors is None
+        stored_main = await Branch.get_by_name(db=db, name=main.name)
+        stored_schema = await registry.schema.load_schema_from_db(db=db, branch=stored_main)
+        assert lab_node_names(stored_schema) == {"LabXnet"}
+        stored_values = stored_schema.get(name="BaseChoice").get_attribute("measuring_system").enum
+        assert stored_values == ["metric", "imperial"]
+        assert stored_main.active_schema_hash.main == stored_schema.get_hash()
+        registry_schema = registry.schema.get_schema_branch(name=main.name)
+        assert lab_node_names(registry_schema) == {"LabXnet"}
+        assert registry_schema.get(name="BaseChoice").get_attribute("measuring_system").enum == ["metric", "imperial"]
+        assert registry_schema.get_hash() == stored_schema.get_hash()
+        assert registry.get_branch_from_registry(branch=main.name).active_schema_hash.main == stored_schema.get_hash()
+
+    async def test_add_enum_option_keeps_an_option_another_process_stored_on_the_same_attribute(
+        self, db: InfrahubDatabase, main_with_stored_schema: Branch, session_admin_scope_class: AccountSession
+    ) -> None:
+        """A mutation handled by a process whose registry lags a stored change to the same attribute keeps that change."""
+        service = await _new_api_server_service(db=db)
+        main = main_with_stored_schema
+        cached_main, cached_schema = await self._lag_behind_the_next_stored_change(db=db, branch_name=main.name)
+        other_process_errors = await _run_mutation(
+            db=db,
+            branch=registry.get_branch_from_registry(branch=main.name),
+            session=session_admin_scope_class,
+            service=service,
+            source=_ADD_PURPLE_TO_COLOR,
+        )
+        assert other_process_errors is None
+        self._serve(branch=cached_main, schema=cached_schema)
+
+        errors = await _run_mutation(
+            db=db, branch=cached_main, session=session_admin_scope_class, service=service, source=_ADD_YELLOW_TO_COLOR
+        )
+
+        assert errors is None
+        stored_main = await Branch.get_by_name(db=db, name=main.name)
+        stored_schema = await registry.schema.load_schema_from_db(db=db, branch=stored_main)
+        expected_colors = ["red", "green", "blue", "purple", "yellow"]
+        assert stored_schema.get(name="BaseChoice").get_attribute("color").enum == expected_colors
+        assert stored_main.active_schema_hash.main == stored_schema.get_hash()
+        registry_schema = registry.schema.get_schema_branch(name=main.name)
+        assert registry_schema.get(name="BaseChoice").get_attribute("color").enum == expected_colors
+        assert registry_schema.get_hash() == stored_schema.get_hash()
+
+    async def test_remove_dropdown_choice_another_process_stored(
+        self, db: InfrahubDatabase, main_with_stored_schema: Branch, session_admin_scope_class: AccountSession
+    ) -> None:
+        """A process whose registry lags a stored choice can remove that choice."""
+        service = await _new_api_server_service(db=db)
+        main = main_with_stored_schema
+        cached_main, cached_schema = await self._lag_behind_the_next_stored_change(db=db, branch_name=main.name)
+        other_process_errors = await _run_mutation(
+            db=db,
+            branch=registry.get_branch_from_registry(branch=main.name),
+            session=session_admin_scope_class,
+            service=service,
+            source=_ADD_CI_TO_SECTION,
+        )
+        assert other_process_errors is None
+        self._serve(branch=cached_main, schema=cached_schema)
+
+        errors = await _run_mutation(
+            db=db,
+            branch=cached_main,
+            session=session_admin_scope_class,
+            service=service,
+            source=_REMOVE_CI_FROM_SECTION,
+        )
+
+        assert errors is None
+        stored_main = await Branch.get_by_name(db=db, name=main.name)
+        stored_schema = await registry.schema.load_schema_from_db(db=db, branch=stored_main)
+        stored_choices = stored_schema.get(name="BaseChoice").get_attribute("section").choices or []
+        assert [choice.name for choice in stored_choices] == ["frontend", "backend"]
+        assert stored_main.active_schema_hash.main == stored_schema.get_hash()
+        registry_schema = registry.schema.get_schema_branch(name=main.name)
+        assert registry_schema.get_hash() == stored_schema.get_hash()
