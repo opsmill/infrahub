@@ -9,7 +9,7 @@ There are three ways to add objects to Infrahub. Which one you need depends on h
 
 - **[Directly](#create-objects-directly)** — create objects one at a time through the web interface, `infrahubctl`, the Python SDK, or GraphQL. Use this for a single device, a few prefixes, or any change small enough to enter manually or in a short script.
 - **[From a file](#create-objects-from-a-file)** — declare many objects in a YAML file kept in Git, then load them together. Use this to populate a new instance, or for data that someone should review before it changes.
-- **[From a workflow](#create-objects-from-a-workflow)** — configure a Generator or Infrahub Sync once, then objects are created and updated as the underlying data changes. Use this when a rule determines what should exist, or when another system is already the source.
+- **[From a workflow](#create-objects-from-a-workflow)** — configure a Generator or Infrahub Sync once, then each run creates and updates the objects from the underlying data. Use this when a rule determines what should exist, or when another system is already the source.
 
 ## Create objects directly
 
@@ -130,7 +130,7 @@ There are two ways to load a file, and they differ in what happens afterwards. `
 
 Some objects exist because other data does, and they have to stay correct as that data changes. Maintaining them manually means repeating the same work every time something upstream changes.
 
-Configure a Generator or an Infrahub Sync project once, and it creates those objects and updates them when the source data changes. A Generator works from data already in Infrahub. Infrahub Sync works from data in another system.
+Configure a Generator or an Infrahub Sync project once, and each run creates those objects and updates them from the source data. A change to the source data does not start a run on its own. A Generator works from data already in Infrahub. Infrahub Sync works from data in another system.
 
 ### Generators
 
