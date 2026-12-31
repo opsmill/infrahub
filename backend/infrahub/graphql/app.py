@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import time
 from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
 from inspect import isawaitable
 from typing import (
@@ -181,8 +180,7 @@ class InfrahubGraphQLApp:
         response_delay = config.SETTINGS.miscellaneous.response_delay
         if response_delay:
             self.logger.info(f"Adding response delay of {response_delay} seconds")
-            # This is on purpose
-            time.sleep(response_delay)  # noqa: ASYNC251
+            await asyncio.sleep(response_delay)
 
         try:
             operations = await _get_operation_from_request(request)
