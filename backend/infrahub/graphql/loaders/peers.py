@@ -63,7 +63,7 @@ class PeerRelationshipsDataLoader(ErrorIsolatingDataLoader[list[Relationship]]):
         self.db = db
         self.grouped_attribute_read_policy = grouped_attribute_read_policy
 
-    async def read(self, keys: list[str]) -> list[list[Relationship]]:
+    async def read(self, keys: list[str]) -> list[list[Relationship] | KeyError]:
         async with self.db.start_session(read_only=True) as db:
             peer_rels = await NodeManager.query_peers(
                 db=db,
@@ -79,12 +79,17 @@ class PeerRelationshipsDataLoader(ErrorIsolatingDataLoader[list[Relationship]]):
                 fetch_peers=True,
                 order=self.query_params.order,
                 grouped_attribute_read_policy=self.grouped_attribute_read_policy,
+                raise_on_missing_peer=False,
             )
         peer_rels_by_node_id: dict[str, list[Relationship]] = {}
+        errors: dict[str, KeyError] = {}
         for rel in peer_rels:
             node_id = rel.node_id
             if node_id not in peer_rels_by_node_id:
                 peer_rels_by_node_id[node_id] = []
             peer_rels_by_node_id[node_id].append(rel)
+            if rel.get_peer_in_hand() is None:
+                errors.setdefault(node_id, KeyError(rel.get_peer_id()))
 
-        return [peer_rels_by_node_id.get(node_id, []) for node_id in keys]
+        results = peer_rels_by_node_id | errors
+        return [results.get(node_id, []) for node_id in keys]

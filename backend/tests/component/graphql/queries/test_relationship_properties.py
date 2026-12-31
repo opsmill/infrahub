@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -472,6 +473,103 @@ class TestPageWithAPeerThatCannotBeRead:
         } == {"rack1": None, "rack2": {"site": {"node": {"name": {"value": "paris"}}}}}
         assert result.errors is not None
         assert len(result.errors) == 1
+
+
+DELETED_PEER_SELECTIONS = [
+    pytest.param("site { node { id } properties { updated_at } }", id="cardinality_one"),
+    pytest.param("spares { edges { node { id } } }", id="cardinality_many"),
+    pytest.param("spares { edges { node { id } properties { updated_at } } }", id="cardinality_many_with_properties"),
+]
+
+
+class TestPageThatSharesADeletedPeer:
+    @pytest.fixture(scope="class")
+    async def rebased_branch(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        register_core_models_schema_scope_class: SchemaBranch,
+    ) -> Branch:
+        """Create five racks on a branch, of which four lead to the same site and the same spare that main deleted."""
+        main = default_branch_scope_class
+        registry.schema.register_schema(schema=RACK_WITH_NEIGHBORS_SCHEMA, branch=main.name)
+        peers: dict[str, Node] = {}
+        for kind, name in ((SITE_KIND, "paris"), (SITE_KIND, "lyon"), (RACK_KIND, "kept"), (RACK_KIND, "scrapped")):
+            peers[name] = await Node.init(db=db, schema=kind, branch=main)
+            await peers[name].new(db=db, name=name)
+            await peers[name].save(db=db)
+
+        rebased_branch = await create_branch(branch_name="shares-a-deleted-peer", db=db)
+        for name, site, spares in (
+            ("whole", "paris", ["kept"]),
+            ("lost1", "lyon", ["scrapped"]),
+            ("lost2", "lyon", ["scrapped", "kept"]),
+            ("lost3", "lyon", ["scrapped"]),
+            ("lost4", "lyon", ["scrapped"]),
+        ):
+            rack = await Node.init(db=db, schema=RACK_KIND, branch=rebased_branch)
+            await rack.new(db=db, name=name, site=peers[site], spares=[peers[spare].id for spare in spares])
+            await rack.save(db=db)
+        for name in ("lyon", "scrapped"):
+            await peers[name].delete(db=db)
+        await rebased_branch.rebase(db=db)
+        return rebased_branch
+
+    @pytest.mark.parametrize("selection", DELETED_PEER_SELECTIONS)
+    async def test_the_number_of_queries_does_not_depend_on_the_number_of_nodes(
+        self, db: InfrahubDatabase, rebased_branch: Branch, selection: str
+    ) -> None:
+        counting_db = CountingInfrahubDatabase.from_db(db=db)
+        query = f"""
+        query ($racks: [String]) {{
+            TestRack(name__values: $racks) {{ edges {{ node {{ name {{ value }} {selection} }} }} }}
+        }}
+        """
+
+        await _execute_with_errors(
+            db=counting_db, branch=rebased_branch, query=query, variables={"racks": ["whole", "lost1"]}
+        )
+        queries_of_small_page = dict(counting_db.query_counts)
+        counting_db.reset_counts()
+        result = await _execute_with_errors(
+            db=counting_db,
+            branch=rebased_branch,
+            query=query,
+            variables={"racks": ["whole", "lost1", "lost2", "lost3", "lost4"]},
+        )
+
+        assert dict(counting_db.query_counts) == queries_of_small_page
+        assert counting_db.count_for("relationship_get_peer") == 1
+        assert result.data
+        racks = [edge["node"] for edge in result.data["TestRack"]["edges"]]
+        assert racks.count(None) == 4
+        assert [rack["name"]["value"] for rack in racks if rack] == ["whole"]
+        assert result.errors is not None
+        assert len(result.errors) == 4
+
+    async def test_a_read_of_the_peers_fails_unless_missing_peers_are_accepted(
+        self, db: InfrahubDatabase, rebased_branch: Branch
+    ) -> None:
+        [rack] = await NodeManager.query(
+            db=db, schema=RACK_KIND, filters={"name__value": "lost2"}, branch=rebased_branch
+        )
+        read_peers = partial(
+            NodeManager.query_peers,
+            db=db,
+            ids=[rack.get_id()],
+            source_kind=RACK_KIND,
+            schema=rack.get_schema().get_relationship("spares"),
+            filters={},
+            branch=rebased_branch,
+            fetch_peers=True,
+        )
+
+        with pytest.raises(KeyError):
+            await read_peers()
+
+        relationships = await read_peers(raise_on_missing_peer=False)
+        assert sorted(relationship.get_peer_in_hand() is None for relationship in relationships) == [False, True]
+        assert all(relationship.get_peer_id() for relationship in relationships)
 
 
 IMPORTER_KIND = "TestImporter"

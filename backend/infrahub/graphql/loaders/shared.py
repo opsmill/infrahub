@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from collections import deque
 from collections.abc import Sequence
 from typing import Any
 
@@ -8,6 +9,9 @@ from infrahub.exceptions import SchemaNotFoundError, ValidationError
 
 UNREADABLE_NODE_ERRORS = (KeyError, ValueError, SchemaNotFoundError, ValidationError)
 """Errors that a read raises because of the data of one node, such as a value that its schema no longer allows."""
+
+MAX_READS_OF_ONE_PASS = 50
+"""Enough to find one node that cannot be read on a page of any size, and every such node on a page of 25 nodes."""
 
 
 def to_frozen_set(to_freeze: dict[str, Any]) -> frozenset:
@@ -25,8 +29,10 @@ def to_frozen_set(to_freeze: dict[str, Any]) -> frozenset:
 class ErrorIsolatingDataLoader[ResultT](DataLoader[str, ResultT], ABC):
     """Read all keys requested in the same pass together, and raise an error only for the keys that cause it.
 
-    When the data behind a key makes the read fail, each half of the keys is read separately, until the read that fails
-    has only one key. An error of the database fails all keys, so that a retry reads them again.
+    When the data behind a key makes the read fail, each half of the keys is read separately, until each read that fails
+    has only one key. After `MAX_READS_OF_ONE_PASS`, the keys that are not separated yet get the error of the last read
+    that included them, also when their own data is valid. An error of the database fails all keys, so that a retry reads
+    them again.
     """
 
     @abstractmethod
@@ -37,18 +43,18 @@ class ErrorIsolatingDataLoader[ResultT](DataLoader[str, ResultT], ABC):
         """
 
     async def batch_load_fn(self, keys: list[str]) -> list[Any]:
-        try:
-            return list(await self.read(keys=keys))
-        except UNREADABLE_NODE_ERRORS:
-            if len(keys) == 1:
-                raise
-
-        middle = len(keys) // 2
-        results: list[Any] = []
-        for half in (keys[:middle], keys[middle:]):
+        results: dict[str, ResultT | Exception] = {}
+        batches = deque([keys])
+        for _ in range(MAX_READS_OF_ONE_PASS):
+            if not batches:
+                break
+            batch = batches.popleft()
             try:
-                results.extend(await self.batch_load_fn(half))
+                results_of_batch = await self.read(keys=batch)
             except UNREADABLE_NODE_ERRORS as exc:
-                # Only a read of one key raises one of these errors, so the exception takes the place of one result.
-                results.append(exc)
-        return results
+                results_of_batch = [exc] * len(batch)
+                if len(batch) > 1:
+                    middle = len(batch) // 2
+                    batches.extend((batch[:middle], batch[middle:]))
+            results.update(zip(batch, results_of_batch, strict=True))
+        return [results[key] for key in keys]
