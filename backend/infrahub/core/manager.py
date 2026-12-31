@@ -1213,6 +1213,7 @@ class NodeManager:
         prefetch_relationships: bool = False,
         branch_agnostic: bool = False,
         grouped_attribute_read_policy: GroupedAttributeReadPolicy | None = None,
+        raise_on_too_many_peers: bool = True,
         attributes_if_valid: Collection[str] = (),
     ) -> dict[str, Node]:
         """Return a list of nodes based on their IDs.
@@ -1220,8 +1221,12 @@ class NodeManager:
         When `fields` is set, `attributes_if_valid` names more attributes to read. A node is loaded without them when its
         schema does not allow one of their values.
 
+        Without `raise_on_too_many_peers`, a relationship of cardinality one that has several peers is not loaded.
+
         Raises:
             SchemaNotFoundError: When the schema associated with one of the nodes cannot be found.
+            ValueError: When a relationship of cardinality one has several peers, unless `raise_on_too_many_peers` is
+                False.
 
         """
         branch = await registry.get_branch(branch=branch, db=db)
@@ -1344,6 +1349,7 @@ class NodeManager:
             include_metadata=relationships_metadata_options,
             prefetch_relationships=prefetch_relationships,
             fields=fields,
+            raise_on_too_many_peers=raise_on_too_many_peers,
         )
 
         return nodes
@@ -1410,6 +1416,7 @@ class NodeManager:
         prefetch_relationships: bool,
         fields: dict[str, Any] | None,
         prefetch_relationship_names: set[str] | None = None,
+        raise_on_too_many_peers: bool = True,
     ) -> None:
         if not prefetch_relationships and not fields:
             return
@@ -1477,6 +1484,7 @@ class NodeManager:
                 cardinality_one_identifiers_by_kind=cardinality_one_identifiers_by_kind,
                 insert_peer_node=prefetch_relationships,
                 prefetch_relationship_names=prefetch_relationship_names,
+                raise_on_too_many_peers=raise_on_too_many_peers,
             )
 
     @classmethod
@@ -1489,6 +1497,7 @@ class NodeManager:
         cardinality_one_identifiers_by_kind: dict[str, dict[str, RelationshipDirection]] | None,
         insert_peer_node: bool,
         prefetch_relationship_names: set[str] | None = None,
+        raise_on_too_many_peers: bool = True,
     ) -> None:
         if not grouped_peer_nodes.has_node(node_id=node.get_id()):
             if insert_peer_node:
@@ -1534,6 +1543,8 @@ class NodeManager:
             else:
                 continue
             if rel_schema.cardinality is RelationshipCardinality.ONE and len(rel_peers) > 1:
+                if not raise_on_too_many_peers:
+                    continue
                 raise ValueError("At most, one relationship expected")
 
             rel_peers_with_metadata: list[PeerWithRelationshipMetadata] = []
