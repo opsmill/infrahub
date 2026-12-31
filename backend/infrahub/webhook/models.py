@@ -407,6 +407,9 @@ class TransformWebhook(Webhook):
             repo = await InfrahubReadOnlyRepository.init(
                 id=self.repository_id, name=self.repository_name, client=client, infrahub_branch_name=branch
             )
+            # init loads the ref only when it clones. Without one, get_commit_value returns the HEAD of the
+            # local clone, which stays on the commit this worker first cloned.
+            repo.ref = await repo.resolve_checkout_ref()
         else:
             repo = await InfrahubRepository.init(
                 id=self.repository_id, name=self.repository_name, client=client, infrahub_branch_name=branch
