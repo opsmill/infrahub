@@ -971,18 +971,18 @@ RETURN updated_at, updated_by
             peer_ids = [*peer_ids, peer_id]
         self.params["peer_ids"] = peer_ids
 
-        is_from_profile = ""
+        or_profile_condition = ""
         if self.include_profile_peers:
-            is_from_profile = f"OR EXISTS {{ (rl)-[:HAS_SOURCE]->(:{InfrahubKind.PROFILE}) }}"
+            or_profile_condition = f"OR EXISTS {{ (rl)-[:HAS_SOURCE]->(:{InfrahubKind.PROFILE}) }}"
 
         relationship_filter = """AND (
             EXISTS {
                 MATCH (rl)%(arrow_start)s[:IS_RELATED]%(arrow_end)s(requested_peer:Node)
                 WHERE requested_peer.uuid IN $peer_ids
             }
-            %(is_from_profile)s
-        )""" % {"arrow_start": arrow.start, "arrow_end": arrow.end, "is_from_profile": is_from_profile}
-        return relationship_filter, f"(peer.uuid IN $peer_ids {is_from_profile})"
+            %(or_profile_condition)s
+        )""" % {"arrow_start": arrow.start, "arrow_end": arrow.end, "or_profile_condition": or_profile_condition}
+        return relationship_filter, f"(peer.uuid IN $peer_ids {or_profile_condition})"
 
     async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
         branch_filter, branch_params = self.branch.get_query_filter_path(

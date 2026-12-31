@@ -245,7 +245,8 @@ peers the manager already read rather than reading them again:
   the write (`Node.read_peers_not_in_hand()`). It does not read a stored peer of a relationship of
   cardinality many, because the stored relationship already states the kind of the peer. It reads an
   added peer with its display label only, unless the same read also covers a peer of cardinality one,
-  whose attributes a label can use.
+  whose attributes a label can use. A peer named by a human-friendly id is read before that, one at a
+  time and also when it is already stored, because that read is what returns its id.
 
 ### The peers a mutation already holds
 
@@ -280,8 +281,9 @@ These mutations change one relationship of an existing node, so they refuse a ch
 | a removed peer's own side of the relationship (same identifier, mirrored direction) is mandatory with cardinality one, so the peer would be left without its peer | `RelationshipRemove` |
 
 Before the change, `_collect_current_peers()` reads the current peers that the mutation names. On a relationship that
-Profiles support, it also reads those whose source is a Profile, because a change clears that source (see
-[Profile-sourced relationships](#profile-sourced-relationships)). It reads every current peer in four cases:
+Profiles support, it also reads those whose source is, or was, a Profile, because a change clears the source of the
+peers that a Profile still sets (see [Profile-sourced relationships](#profile-sourced-relationships)). It reads every
+current peer in four cases:
 
 - `RelationshipAdd` on a relationship of cardinality one, which can have one peer only;
 - `RelationshipRemove` on a mandatory relationship, which must keep a peer;

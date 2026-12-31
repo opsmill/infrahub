@@ -775,7 +775,7 @@ async def _validate_peer_parents(
 async def _collect_current_peers(
     info: GraphQLResolveInfo, data: RelationshipNodesInput, source_node: Node, needs_every_peer: bool
 ) -> dict[str, RelationshipPeerData]:
-    """Return the current peers that the mutation names and those that a profile set, by id.
+    """Return the current peers that the mutation names and those whose source is, or was, a profile, by id.
 
     Every current peer is returned when a check needs them all, or when the mutation names a peer without its id.
     """
