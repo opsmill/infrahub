@@ -54,33 +54,13 @@ Similar to pull requests, proposed changes allow reviewing and approving data mo
 
 ## Browser Caching
 
-The API server tells the browser what it can reuse, with the values in `http_caching.py`:
+The API server sets `Cache-Control` so that a browser reuses what did not change (`http_caching.py`):
 
-| Response | `Cache-Control` | Why |
-|----------|-----------------|-----|
-| `/assets`, hash in the file name | Reuse for one year without asking | The name changes when the content changes |
-| `/assets`, no hash in the file name | Ask before each reuse | An upgrade can change the content and keep the name |
-| `index.html` | Ask before each reuse | It names the files under `/assets`, which an upgrade replaces. With `no-store`, the browser could not restore the page and the text typed in it when the user goes back |
-| `GET /api/schema` | Ask before each reuse, in the browser only | Infrahub can require authentication to read the schema, so no shared cache may keep it. While the entity tag matches, the API server returns status 304 without a body |
+- **Files under `/assets` with a content hash in their name** are reused for one year, because the name changes with the content.
+- **`index.html` and the schema (`GET /api/schema`)** are checked with the server before each reuse. The schema has an entity tag, so the server answers 304 while it is unchanged.
 
-An open page can still need files that an upgrade removed: a tab can stay open during the upgrade, and with `no-cache` a browser reuses
-its copy of `index.html` without asking when the user goes back to the page or when the browser restores its tabs. So the web interface reloads in two cases:
-
-- **An error reaches the error page of the router**, for example because a file is missing. Before the error page appears, `load-new-version.ts` asks the server for `index.html` and reloads if it names another entry file.
-- **The entry file does not load.** No code of the web interface runs, so an inline script in `index.html` reloads the page without checking for a new version.
-
-Both share a limit of one reload in 10 seconds, because servers with different builds can answer in turn during a rolling upgrade.
-A component with its own error boundary does not reload the page, which can hold text that the user has typed.
-While the browser still has every file that a page needs, the previous version keeps running until the user reloads.
-
-`get_schema` resolves the requested branch, checks the credentials, and then reads the schema of the branch or its [staged view](schema-change-staged-view.md).
-`build_read_schema_entity_tag` uses the branch hash for nodes and generics, the stored hashes of profiles and templates,
-the set of requested namespaces and the Infrahub version. A match lets the server return 304 before it collects or serializes the schema objects.
-
-Schema hashes ignore list order. This keeps the tag stable when server processes read attributes or relationships in different orders.
-For the same reason, a schema load that only reorders a list, such as `order_by` or `enum`, finds no difference and keeps the previous order.
-
-GraphQL requests use `POST`, which a browser does not cache. The web interface keeps their data in memory instead.
+An upgrade removes the files of the previous build. When an open page needs one of them, the web interface reloads to get the new version
+(`load-new-version.ts` and an inline script in `index.html`).
 
 ## See Also
 
