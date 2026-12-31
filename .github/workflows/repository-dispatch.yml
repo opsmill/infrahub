@@ -41,6 +41,7 @@ jobs:
           - "opsmill/infrahub-demo-otn"
           - "opsmill/infrahub-demo-service-catalog"
           - "opsmill/infrahub-demo-sp"
+          - "opsmill/infrahub-lab-festival-ops"
           - "opsmill/infrahub-mcp"
           - "opsmill/infrahub-solution-ai-dc"
           - "opsmill/nornir-infrahub"
