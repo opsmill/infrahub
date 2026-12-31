@@ -44,6 +44,17 @@ carries the template in `http.route`. Code adds its own spans with
 `execute_db_query_with_metadata` span with the query name and the row count, and GraphQL execution,
 resolvers, diff computation and some mutations have named spans.
 
+The `execute_graphql` span says which GraphQL query ran. `backend/infrahub/graphql/execution.py::execute_graphql_query`
+opens it, so `/graphql`, stored queries, Transformations rendered by the API server and subscriptions all
+record it. Code that runs a stored query passes the name of the query in `span_attributes`:
+
+- `name`: the name of the stored query or, for a request to `/graphql`, its first top-level field.
+- `operation`: the operation name of the request or, when the request has none, the name of the only
+  operation in the document.
+
+The `operation` label of the GraphQL metrics holds only the name sent in the request, because each new
+label value adds series to every GraphQL metric.
+
 The database query span lasts from sending the query until reading its last row, so it includes the
 network and the driver. When the span is recorded, it also carries the two timings that Neo4j
 returns with each result, in whole milliseconds: `neo4j.result_available_after_ms`, until the first

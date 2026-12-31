@@ -83,6 +83,11 @@ async def resolver_graphql_query(
                 root_value=None,
                 variable_values=params or {},
                 middleware=[raise_on_mutation_for_branch_status],
+                span_attributes={
+                    "branch": graphql_context.branch.name,
+                    "name": graphql_query.name.value,
+                    "query_id": graphql_query.id,
+                },
             )
             if result.data:
                 yield result.data

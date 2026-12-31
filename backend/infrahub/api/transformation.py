@@ -74,6 +74,11 @@ async def transform_python(
             context_value=gql_params.context,
             root_value=None,
             variable_values=params,
+            span_attributes={
+                "branch": branch_params.branch.name,
+                "name": query.name.value,
+                "query_id": query.id,
+            },
         )
 
     data = extract_data(query_name=query.name.value, result=result)
@@ -142,6 +147,11 @@ async def transform_jinja2(
             context_value=gql_params.context,
             root_value=None,
             variable_values=params,
+            span_attributes={
+                "branch": branch_params.branch.name,
+                "name": query.name.value,
+                "query_id": query.id,
+            },
         )
 
     data = extract_data(query_name=query.name.value, result=result)

@@ -25,7 +25,6 @@ from graphql.error.graphql_error import format_error
 from graphql.utilities import (
     get_operation_ast,
 )
-from opentelemetry import trace
 from starlette.datastructures import UploadFile
 from starlette.requests import ClientDisconnect, HTTPConnection, Request
 from starlette.responses import JSONResponse, Response
@@ -264,20 +263,18 @@ class InfrahubGraphQLApp:
 
         labels = self._set_labels(request=request, branch=branch, query=analyzed_query)
 
-        with trace.get_tracer(__name__).start_as_current_span("execute_graphql") as span:
-            span.set_attributes(labels)
-
-            with GRAPHQL_DURATION_METRICS.labels(**labels).time():
-                result = await execute_graphql_query(
-                    schema=graphql_params.schema,
-                    source=query,
-                    context_value=graphql_params.context,
-                    root_value=self.root_value,
-                    middleware=branch_status_middleware(analyzed_query.document),
-                    variable_values=variable_values,
-                    operation_name=operation_name,
-                    execution_context_class=self.execution_context_class,
-                )
+        with GRAPHQL_DURATION_METRICS.labels(**labels).time():
+            result = await execute_graphql_query(
+                schema=graphql_params.schema,
+                source=query,
+                context_value=graphql_params.context,
+                root_value=self.root_value,
+                middleware=branch_status_middleware(analyzed_query.document),
+                variable_values=variable_values,
+                operation_name=operation_name,
+                execution_context_class=self.execution_context_class,
+                span_attributes=labels,
+            )
 
         response: dict[str, Any] = {"data": result.data}
         if result.errors:

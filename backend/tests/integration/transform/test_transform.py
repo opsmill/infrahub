@@ -11,15 +11,21 @@ from infrahub.git import InfrahubRepository
 from tests.constants import TestKind
 from tests.helpers.schema import CAR_SCHEMA, load_schema
 from tests.helpers.test_app import TestInfrahubApp
+from tests.helpers.trace import recorded_spans
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from infrahub_sdk import InfrahubClient
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
     from infrahub.database import InfrahubDatabase
     from tests.helpers.file_repo import FileRepo
     from tests.helpers.test_client import InfrahubTestClient
+
+
+def _graphql_span_attributes(exporter: InMemorySpanExporter) -> list[dict[str, object]]:
+    return [dict(span.attributes or {}) for span in exporter.get_finished_spans() if span.name == "execute_graphql"]
 
 
 class TestTransforms(TestInfrahubApp):
@@ -116,8 +122,18 @@ class TestTransforms(TestInfrahubApp):
         )
         await t1.save(db=db)
 
-        response = await client._get(url=f"{client.address}/api/transform/jinja2/test-rfile?name=John")
+        with recorded_spans() as exporter:
+            response = await client._get(url=f"{client.address}/api/transform/jinja2/test-rfile?name=John")
+            graphql_spans = _graphql_span_attributes(exporter)
+
         assert response.text == "Name: John"
+        assert {
+            "type": "query",
+            "branch": "main",
+            "operation": "PersonWithTheirCars",
+            "name": "query01",
+            "query_id": queries[0].id,
+        } in graphql_spans
 
     async def test_transform_python(
         self, db: InfrahubDatabase, client: InfrahubClient, repo: InfrahubRepository, base_dataset: None
@@ -136,8 +152,18 @@ class TestTransforms(TestInfrahubApp):
         )
         await t2.save(db=db)
 
-        response = await client._get(url=f"{client.address}/api/transform/python/test-python-transform?name=John")
+        with recorded_spans() as exporter:
+            response = await client._get(url=f"{client.address}/api/transform/python/test-python-transform?name=John")
+            graphql_spans = _graphql_span_attributes(exporter)
+
         assert response.json() == {"name": "John"}
+        assert {
+            "type": "query",
+            "branch": "main",
+            "operation": "PersonWithTheirCars",
+            "name": "query01",
+            "query_id": queries[0].id,
+        } in graphql_spans
 
     async def test_convert_query_response_transform_python(
         self, db: InfrahubDatabase, client: InfrahubClient, repo: InfrahubRepository, base_dataset: None

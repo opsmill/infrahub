@@ -6,13 +6,15 @@ from inspect import isawaitable
 from typing import TYPE_CHECKING, Any
 
 from cachetools import LRUCache
-from graphql import GraphQLSchema, execute, parse, validate
+from graphql import GraphQLSchema, OperationDefinitionNode, OperationType, execute, parse, validate
 from graphql.error import GraphQLError
 from graphql.execution import ExecutionResult
 from graphql.type import validate_schema
+from graphql.utilities import get_operation_ast
+from opentelemetry import trace
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
     from graphql import ExecutionContext, GraphQLFieldResolver, GraphQLTypeResolver
     from graphql.execution import Middleware
@@ -69,6 +71,17 @@ def cached_validate(schema: GraphQLSchema, document_ast: DocumentNode) -> list[G
     return errors
 
 
+def _operation_span_attributes(document: DocumentNode, operation_name: str | None) -> dict[str, str]:
+    if operation_name is None:
+        operation = get_operation_ast(document)
+        operation_name = operation.name.value if operation and operation.name else ""
+    contains_mutation = any(
+        isinstance(definition, OperationDefinitionNode) and definition.operation is OperationType.MUTATION
+        for definition in document.definitions
+    )
+    return {"type": "mutation" if contains_mutation else "query", "operation": operation_name}
+
+
 async def execute_graphql_query(
     schema: GraphQLSchema,
     source: str | Source,
@@ -81,43 +94,55 @@ async def execute_graphql_query(
     middleware: Middleware | None = None,
     execution_context_class: type[ExecutionContext] | None = None,
     is_awaitable: Callable[[Any], bool] | None = None,
+    span_attributes: Mapping[str, str] | None = None,
 ) -> ExecutionResult:
-    """Execute a query, return asynchronously only if necessary."""
-    # graphql-core stores the result on the schema object, so only the first call per schema does the work.
-    schema_validation_errors = validate_schema(schema)
-    if schema_validation_errors:
-        return ExecutionResult(data=None, errors=schema_validation_errors)
+    """Execute a query inside an `execute_graphql` span.
 
-    # Parse
-    try:
-        document = cached_parse(source)
-    except GraphQLError as error:
-        return ExecutionResult(data=None, errors=[error])
+    Args:
+        span_attributes: Attributes that identify the query, such as the name of a stored query. The `type` and
+            `operation` attributes are read from the document and replace the ones given here.
 
-    if _has_expand_directive(_query_text(source)):
-        # The document of an @expand query is parsed again and changed on every run, so it would never match a cached one.
-        validation_errors = validate(schema, document)
-    else:
-        validation_errors = cached_validate(schema, document)
-    if validation_errors:
-        return ExecutionResult(data=None, errors=validation_errors)
+    """
+    with trace.get_tracer(__name__).start_as_current_span("execute_graphql") as span:
+        span.set_attributes(span_attributes or {})
 
-    # Execute
-    result = execute(
-        schema=schema,
-        document=document,
-        root_value=root_value,
-        context_value=context_value,
-        variable_values=variable_values,
-        operation_name=operation_name,
-        field_resolver=field_resolver,
-        type_resolver=type_resolver,
-        middleware=middleware,
-        execution_context_class=execution_context_class,
-        is_awaitable=is_awaitable,
-    )
+        # graphql-core stores the result on the schema object, so only the first call per schema does the work.
+        schema_validation_errors = validate_schema(schema)
+        if schema_validation_errors:
+            return ExecutionResult(data=None, errors=schema_validation_errors)
 
-    if isawaitable(result):
-        return await result
+        # Parse
+        try:
+            document = cached_parse(source)
+        except GraphQLError as error:
+            return ExecutionResult(data=None, errors=[error])
+        span.set_attributes(_operation_span_attributes(document=document, operation_name=operation_name))
 
-    return result
+        if _has_expand_directive(_query_text(source)):
+            # The document of an @expand query is parsed again and changed on every run, so it would never match a
+            # cached one.
+            validation_errors = validate(schema, document)
+        else:
+            validation_errors = cached_validate(schema, document)
+        if validation_errors:
+            return ExecutionResult(data=None, errors=validation_errors)
+
+        # Execute
+        result = execute(
+            schema=schema,
+            document=document,
+            root_value=root_value,
+            context_value=context_value,
+            variable_values=variable_values,
+            operation_name=operation_name,
+            field_resolver=field_resolver,
+            type_resolver=type_resolver,
+            middleware=middleware,
+            execution_context_class=execution_context_class,
+            is_awaitable=is_awaitable,
+        )
+
+        if isawaitable(result):
+            return await result
+
+        return result

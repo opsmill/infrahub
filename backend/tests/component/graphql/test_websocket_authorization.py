@@ -17,6 +17,7 @@ from infrahub.core.constants import AccountStatus, InfrahubKind, PermissionDecis
 from infrahub.core.node import Node
 from infrahub.graphql.api.endpoints import router
 from infrahub.graphql.app import subscription_tasks
+from tests.helpers.trace import recorded_spans
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
@@ -269,3 +270,28 @@ async def test_saved_query_subscription_ends_when_credentials_are_revoked(
         while "data" in payload:
             payload = json.loads((await outgoing.get())["text"])["payload"]
         assert payload["errors"][0]["message"] == expected_error
+
+
+async def test_saved_query_subscription_span_names_the_saved_query(
+    db: InfrahubDatabase, create_test_admin: Node, default_permission_backend: None
+) -> None:
+    saved_query = await Node.init(db=db, schema=InfrahubKind.GRAPHQLQUERY)
+    await saved_query.new(db=db, name="saved_query", query=TAG_QUERY)
+    await saved_query.save(db=db)
+
+    with recorded_spans() as exporter:
+        async with _websocket_messages(db=db, headers=[(b"x-infrahub-key", b"admin-security")]) as outgoing:
+            assert (await outgoing.get())["type"] == "websocket.accept"
+            message = await outgoing.get()
+        graphql_spans = [span for span in exporter.get_finished_spans() if span.name == "execute_graphql"]
+
+    assert json.loads(message["text"])["payload"] == {"data": {"query": {"BuiltinTag": {"edges": []}}}}
+    assert [dict(span.attributes or {}) for span in graphql_spans] == [
+        {
+            "type": "query",
+            "branch": "main",
+            "operation": "",
+            "name": "saved_query",
+            "query_id": saved_query.id,
+        }
+    ]

@@ -101,6 +101,7 @@ async def execute_query(
             root_value=None,
             variable_values=params,
             middleware=branch_status_middleware(analyzed_query.document),
+            span_attributes=labels,
         )
 
     data = extract_data(query_name=gql_query.name.value, result=result)
