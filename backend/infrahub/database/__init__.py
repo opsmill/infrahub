@@ -405,6 +405,24 @@ class InfrahubDatabase:
     async def close(self) -> None:
         await self._driver.close()
 
+    def get_query_runtime(self, name: str, type: QueryType | None) -> Neo4jRuntime:
+        """Return the runtime set for a query of this name and type, or `DEFAULT` when Neo4j selects the runtime."""
+        runtime = self.default_neo4j_runtime
+        if self.db_type != DatabaseType.NEO4J:
+            return runtime
+
+        query_config = self.queries_names_to_config.get(name, None)
+        if query_config and query_config.neo4j_runtime not in {Neo4jRuntime.DEFAULT, Neo4jRuntime.UNDEFINED}:
+            runtime = query_config.neo4j_runtime
+
+        if (
+            type != QueryType.READ
+            or runtime == Neo4jRuntime.UNDEFINED
+            or (self.is_transaction and runtime == Neo4jRuntime.PARALLEL)
+        ):
+            return Neo4jRuntime.DEFAULT
+        return runtime
+
     async def execute_query(
         self,
         query: str,
@@ -441,24 +459,13 @@ class InfrahubDatabase:
             if name:
                 span.set_attribute("query_name", name)
 
-            runtime = self.default_neo4j_runtime
+            runtime = self.get_query_runtime(name=name, type=type)
 
             if self.db_type == DatabaseType.NEO4J:
-                query_config = self.queries_names_to_config.get(name, None)
-
-                if query_config and query_config.neo4j_runtime not in {Neo4jRuntime.DEFAULT, Neo4jRuntime.UNDEFINED}:
-                    runtime = query_config.neo4j_runtime
-
-                if (
-                    type
-                    and type == QueryType.READ
-                    and runtime not in {Neo4jRuntime.DEFAULT, Neo4jRuntime.UNDEFINED}
-                    and not (self.is_transaction and runtime == Neo4jRuntime.PARALLEL)
-                ):
+                if runtime != Neo4jRuntime.DEFAULT:
                     query = f"CYPHER runtime = {runtime.value}\n" + query
-                else:
-                    runtime = Neo4jRuntime.DEFAULT
 
+                query_config = self.queries_names_to_config.get(name, None)
                 if query_config and query_config.profile_memory:
                     query = "PROFILE\n" + query
 
