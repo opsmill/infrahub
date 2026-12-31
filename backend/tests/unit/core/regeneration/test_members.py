@@ -9,7 +9,7 @@ from infrahub_sdk.node import InfrahubNode
 from infrahub_sdk.schema import NodeSchemaAPI, RelationshipSchemaAPI
 from infrahub_sdk.schema.main import RelationshipCardinality, RelationshipKind
 
-from infrahub.core.regeneration.members import map_subscriber_ids_by_member
+from infrahub.core.regeneration.members import get_subscriber_target_ids, map_subscriber_ids_by_member
 
 if TYPE_CHECKING:
     from infrahub_sdk import InfrahubClient
@@ -115,3 +115,13 @@ def test_map_subscriber_ids_by_member_skips_subscriber_whose_peer_has_no_id(
 
     assert result == {"member-live": "sub-live"}
     assert not caplog.text
+
+
+def test_get_subscriber_target_ids_reports_a_deleted_target_as_none(client: InfrahubClient) -> None:
+    subscribers = [
+        _subscriber(client, subscriber_id="sub-live", object_data=_member(client, member_id="member-live")),
+        _subscriber(client, subscriber_id="sub-unfetched", object_data={"node": {"id": "member-unfetched"}}),
+        _subscriber(client, subscriber_id="sub-orphan", object_data={"node": None}),
+    ]
+
+    assert get_subscriber_target_ids(existing_subscribers=subscribers) == {"member-live", "member-unfetched", None}

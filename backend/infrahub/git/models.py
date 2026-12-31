@@ -33,6 +33,7 @@ class GitRepoNode(BaseModel):
 class MemberFilter:
     member_ids: frozenset[str]
     limit_ids: frozenset[str]
+    excludes_every_member: bool
 
     def selects(self, *, member_id: str, artifact_id: str | None) -> bool:
         """Whether the member should have its artifact (re)generated.
@@ -42,6 +43,8 @@ class MemberFilter:
         only ever narrow to members that already have an artifact -- a member whose ``artifact_id``
         is ``None`` is skipped by a non-empty ``limit_ids``. An empty filter imposes no restriction.
         """
+        if self.excludes_every_member:
+            return False
         if self.member_ids and member_id not in self.member_ids:
             return False
         if self.limit_ids and artifact_id not in self.limit_ids:
@@ -63,26 +66,32 @@ class RequestArtifactDefinitionGenerate(BaseModel):
         default_factory=list,
         description="Member node ids to generate artifacts for; when populated, only these members are processed.",
     )
+    cleanup_only: bool = Field(
+        default=False,
+        description="Generate no artifact, and only delete the artifacts whose target is not a member of the target group",
+    )
     repository_id: str | None = Field(
         default=None,
         description="The ID of the repository that owns the transformation of the Artifact Definition",
     )
 
     @property
-    def evaluates_every_member(self) -> bool:
-        """Whether this request examines the definition's whole target group.
+    def deletes_stale_artifacts(self) -> bool:
+        """Whether this request also deletes the artifacts whose target is not a member of the target group.
 
-        A conclusion drawn from the absence of a member -- such as an existing artifact now being
-        orphaned -- only holds for a pass that looked at all of them. Either filter narrows the
-        pass, and a request narrowed by ``members`` leaves ``limit`` empty, so ``limit`` alone does
-        not tell the two apart.
+        ``members`` narrows which artifacts are generated, not which members the group is known to have, so
+        a request narrowed by it still deletes. ``limit`` names the only artifacts the request may touch.
         """
-        return not self.members and not self.limit
+        return not self.limit
 
     def get_member_filter(self) -> MemberFilter:
         """Return the filter that selects the members to (re)generate under this request's filters."""
         # Built per call and not cached on the model, so a copy with other filters never reads stale sets.
-        return MemberFilter(member_ids=frozenset(self.members), limit_ids=frozenset(self.limit))
+        return MemberFilter(
+            member_ids=frozenset(self.members),
+            limit_ids=frozenset(self.limit),
+            excludes_every_member=self.cleanup_only,
+        )
 
 
 class RequestArtifactGenerate(BaseModel):

@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from infrahub_sdk.exceptions import NodeNotFoundError
+from infrahub_sdk.node import RelatedNode
 
 if TYPE_CHECKING:
     import logging
@@ -35,6 +36,12 @@ def map_subscriber_ids_by_member(
             continue
         subscriber_by_member[member_id] = subscriber.id
     return subscriber_by_member
+
+
+def get_subscriber_target_ids(existing_subscribers: list[InfrahubNode]) -> frozenset[str | None]:
+    """Return the target id that each subscriber stores, None standing for a target that was deleted."""
+    targets = [subscriber.object for subscriber in existing_subscribers]
+    return frozenset(target.id for target in targets if isinstance(target, RelatedNode))
 
 
 def should_render_artifact(

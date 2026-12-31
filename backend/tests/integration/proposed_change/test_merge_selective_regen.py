@@ -691,7 +691,7 @@ class TestMemberDeletion(_MergeSelectiveRegenBase):
         await create_branch(branch_name=SOURCE_BRANCH, db=db)
         return {"device1_id": device1_id, "device2_id": device2.id}
 
-    async def test_deleting_a_member_does_not_break_selection(
+    async def test_deleting_a_member_only_requests_the_cleanup_of_its_artifact(
         self,
         dataset: dict[str, Any],
         default_branch: Branch,
@@ -699,17 +699,20 @@ class TestMemberDeletion(_MergeSelectiveRegenBase):
         memory_cache: MemoryCache,
         workflow_recorder: WorkflowRecorder,
     ) -> None:
-        """A deleted member is reconciled away without crashing the follow-up or being dispatched."""
+        """The artifact that the deleted member leaves is cleaned up, and the unchanged member is not regenerated."""
         await self._run_follow_up(
             default_branch=default_branch,
             admin_account=admin_account,
             memory_cache=memory_cache,
             diff_summary=self._device_diff(
-                target_branch=default_branch.name, device_id=dataset["device1_id"], action="DELETED"
+                target_branch=default_branch.name, device_id=dataset["device1_id"], action="REMOVED"
             ),
         )
-        for request in self._artifact_requests(workflow_recorder):
-            assert dataset["device1_id"] not in request.members
+        assert [
+            (request.artifact_definition_name, request.members, request.cleanup_only)
+            for request in self._artifact_requests(workflow_recorder)
+        ] == [("device-artifact", [], True)]
+        assert workflow_recorder.get_submit_calls_for(TRIGGER_ARTIFACT_DEFINITION_GENERATE) == []
 
 
 class TestConcurrentlyAddedMember(_MergeSelectiveRegenBase):

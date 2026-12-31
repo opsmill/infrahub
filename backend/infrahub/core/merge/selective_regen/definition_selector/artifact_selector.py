@@ -33,12 +33,15 @@ class ArtifactSelector(DefinitionSelectorBase[ProposedChangeArtifactDefinition, 
 
         An artifact selected from both the merge diff and a generator's output would otherwise be
         dispatched twice; an empty filter means "all members", so it subsumes any specific filter.
+        A cleanup-only request adds nothing to another request, which deletes the stale artifacts too.
         """
         consolidated: dict[str, RequestArtifactDefinitionGenerate] = {}
         for request in requests:
             merged = consolidated.get(request.artifact_definition_id)
-            if merged is None:
+            if merged is None or merged.cleanup_only:
                 consolidated[request.artifact_definition_id] = request
+                continue
+            if request.cleanup_only:
                 continue
             members = [] if not merged.members or not request.members else sorted({*merged.members, *request.members})
             limit = [] if not merged.limit or not request.limit else sorted({*merged.limit, *request.limit})
@@ -85,6 +88,12 @@ class ArtifactSelector(DefinitionSelectorBase[ProposedChangeArtifactDefinition, 
         return should_render_artifact(
             artifact_id=subscriber_id, regenerate_all_members=regenerate_all_members, impacted_artifacts=impacted
         )
+
+    def _build_cleanup_requests(
+        self, *, definition: ProposedChangeArtifactDefinition, target_branch: str
+    ) -> list[RequestArtifactDefinitionGenerate]:
+        request = self._build_request(definition=definition, target_branch=target_branch, members=[])
+        return [request.model_copy(update={"cleanup_only": True})]
 
     def _build_request(
         self, *, definition: ProposedChangeArtifactDefinition, target_branch: str, members: list[str]

@@ -223,7 +223,7 @@ class HeldRegenerationReleaser:
                     repository_id=repository_id,
                     item=item,
                     unnarrowed=artifacts[item.id],
-                    narrowing={"members", "limit"},
+                    narrowing={"members", "limit", "cleanup_only"},
                 )
                 for item in held.artifact_definitions
             ]

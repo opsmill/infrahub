@@ -8,6 +8,7 @@ from infrahub.core.merge.selective_regen.gate import DefinitionGate
 from infrahub.core.merge.selective_regen.impacted import ImpactedSubscriberResolver
 from infrahub.core.merge.selective_regen.models import (
     DefinitionModel,
+    ExistingSubscribers,
     GateResult,
     LoadedDefinition,
 )
@@ -108,8 +109,10 @@ class ForcingTemplateSelector[DefinitionT: DefinitionModel, RequestT](Definition
     async def load_definitions(self, *, target_branch: str) -> list[LoadedDefinition[DefinitionT]]:
         return [LoadedDefinition(definition=definition, group_id="grp-1") for definition in self._definitions]
 
-    async def _map_subscribers_by_member(self, *, definition: DefinitionT, target_branch: str) -> dict[str, str]:
-        return self._subscriber_by_member
+    async def _load_subscribers(self, *, definition: DefinitionT, target_branch: str) -> ExistingSubscribers:
+        return ExistingSubscribers(
+            by_member=self._subscriber_by_member, target_ids=frozenset(self._subscriber_by_member)
+        )
 
     async def _fetch_member_ids(self, *, definition: DefinitionT, target_branch: str) -> list[str]:
         return self._member_ids

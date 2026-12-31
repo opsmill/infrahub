@@ -11,13 +11,16 @@ NEW_MEMBER = "member-without-artifact"
 EXISTING_ARTIFACT = "artifact-1"
 
 
-def _request(*, members: list[str] | None = None, limit: list[str] | None = None) -> RequestArtifactDefinitionGenerate:
+def _request(
+    *, members: list[str] | None = None, limit: list[str] | None = None, cleanup_only: bool = False
+) -> RequestArtifactDefinitionGenerate:
     return RequestArtifactDefinitionGenerate(
         artifact_definition_id="ad1",
         artifact_definition_name="device-config",
         branch="main",
         members=members or [],
         limit=limit or [],
+        cleanup_only=cleanup_only,
     )
 
 
@@ -115,32 +118,47 @@ def test_selects_member(case: SelectCase) -> None:
     assert request.get_member_filter().selects(member_id=case.member_id, artifact_id=case.artifact_id) is case.expected
 
 
+@pytest.mark.parametrize("artifact_id", [EXISTING_ARTIFACT, None], ids=["existing_member", "new_member"])
+def test_a_cleanup_only_request_selects_no_member(artifact_id: str | None) -> None:
+    member_filter = _request(cleanup_only=True).get_member_filter()
+
+    assert member_filter.selects(member_id=EXISTING_MEMBER, artifact_id=artifact_id) is False
+
+
 @dataclass(frozen=True, kw_only=True)
-class EveryMemberCase:
+class StaleDeletionCase:
     name: str
     members: list[str]
     limit: list[str]
+    cleanup_only: bool
     expected: bool
 
 
-EVERY_MEMBER_CASES = [
-    EveryMemberCase(name="no_filter_evaluates_every_member", members=[], limit=[], expected=True),
-    EveryMemberCase(name="limit_filter_does_not", members=[], limit=[EXISTING_ARTIFACT], expected=False),
-    EveryMemberCase(name="members_filter_does_not", members=[EXISTING_MEMBER], limit=[], expected=False),
-    EveryMemberCase(name="both_filters_do_not", members=[EXISTING_MEMBER], limit=[EXISTING_ARTIFACT], expected=False),
+STALE_DELETION_CASES = [
+    StaleDeletionCase(name="no_filter_deletes", members=[], limit=[], cleanup_only=False, expected=True),
+    StaleDeletionCase(name="cleanup_only_deletes", members=[], limit=[], cleanup_only=True, expected=True),
+    StaleDeletionCase(
+        name="members_filter_deletes", members=[EXISTING_MEMBER], limit=[], cleanup_only=False, expected=True
+    ),
+    StaleDeletionCase(
+        name="limit_filter_does_not", members=[], limit=[EXISTING_ARTIFACT], cleanup_only=False, expected=False
+    ),
+    StaleDeletionCase(
+        name="both_filters_do_not",
+        members=[EXISTING_MEMBER],
+        limit=[EXISTING_ARTIFACT],
+        cleanup_only=False,
+        expected=False,
+    ),
 ]
 
 
-@pytest.mark.parametrize("case", EVERY_MEMBER_CASES, ids=lambda case: case.name)
-def test_evaluates_every_member(case: EveryMemberCase) -> None:
-    """Only an unfiltered pass looks at every member.
+@pytest.mark.parametrize("case", STALE_DELETION_CASES, ids=lambda case: case.name)
+def test_deletes_stale_artifacts(case: StaleDeletionCase) -> None:
+    """Only a request limited to given artifacts leaves the artifacts of former members in place."""
+    request = _request(members=case.members, limit=case.limit, cleanup_only=case.cleanup_only)
 
-    Deleting an artifact whose target left the group is sound only when the pass considered the
-    whole group; a pass narrowed by either filter has no standing to conclude anything about the
-    members it never examined. Reading the ``limit`` filter alone would call a ``members``-scoped
-    pass complete, because such a pass leaves ``limit`` empty.
-    """
-    assert _request(members=case.members, limit=case.limit).evaluates_every_member is case.expected
+    assert request.deletes_stale_artifacts is case.expected
 
 
 def test_members_filter_processes_a_new_member_the_limit_filter_would_drop() -> None:

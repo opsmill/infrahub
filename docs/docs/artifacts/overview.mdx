@@ -108,6 +108,8 @@ Which artifacts the task regenerates depends on the `INFRAHUB_SELECTIVE_EXECUTIO
 
 Infrahub also regenerates everything when it cannot build the selection, for example because the summary of the merge is not available. When it regenerates everything, Infrahub queues the Generators and the artifacts at the same time, so an artifact can be generated before a Generator writes the data the artifact reads.
 
+With either value, when the merge deleted a target or removed it from the target group, Infrahub deletes that target's artifact from the default branch.
+
 See [Configuration](../reference/configuration.mdx) for the setting. Each artifact is generated in its own task.
 
 Infrahub sends the `infrahub.branch.merged` and `infrahub.proposed_change.merged` events after it tries to queue the follow-up task. If queuing fails, Infrahub logs the failure and still sends both events. Receiving the events therefore does not mean that any artifact was selected or regenerated.
