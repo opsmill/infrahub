@@ -26,6 +26,9 @@ class FailingBranchDeleter:
         self.failing_branch_name = failing_branch_name
         self.attempted: list[str] = []
 
+    async def branch_exists(self, branch: Branch) -> bool:
+        return await self.deleter.branch_exists(branch=branch)
+
     async def delete(self, branch: Branch, user_id: str = SYSTEM_USER_ID) -> BranchDeleteResult:
         self.attempted.append(branch.name)
         if branch.name == self.failing_branch_name:
@@ -122,6 +125,25 @@ async def test_migration_075(db: InfrahubDatabase, default_branch: Branch, perso
     retrieved_on_main = await NodeManager.get_one(db=db, branch=default_branch, id=node_on_main.id)
     assert retrieved_on_main is not None
     assert retrieved_on_main.get_attribute("name").value == "node-on-main"
+
+
+async def test_migration_075_keeps_a_live_branch_with_the_name_of_an_unfinished_deletion(
+    db: InfrahubDatabase, default_branch: Branch, person_tag_schema: None
+) -> None:
+    """A user could create the branch again, because the unfinished deletion was hidden and could not be retried."""
+    stalled_branch = await create_branch(db=db, branch_name="created-again")
+    stalled_branch.status = BranchStatus.DELETING
+    await stalled_branch.save(db=db)
+    live_branch = await create_branch(db=db, branch_name="created-again")
+    node_on_live = await _add_tag(db=db, branch=live_branch, name="node-on-live-branch")
+
+    execution_result = await Migration075().execute(migration_input=MigrationInput(db=db))
+
+    assert not execution_result.errors
+    stored = await Branch.get_by_name(db=db, name=live_branch.name, ignore_deleting=False)
+    assert (stored.uuid, stored.status) == (live_branch.uuid, BranchStatus.OPEN)
+    retrieved = await NodeManager.get_one(db=db, branch=live_branch, id=node_on_live.id, raise_on_error=True)
+    assert retrieved.get_attribute("name").value == "node-on-live-branch"
 
 
 async def test_migration_075_no_deleting_branches(

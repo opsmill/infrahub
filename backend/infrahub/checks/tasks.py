@@ -23,7 +23,11 @@ if TYPE_CHECKING:
     from .models import CheckDefinitionRunSummary
 
 
-@flow(name="request-check-definition-run", flow_run_name="Run check definition {model.check_definition_id}")
+@flow(
+    name="request-check-definition-run",
+    flow_run_name="Run check definition {model.check_definition_id}",
+    persist_result=True,
+)
 async def request_check_definition_run(
     model: RequestCheckDefinitionRun, context: InfrahubContext
 ) -> CheckDefinitionRunSummary:

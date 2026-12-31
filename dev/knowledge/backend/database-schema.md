@@ -433,7 +433,7 @@ A `status="deleted"` edge is never re-opened, and it keeps `to: NULL`, with one 
 
 ### Branch Deletion
 
-Hard-deletes all edges on the branch and the `Branch` vertex.
+Hard-deletes all edges on the branch and the `Branch` vertex. The edges are found by branch name: see [Deletion of a branch](branch-status.md#deletion-of-a-branch).
 
 ### Edge Constraints
 

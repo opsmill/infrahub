@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from infrahub_sdk.protocols import CoreArtifact
 
 
-@flow(name="git-repository-check-artifact-create", flow_run_name="Check artifact creation")
+@flow(name="git-repository-check-artifact-create", flow_run_name="Check artifact creation", persist_result=True)
 async def create(model: CheckArtifactCreate) -> ValidatorConclusion:
     await add_tags(branches=[model.branch_name], nodes=[model.target_id])
 

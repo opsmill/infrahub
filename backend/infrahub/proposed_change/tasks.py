@@ -251,6 +251,7 @@ async def _merge_branch_for_proposed_change(
     # on_failure=[proposed_change_transition_open],
     # on_crashed=[proposed_change_transition_open],
     # on_cancellation=[proposed_change_transition_open],
+    persist_result=True,
 )
 async def merge_proposed_change(
     proposed_change_id: str,
@@ -355,22 +356,25 @@ async def merge_proposed_change(
     flow_run_name="Cancel all proposed change associated with branch {branch_name}",
     description="Cancel all Proposed change associated with a branch.",
 )
-async def cancel_proposed_changes_branch(branch_name: str) -> None:
+async def cancel_proposed_changes_branch(branch_name: str, created_before: str) -> None:
     await add_tags(branches=[branch_name])
 
     client = get_client()
 
+    # The name can belong to a new branch by now, whose proposed changes have to stay open.
     proposed_changed_opened = await client.filters(
         kind=CoreProposedChange,
         include=["id", "source_branch"],
         state__value=ProposedChangeState.OPEN.value,
         source_branch__value=branch_name,
+        node_metadata__created_at__before=created_before,
     )
     proposed_changed_closed = await client.filters(
         kind=CoreProposedChange,
         include=["id", "source_branch"],
         state__value=ProposedChangeState.CLOSED.value,
         source_branch__value=branch_name,
+        node_metadata__created_at__before=created_before,
     )
 
     for proposed_change in proposed_changed_opened + proposed_changed_closed:
@@ -1200,6 +1204,7 @@ async def _validate_artifacts_generation(model: RequestArtifactDefinitionCheck, 
 @flow(
     name="run-generator-as-check",
     flow_run_name="Execute Generator {model.generator_definition.definition_name} for {model.target_name}",
+    persist_result=True,
 )
 async def run_generator_as_check(model: RunGeneratorAsCheckModel, context: InfrahubContext) -> ValidatorConclusion:
     await add_tags(branches=[model.branch_name], nodes=[model.proposed_change], db_change=True)

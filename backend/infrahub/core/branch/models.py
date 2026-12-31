@@ -143,6 +143,12 @@ class Branch(StandardNode):
 
     @classmethod
     async def get_by_name(cls, name: str, db: InfrahubDatabase, ignore_deleting: bool = True) -> Branch:
+        """Return the branch with this name, and prefer a live branch over one whose deletion has not finished.
+
+        Raises:
+            BranchNotFoundError: When no branch has the name.
+
+        """
         query = """
         MATCH (n:Branch)
         WHERE n.name = $name
@@ -160,7 +166,8 @@ class Branch(StandardNode):
         if len(results) == 0:
             raise BranchNotFoundError(identifier=name)
 
-        return cls.from_db(results[0].values()[0])
+        branches = [cls.from_db(result.values()[0]) for result in results]
+        return next((branch for branch in branches if branch.status != BranchStatus.DELETING), branches[0])
 
     @classmethod
     async def get_list(
