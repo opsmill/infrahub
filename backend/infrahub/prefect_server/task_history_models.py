@@ -1,8 +1,10 @@
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from enum import StrEnum
 from typing import assert_never
 
 from pydantic import BaseModel, ConfigDict, Field
+
+from .constants import MAXIMUM_RETENTION, MINIMUM_RETENTION
 
 # Counting stops here, so the count of old runs stays fast on a task history of millions of runs.
 OLD_RUNS_COUNT_LIMIT = 100_000
@@ -40,6 +42,16 @@ class CleanupRequest(BaseModel):
     rewrite: CleanupRewrite = Field(
         default=CleanupRewrite.NEVER, description="Whether to rewrite tables after the deletes"
     )
+    days_to_keep: int | None = Field(
+        default=None,
+        strict=True,
+        ge=MINIMUM_RETENTION.days,
+        le=MAXIMUM_RETENTION.days,
+        description="Keep this many days of finished runs for this cleanup only",
+    )
+    confirm_shorter_retention: bool = Field(
+        default=False, strict=True, description="Allow this cleanup to delete runs the configured retention would keep"
+    )
 
 
 class CleanupJob(BaseModel):
@@ -49,6 +61,8 @@ class CleanupJob(BaseModel):
         description="Whether to rewrite tables after the deletes, raised by a request for a stronger mode while it runs"
     )
     cutoff: datetime = Field(description="Runs that ended before this time are deleted")
+    # Requests for the same retention can share a running job even when they arrive at different times.
+    retention: timedelta | None = Field(default=None, exclude=True)
     deleted_runs: int = 0
     current_day: date | None = Field(default=None, description="Day of end times being deleted")
     size_before: int | None = Field(

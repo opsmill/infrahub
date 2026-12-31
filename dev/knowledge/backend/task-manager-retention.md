@@ -21,7 +21,7 @@ database: it sets Prefect settings, deletes rows in Prefect's existing tables, a
 | `task_manager.distributed` is true, or `PREFECT__SERVER_WEBSERVER_ONLY` is set | The task manager logs at INFO that this process does not run Prefect's background services and names `infrahub tasks background-services` |
 | Every hour with the default cleanup settings | Prefect deletes finished top-level runs older than `task_history` with their logs and artifacts, events older than `activity_log`, and listed Prefect event types older than `prefect_own_events`. Each pass that deletes records writes a `Database vacuum:` line to the log |
 | A Prefect event type is missing from `PREFECT_EVENT_TYPES` | It is kept for `activity_log`: it costs disk, and no Infrahub event is ever deleted early |
-| `infrahub tasks flush flow-runs [--rewrite]` | Runs the cleanup job in the task manager with the rewrite mode `never`, or `if_freed` with `--rewrite`, and prints the runs deleted and the tables rewritten, left as mostly live, still locked, stopped at the time limit and failed with a database error; the task manager refuses it with `403`, and the CLI exits 1, when Prefect's vacuum switch does not turn on `flow_runs` |
+| `infrahub tasks flush flow-runs [--days-to-keep N] [--rewrite]` | Runs the cleanup job in the task manager with the rewrite mode `never`, or `if_freed` with `--rewrite`, and prints the runs deleted and the tables rewritten, left as mostly live, still locked, stopped at the time limit and failed with a database error; the task manager refuses it with `403`, and the CLI exits 1, when Prefect's vacuum switch does not turn on `flow_runs` |
 | `infrahub upgrade` | On PostgreSQL, the task manager step prints the task history size and the count of old runs from `GET /infrahub/task-history/size`, with the reason when Prefect's vacuum switch keeps old task runs, or why it has no size when the size does not come within 10 s. In its last step, after the branch rebase, it runs the cleanup of `flush flow-runs --rewrite` when the task manager reported at least 100,000 old runs, and otherwise prints why it skipped; a cleanup that fails or cannot start never fails the upgrade; see the upgrade cleanup in [Task history cleanup job](#task-history-cleanup-job) |
 | The task manager has no cleanup route (an older release) | `flush flow-runs` prints that the cleanup is not provided, deletes nothing and exits 1; the upgrade reads no size from it, so it skips its cleanup and prints the command |
 | A retention is lowered | The next hourly run deletes the older records; disk space returns only with `flush flow-runs --rewrite`, which rewrites each task history and activity log table that is mostly free space |
@@ -60,7 +60,11 @@ prefix. `prefect_plugin/variables.py` turns it into Prefect variables with
 - Durations are written in days (`P30D`), never in months or years, whose length differs between ISO
   8601 readers.
 - The cleanup job takes its cutoff from Prefect's `server.services.db_vacuum.retention_period` inside
-  the task manager. The configuration of the process that runs the CLI never sets the cutoff.
+  the task manager by default. Only a manual cleanup can override it with `--days-to-keep` (1 to 365).
+  The task manager checks its effective retention before starting. If the override would delete more
+  history, it returns `428` and the CLI asks for confirmation before retrying. A job that this replica
+  already runs with the same retention is returned without asking again. This leaves hourly and
+  upgrade cleanup unchanged.
 - Keep the defaults in `TaskManagerRetentionSettings`. Both processes use the installed edition
   to select the [activity log retention](../../../docs/docs/deploy-manage/run-observe/activity-log.mdx#retention)
   (7 days in Community, 30 in Enterprise). Task history defaults to 30 days and internal events to
@@ -157,7 +161,8 @@ flow-run vacuum took 1 hour 50 minutes to delete the backlog.
   behind and keeps one connection of the cleanup's pool until the server answers or the connection
   drops, and the task manager logs when it ends. A connection pooler in transaction mode can run
   the check on a session other than the one that took the lock, so the job stops there. The same
-  replica returns its running job and raises its mode to a stronger request's (`never` < `if_freed`). The job decides about the rewrite once its deletes end,
+  replica returns its running job only for the same retention period. A different period gets `409`
+  and the client retries after a wait. A matching request can raise the running job's rewrite mode (`never` < `if_freed`). The job decides about the rewrite once its deletes end,
   decides again when `if_freed` arrives after a decision with `never`, and never rewrites twice. The mode change and the job's final check take the registry's
   start lock, so a request either reaches the job before that check or starts a new job.
 - **State in memory**: each process retains the 100 most recent jobs, including the running job.
@@ -205,7 +210,7 @@ flow-run vacuum took 1 hour 50 minutes to delete the backlog.
   `test_the_cleanup_threshold_can_be_reached_by_the_count_of_old_runs` fails. The upgrade's client
   gives up 2 minutes after it last saw a job (`UPGRADE_CLEANUP_GIVE_UP_AFTER`), so a cleanup that
   runs on another replica (`409`) finishes there without the upgrade, while a job already running on
-  the same replica is followed to its end. A cleanup that fails, is refused, cannot reach the task
+  the same replica with the configured retention is followed to its end. A cleanup that fails, is refused, cannot reach the task
   manager or gives up waiting prints the error, and for a failed job what was deleted, then this
   line, and the upgrade still ends with `Upgrade complete`:
 

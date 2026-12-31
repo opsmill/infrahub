@@ -13,7 +13,13 @@ from prefect.exceptions import PrefectHTTPStatusError
 from pydantic import BaseModel, ValidationError
 
 from infrahub.exceptions import Error
-from infrahub.prefect_server.task_history_models import CleanupJob, CleanupJobState, CleanupRewrite, TaskHistorySize
+from infrahub.prefect_server.task_history_models import (
+    CleanupJob,
+    CleanupJobState,
+    CleanupRequest,
+    CleanupRewrite,
+    TaskHistorySize,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -41,7 +47,7 @@ class CleanupWait(StrEnum):
     def reason(self) -> str:
         match self:
             case CleanupWait.RUNNING_ELSEWHERE:
-                reason = "the task manager answered that a cleanup runs elsewhere"
+                reason = "another cleanup holds the lock"
             case CleanupWait.UNKNOWN:
                 reason = (
                     "the task manager that answered does not hold the cleanup, "
@@ -88,6 +94,10 @@ class TaskHistoryCleanupFailedError(TaskHistoryCleanupError):
         super().__init__(message=cleanup.job.error or f"The cleanup {cleanup.job.id} failed")
 
 
+class _ConfirmationRequiredError(TaskHistoryCleanupError):
+    """The task manager needs explicit confirmation before applying a shorter retention."""
+
+
 class _ErrorAnswer(BaseModel):
     detail: str
 
@@ -101,27 +111,32 @@ async def run_task_history_cleanup(
     give_up_after: timedelta = GIVE_UP_AFTER,
     clock: Callable[[], float] = time.monotonic,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    days_to_keep: int | None = None,
+    confirm: Callable[[str], bool] | None = None,
 ) -> FollowedCleanup | None:
     """Run a task history cleanup in the task manager to its end, or return None when the task manager does not provide it.
 
-    A cleanup already running in the task manager is followed instead, the task manager raising its rewrite to the
-    one asked for when that is stronger. A cleanup that runs elsewhere, that the task manager no longer knows, or
-    that the task manager cannot be reached about once it answered, directly or through a proxy that answers 502,
-    503 or 504, is started again after a wait; the days it already deleted stay deleted, and the runs it deleted until
-    the client last saw it are counted with the next cleanup's. Progress is reported each time the day or the number
-    of deleted runs changes, and a wait when it starts, when its reason changes, and when it starts again after a
-    cleanup showed.
+    Only a cleanup with the same retention can be followed. A shorter retention needs confirmation from the
+    caller before the server starts the job. The event loop is blocked while `confirm` runs. The task manager
+    raises the rewrite to the one asked for when that is stronger. The client waits and retries if another cleanup
+    holds the lock, the task manager loses the job or it becomes unreachable after answering, including through a
+    proxy that answers 502, 503 or 504. Committed deletes remain in effect. The last known count for each lost job
+    is included in the next cleanup's total.
+    Report progress when the day or the number of deleted runs changes. Report a wait when it starts,
+    when its reason changes, and when it resumes after the task manager returned a job.
 
     Raises:
         TaskHistoryCleanupFailedError: When the cleanup fails in the task manager.
+        _ConfirmationRequiredError: When the task manager requests confirmation unexpectedly or no callback was given.
         TaskHistoryCleanupError: When the task manager refuses the cleanup, with its reason, shows no cleanup for
             `give_up_after`, naming the reason of the last wait, or answers a start or a read with a body that holds
             no cleanup.
         httpx.TransportError: When the task manager cannot be reached to start the cleanup.
-        PrefectHTTPStatusError: When the task manager answers with an error other than 403, 404 or 409, except a 502,
-            503 or 504 once it answered.
+        PrefectHTTPStatusError: When the task manager answers with an error other than 403, 404, 409 or a 428 on
+            start, except a 502, 503 or 504 once it answered.
 
     """
+    body = CleanupRequest(rewrite=rewrite, days_to_keep=days_to_keep)
     job: CleanupJob | None = None
     deleted_by_job: dict[str, int] = {}
     answered = False
@@ -130,12 +145,24 @@ async def run_task_history_cleanup(
     last_seen = clock()
     while True:
         request = (
-            client._client.post(CLEANUP_PATH, json={"rewrite": rewrite.value})
+            client._client.post(CLEANUP_PATH, json=body.model_dump(mode="json", exclude_none=True, exclude_unset=True))
             if (posted := job is None)
             else client._client.get(f"{CLEANUP_PATH}/{job.id}")
         )
         try:
             answer = await _answer(request=request, posted=posted)
+        except _ConfirmationRequiredError as exc:
+            if days_to_keep is None or body.confirm_shorter_retention or confirm is None:
+                raise
+            if not confirm(exc.message):
+                raise TaskHistoryCleanupError(
+                    message="Shorter retention was not confirmed, so this command started no cleanup"
+                ) from exc
+            body.confirm_shorter_retention = True
+            # The task manager answered. A lost response to the confirmed start may leave a running cleanup.
+            answered = True
+            last_seen = clock()
+            continue
         except (httpx.TransportError, PrefectHTTPStatusError) as exc:
             unreachable = isinstance(exc, httpx.TransportError) or exc.response.status_code in UNREACHABLE_STATUSES
             # Unreachable after it answered is a restart, which loses the cleanup as an unknown one does.
@@ -190,9 +217,10 @@ async def _answer(request: Awaitable[httpx.Response], posted: bool) -> CleanupJo
     """Return the cleanup in the task manager's answer, why it holds none, or None when it does not provide the cleanup.
 
     Raises:
+        _ConfirmationRequiredError: When the task manager asks for confirmation of a shorter retention.
         TaskHistoryCleanupError: When the task manager refuses the cleanup, with its reason, or answers with a body
             that holds no cleanup.
-        PrefectHTTPStatusError: When the task manager answers with an error other than 403, 404 or 409.
+        PrefectHTTPStatusError: When the task manager answers with an error other than 403, 404, 409 or a 428 on start.
 
     """
     try:
@@ -201,6 +229,12 @@ async def _answer(request: Awaitable[httpx.Response], posted: bool) -> CleanupJo
         match exc.response.status_code:
             case HTTPStatus.FORBIDDEN:
                 raise TaskHistoryCleanupError(message=_refusal(response=exc.response)) from exc
+            case HTTPStatus.PRECONDITION_REQUIRED if posted:
+                try:
+                    prompt = _ErrorAnswer.model_validate_json(exc.response.content).detail
+                except ValidationError:
+                    raise TaskHistoryCleanupError(message="The task manager returned no confirmation prompt.") from exc
+                raise _ConfirmationRequiredError(message=prompt) from exc
             case HTTPStatus.CONFLICT:
                 return CleanupWait.RUNNING_ELSEWHERE
             case HTTPStatus.NOT_FOUND:

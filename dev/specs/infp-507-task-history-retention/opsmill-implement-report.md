@@ -354,3 +354,7 @@ This entry supersedes:
   until, and at least 180 days before until; a query by ids or parent__ids has no default start".
 
 The body above is kept as written.
+
+## Erratum for 30 December 2026
+
+The standalone tool in T063 keeps its legacy behavior on 1.12. On 1.13 it directs operators to the native command and exits without deleting runs. The native command accepts `--days-to-keep` for one cleanup and asks for confirmation if the period is shorter than the configured retention.

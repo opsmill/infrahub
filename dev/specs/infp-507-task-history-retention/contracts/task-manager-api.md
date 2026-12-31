@@ -18,10 +18,11 @@ Response `202`:
 {"id": "<job id>", "state": "running", "rewrite": "never", "cutoff": "2026-09-04T00:00:00Z", "deleted_runs": 0, "current_day": null, "size_before": null, "size_after": null, "rewritten": [], "mostly_live": [], "not_rewritten": [], "timed_out": [], "failed": [], "error": null}
 ```
 
-- Starts a cleanup job in the task manager, or returns the running job if this replica runs one. A request whose `rewrite` is stronger than the running job's (`never` < `if_freed`) raises the job's to it; a weaker or equal one changes nothing. The response shows the job's `rewrite` after the request.
-- Response `409` `{"detail": "a cleanup is running elsewhere"}` when another replica holds the cleanup lock.
+- Starts a cleanup job in the task manager, or returns the running job if this replica runs one with the same retention period. A request whose `rewrite` is stronger than the running job's (`never` < `if_freed`) raises the job's to it; a weaker or equal one changes nothing. The response shows the job's `rewrite` after the request.
+- Response `409` `{"detail": "another cleanup holds the lock"}` when another replica holds the cleanup lock or the local job uses a different retention period.
 - Response `403` `{"detail": "Old task runs are not deleted, because PREFECT_SERVER_SERVICES_DB_VACUUM_ENABLED does not turn on flow_runs"}` when the vacuum switch, as Prefect parses it, does not turn on `flow_runs`, so Prefect's own cleanup deletes no old task runs. For a vacuum type that Prefect does not accept, the detail is `Old task runs are not deleted, because PREFECT_SERVER_SERVICES_DB_VACUUM_ENABLED is not valid: <Prefect's error>`. No job starts and no lock is taken.
-- The only input is `rewrite`; any other field is refused with `422`. The cutoff is now minus the task history retention read from the task manager's own configuration; nothing about the cutoff is taken from the request.
+- Optional `days_to_keep` (1 to 365 whole days) replaces the effective retention for this job only. The task manager subtracts the period from its current time. Invalid values and unknown fields return `422`.
+- A shorter period returns `428` with a confirmation prompt before taking the lock, unless this replica already runs a job with that period, which it returns instead. The CLI resubmits the same request with `confirm_shorter_retention: true` only after confirmation.
 - No authentication, like Infrahub's existing task-manager route and Prefect's own API; this is a recorded constitution deviation (see plan.md).
 
 ## `GET /infrahub/task-history/cleanup/{id}`

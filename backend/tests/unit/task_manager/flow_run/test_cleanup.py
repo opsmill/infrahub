@@ -345,7 +345,7 @@ async def test_waiting_for_a_cleanup_gives_up_when_the_task_manager_never_shows_
         TaskHistoryCleanupError,
         match=(
             r"^Gave up after 10 seconds without a cleanup to follow, "
-            r"when the task manager answered that a cleanup runs elsewhere$"
+            r"when another cleanup holds the lock$"
         ),
     ):
         await _run(task_manager=task_manager, clock=clock, reports=reports, give_up_after=timedelta(seconds=10))
@@ -429,10 +429,7 @@ LAST_WAIT_CASES: list[LastWaitCase] = [
         name="running_elsewhere_after_being_unreachable",
         responses=[started(), unreachable(), unreachable(), unreachable(), unreachable(), running_elsewhere()],
         give_up_after=timedelta(seconds=10),
-        expected_error=(
-            "Gave up after 10 seconds without a cleanup to follow, "
-            "when the task manager answered that a cleanup runs elsewhere"
-        ),
+        expected_error=("Gave up after 10 seconds without a cleanup to follow, when another cleanup holds the lock"),
         expected_waits=[CleanupWait.UNREACHABLE, CleanupWait.RUNNING_ELSEWHERE],
         expected_requests=[
             RecordedRequest(method="POST", path=CLEANUP_PATH, body={"rewrite": "never"}),

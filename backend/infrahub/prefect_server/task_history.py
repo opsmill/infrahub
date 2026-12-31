@@ -645,20 +645,30 @@ class CleanupJobs:
     def get(self, job_id: str) -> CleanupJob | None:
         return self._jobs.get(job_id)
 
+    async def join(self, retention: timedelta, rewrite: CleanupRewrite) -> CleanupJob | None:
+        """Return the job running in this process if it has this retention, raising its rewrite to a stronger one."""
+        async with self._starting:
+            return self._join_running(retention=retention, rewrite=rewrite)
+
+    def _join_running(self, retention: timedelta | None, rewrite: CleanupRewrite) -> CleanupJob | None:
+        if self._running is None or self._running.retention != retention:
+            return None
+        if rewrite.strength > self._running.rewrite.strength:
+            self._running.rewrite = rewrite
+        return self._running
+
     async def start(self, job: CleanupJob, lock: CleanupLock, cleanup: TaskHistoryCleanup) -> CleanupJob | None:
         """Start the job in the background, unless a job already runs in this process or the lock is held elsewhere.
 
-        A job already running takes the job's rewrite mode when that one is stronger.
+        Only requests with the same retention share a job and take the stronger rewrite mode.
 
         Returns:
-            The job running in this process, or None when another task manager holds the lock.
+            The matching job, or None while a different cleanup holds the lock.
 
         """
         async with self._starting:
             if self._running is not None:
-                if job.rewrite.strength > self._running.rewrite.strength:
-                    self._running.rewrite = job.rewrite
-                return self._running
+                return self._join_running(retention=job.retention, rewrite=job.rewrite)
             if not await lock.try_acquire():
                 return None
             self._jobs[job.id] = job
@@ -827,13 +837,14 @@ async def start_cleanup(
     lock: Annotated[CleanupLock, Depends(get_cleanup_lock)],
     cleanup: Annotated[TaskHistoryCleanup, Depends(build_task_history_cleanup)],
 ) -> CleanupJob:
-    """Start deleting the task history older than the task manager's retention, or return the cleanup already running.
+    """Start a task history cleanup or follow a running cleanup with the same retention.
 
-    A cleanup already running takes the rewrite asked for when that one is stronger than its own.
+    A cleanup already running takes the rewrite asked for when that one is stronger than its own. Following it
+    needs no confirmation, because its retention was confirmed when it started.
 
     Raises:
-        HTTPException: 403 when Prefect's vacuum switch keeps old task runs, and 409 when another task manager runs a
-            cleanup.
+        HTTPException: 403 when task run deletion is off, 428 for an unconfirmed shorter retention that no running
+            cleanup has, or 409 when a different cleanup holds the lock.
 
     """
     vacuum = get_current_settings().server.services.db_vacuum
@@ -841,15 +852,30 @@ async def start_cleanup(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN, detail=f"Old task runs are not deleted, because {deletion_off}"
         )
+    retention = vacuum.retention_period
+    if body.days_to_keep is not None:
+        retention = timedelta(days=body.days_to_keep)
+        if (running := await jobs.join(retention=retention, rewrite=body.rewrite)) is not None:
+            return running
+        if retention < vacuum.retention_period and not body.confirm_shorter_retention:
+            raise HTTPException(
+                status_code=status.HTTP_428_PRECONDITION_REQUIRED,
+                detail=(
+                    f"The task manager keeps {str(vacuum.retention_period).removesuffix(', 0:00:00')}. "
+                    f"Permanently delete finished runs older than {body.days_to_keep} "
+                    f"{'day' if body.days_to_keep == 1 else 'days'}, including their logs and artifacts?"
+                ),
+            )
     job = CleanupJob(
         id=uuid4().hex,
         state=CleanupJobState.RUNNING,
         rewrite=body.rewrite,
-        cutoff=datetime.now(UTC) - vacuum.retention_period,
+        retention=retention,
+        cutoff=datetime.now(UTC) - retention,
     )
     started = await jobs.start(job=job, lock=lock, cleanup=cleanup)
     if started is None:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="a cleanup is running elsewhere")
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="another cleanup holds the lock")
     return started
 
 

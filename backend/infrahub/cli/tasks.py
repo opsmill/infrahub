@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import signal
 from dataclasses import dataclass
 from datetime import UTC, timedelta
 from typing import TYPE_CHECKING
@@ -17,6 +18,7 @@ from rich.filesize import decimal
 from infrahub import config
 from infrahub.core.migrations.shared import get_migration_console
 from infrahub.prefect_server.app import log_task_manager_settings
+from infrahub.prefect_server.constants import MAXIMUM_RETENTION, MINIMUM_RETENTION
 from infrahub.prefect_server.task_history_models import CleanupJob, CleanupRewrite, TaskHistorySize
 from infrahub.services.adapters.workflow.worker import WorkflowWorkerExecution
 from infrahub.task_manager.flow_run.cleanup import (
@@ -236,12 +238,24 @@ def _old_runs(measured: TaskHistorySize) -> str:
     return f"{measured.old_runs:,} run" if measured.old_runs == 1 else f"{measured.old_runs:,} runs"
 
 
+def _confirm(message: str) -> bool:
+    """Ask for confirmation from within the event loop, where one Ctrl+C still ends the command."""
+    # asyncio's handler only cancels the task on the first Ctrl+C, which has no effect while the prompt blocks the loop.
+    previous_handler = signal.signal(signal.SIGINT, signal.default_int_handler)
+    try:
+        return typer.confirm(message)
+    finally:
+        signal.signal(signal.SIGINT, previous_handler)
+
+
 async def flush_old_flow_runs(
     client: PrefectClient,
     rewrite: bool,
     console: Console,
     poll_interval: timedelta = POLL_INTERVAL,
     give_up_after: timedelta = GIVE_UP_AFTER,
+    days_to_keep: int | None = None,
+    confirm: Callable[[str], bool] = _confirm,
 ) -> int:
     """Delete the finished runs older than the task history retention, printing the progress, waits and outcome.
 
@@ -257,6 +271,8 @@ async def flush_old_flow_runs(
             on_wait=lambda wait: console.log(f"Waiting to start the cleanup, because {wait.reason}"),
             poll_interval=poll_interval,
             give_up_after=give_up_after,
+            days_to_keep=days_to_keep,
+            confirm=confirm,
         )
     except TaskHistoryCleanupFailedError as exc:
         console.log(f"{ERROR_BADGE} {exc.message}")
@@ -339,6 +355,13 @@ def _summary_lines(cleanup: FollowedCleanup) -> list[str]:
 async def flow_runs(
     ctx: typer.Context,  # noqa: ARG001
     config_file: str = typer.Argument("infrahub.toml", envvar="INFRAHUB_CONFIG"),
+    days_to_keep: int | None = typer.Option(
+        None,
+        "--days-to-keep",
+        min=MINIMUM_RETENTION.days,
+        max=MAXIMUM_RETENTION.days,
+        help="Override retention for this cleanup only. A shorter period requires confirmation.",
+    ),
     rewrite: bool = typer.Option(
         False,
         "--rewrite",
@@ -362,7 +385,9 @@ async def flow_runs(
     config.load_and_exit(config_file_name=config_file)
 
     async with get_client(sync_client=False) as client:
-        exit_code = await flush_old_flow_runs(client=client, rewrite=rewrite, console=get_migration_console())
+        exit_code = await flush_old_flow_runs(
+            client=client, rewrite=rewrite, console=get_migration_console(), days_to_keep=days_to_keep
+        )
     if exit_code:
         raise typer.Exit(exit_code)
 

@@ -73,6 +73,8 @@ def unloaded_task_manager_retention(monkeypatch: pytest.MonkeyPatch, directory: 
             monkeypatch.delenv(name)
     monkeypatch.setenv("INFRAHUB_CONFIG", str(directory / "absent.toml"))
     monkeypatch.setenv("PREFECT_PROFILES_PATH", str(directory / "profiles.toml"))
+    # Prefect also caches the vacuum settings that the component harness disabled at import time.
+    prefect.context.refresh_global_settings_context()
     cleanup_log = logging.getLogger(PREFECT_CLEANUP_LOGGER)
     cleanup_log_level = cleanup_log.level
     plugins_log = logging.getLogger(PREFECT_PLUGINS_LOGGER)

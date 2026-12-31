@@ -84,7 +84,9 @@ Restart the Infrahub containers and check the startup log of the task manager fo
 
 ### Delete old task runs and get disk space back
 
-To delete expired runs immediately, run `infrahub tasks flush flow-runs`. The task manager uses its current retention and reports progress by the day the runs finished. If you interrupt the command, the task manager continues the cleanup. Run the command again to follow the current cleanup or resume from the oldest remaining run.
+To delete expired runs immediately, run `infrahub tasks flush flow-runs`. The task manager uses its current retention and reports progress by the day the runs finished. If you interrupt the command, the task manager continues the cleanup. Run the command again with the same retention to follow the current cleanup or resume from the oldest remaining run.
+
+For a one-time cleanup, run `infrahub tasks flush flow-runs --days-to-keep 7` to delete runs that finished more than seven days ago, including their logs and artifacts. Choose 1 to 365 whole days. If you choose a shorter period than the task manager uses, the command asks for confirmation. Hourly cleanup and upgrades still use the configured retention.
 
 PostgreSQL reuses the space of deleted rows. To return space to the operating system after deleting a backlog or lowering a retention, add `--rewrite`. If you lowered the activity log retention, wait for the background services to delete the expired events first. **The command also deletes expired task runs.**
 
