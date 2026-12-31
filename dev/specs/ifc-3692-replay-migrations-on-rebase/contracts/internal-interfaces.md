@@ -205,6 +205,9 @@ class StepSchemaSaver(Protocol):
 - `_migrate` moves to a class of its own, a step migrator, which holds `migration_runner`. The
   runner uses it for a step that does not save the schema, and the rebase's saver uses it after
   its write.
+- The merge builds its migration runner with `MigrationExecutor.WORKFLOW`. The rebase builds its
+  own with `MigrationExecutor.DIRECT`, as PR 3 does for the combined calculation, so that the
+  migrations of a step stop with the rebase and run in the upgrade command.
 
 ### `core/merge/schema_step_applier.py::MergeSchemaStepApplier`
 
@@ -282,9 +285,9 @@ What differs, and what carries it:
 
   The merge passes the diff merger, which has both already; its attribute `merge_started`
   is renamed to `has_started`. The rebase passes a reverter that
-  runs the restore pass, then `core/rollback.py::GraphRollbacker` at the step timestamps on the
-  branch and the global branch, then at the rebase time on the global branch only
-  ([../research.md](../research.md), R7).
+  runs `core/rollback.py::GraphRollbacker` at the step timestamps on the branch and the global
+  branch, then the restore pass, then `GraphRollbacker` at the rebase time on the global branch
+  only ([../research.md](../research.md), R7).
 - **The branch whose schema is realigned.** Today `destination_branch`. It becomes the target
   branch, as in the step applier.
 - **The state that is restored last.** Today the source branch gets its `branched_from` and
@@ -298,17 +301,18 @@ What differs, and what carries it:
   The merge passes today's code. The rebase restores `branched_from`, the status from
   `status_before_rebase`, and clears the two properties of the branch.
 - `PreMergeState` holds what both need: the time of the capture, the `schema_changed_at` of the
-  target branch and the `branched_from` of the source branch.
+  target branch and the `branched_from` of the source branch. `source_branched_from` is a required
+  `str`. For a rebase it holds the `branched_from` of the rebased branch.
 
 ### `core/schema_change/staging/apply_state.py::StagedApplyStateReader`
 
-Its `read(branch, running_apply_started_at, now)` decides from three inputs: when the work
+Its `read(*, branch, operation_started_at, now)` decides from three inputs: when the work
 started, the grace period, and whether the worker named in the token of a lock is active. Only the
 lock namespace is fixed in the class.
 
 - The lock namespace becomes a constructor value. The staged apply passes its namespace, and the
   rebase passes its own.
-- The rebase calls it with `rebase_started_at` of the branch.
+- `RebaseGate` calls it with `rebase_started_at` of the branch.
 - The states `NONE`, `RUNNING`, `STOPPED` and `STOPPED_WITHOUT_LOCK` apply to a rebase as they
   are. A rebase never reads `LEFT_RUNNING`, which the reader does not return. The texts of
   `describe_unfinished_apply` stay with the staged apply.
@@ -355,40 +359,103 @@ the edges of one branch.
 
 ```python
 class RebaseOrchestrator:
-    async def rebase(self, *, branch: Branch, context: InfrahubContext, user_id: str) -> RebaseResult: ...
+    async def rebase(self, *, context: InfrahubContext, user_id: str) -> RebaseResult: ...
 ```
 
-- `RebaseResult` holds the rebase time, the application ID or none, and what the rebase changed
-  in the schema of the branch, which the flow needs for its events.
-- Collaborators: the rebase lock, the state reader, the ender of stopped rebases, the branch
-  state store, the diff updater, the gate, the graph rebaser, the step applier, the rollback
-  handler.
+- The branch and the default branch are constructor values.
+- `RebaseResult` holds `rebase_at`, `previous_branched_from`, `branch_diff` (the changes of the
+  branch from before the rebase, or none when no event is sent) and `migrations`. The flow builds the
+  events from them. PR 4 replaces `migrations` by the application ID or none, and by what the rebase
+  changed in the schema of the branch.
+- Collaborators of PR 3: the gate of the staged apply, `RebaseGate`, `RebaseLocker`, the ender of
+  stopped rebases, `StaleLockCleaner`, the lock registry, the diff locker, the branch state store, the
+  refresh announcer, `BranchDiffUpdateRequester`, the reader of the changes of the branch, the
+  conflict checker, the schema rebaser, the graph rebaser, `BranchedFromMover`, the rollback handler,
+  a clock and a logger.
+- PR 4 adds the gate of the merge and the step applier, and removes the conflict checker and the
+  schema rebaser.
+
+### `RebaseGate` (`gate.py`)
+
+The one class that tells whether a rebase of a branch runs or stopped, and that holds each refusal.
+`refusals.py` holds the texts.
+
+```python
+class RebaseGate:
+    async def read_state(self, *, branch: Branch) -> StagedApplyState: ...
+    async def read_state_of_started_rebase(self, *, branch_name: str, started_at: Timestamp) -> StagedApplyState: ...
+    async def refuse_rebase(self, *, branch: Branch) -> None: ...            # while a rebase runs
+    async def refuse_deletion(self, *, branch: Branch) -> None: ...          # until the rebase has ended
+    def refuse_deletion_under_rebase_lock(*, branch: Branch) -> None: ...    # for the deletion task
+    def refuse_merge_request(*, branch: Branch) -> None: ...                 # ValidationError, for a mutation
+    def refuse_merge(*, branch: Branch) -> None: ...                         # MergeRefusedError, for the merge task
+    def refuse_write(*, branch: Branch) -> None: ...                         # BranchNeedsRebaseError
+```
+
+The last four are static methods, which read only the start time of the branch object.
+`refuse_deletion` and `refuse_deletion_under_rebase_lock` accept a branch with the status `DELETING`
+whose rebase stopped.
+
+### Other classes that PR 3 adds
+
+- `RebaseLocker` (`rebase_locker.py`): deletes the rebase lock of a branch when its holder is not an
+  active worker, takes the lock, then reads the branch from the database again.
+- `BranchDeletionGuard` (`deletion_guard.py`): holds that lock while the deletion task deletes the
+  branch, after it read that no rebase of the branch is left to end.
+- `StoppedRebaseScanner` (`stopped_rebase_scanner.py`): submits one task for each stopped rebase.
+- `BranchedFromMover` (`branched_from_mover.py`): `read_before_move` reads what the move changes, which
+  is the owner lists that the branch keeps and the nodes whose agnostic fields may be retired. `move`
+  runs the transaction that moves `branched_from`.
+- `RebaseConflictChecker` (`conflict_checker.py`): the conflict rule of a rebase and the resolutions of
+  the owner lists, until PR 4 adds `RebaseConflictGate`.
+- `CombinedSchemaRebaser` (`combined_schema.py`): the combined calculation, until PR 4 deletes it.
+- `MessageBusBranchRefreshAnnouncer` and `SilentBranchRefreshAnnouncer` (`refresh_announcer.py`), and
+  `StoredDiffBranchChangesReader` and `NoBranchChangesReader` (`branch_changes_reader.py`): the second
+  of each pair is for a rebase that sends no event.
+- `BranchDiffUpdateRequester` (`core/diff/update_requester.py`): updates the diff of a branch, and
+  requests it once more when it ends before a given time. The pre-merge calculation and the rebase use
+  it.
+- `protocols.py`: the protocols of the collaborators that the unit tests replace.
+
+### Heartbeat of a command that holds locks (`services/`)
+
+- `HeartbeatWriter` (`services/protocols.py`) has two implementations in `services/component.py`:
+  `WorkerHeartbeatWriter` for an API server and a task worker, and `CommandHeartbeatWriter` for a
+  command. The command writes the key `workers:command:active:<worker identity>`.
+- `WorkerHeartbeatReader` (`services/component.py`) reads the active processes from the cache, for a
+  process that has no worker component. It implements `WorkerLiveness`. A command that writes a
+  heartbeat is active, and no list of workers holds it.
+- `WorkerHeartbeat.beating()` (`services/heartbeat.py`) writes the heartbeat for the length of a block,
+  and tells whether the first heartbeat was written within 15 seconds.
 
 ### `BranchGraphRebaser` (`graph_rebaser.py`) and its queries (`core/query/branch.py`)
 
 - Every rebase runs four passes, each in batches that commit on their own
   ([../research.md](../research.md), Point 8). They replace `RebaseBranchQuery`, which is removed.
-  Proposed queries, each anchored on the index of the `branch` property of each edge type, as
-  `RebaseBranchQuery` is:
+  Each query is anchored on the index of the `branch` property of each edge type:
   - `RebaseMoveEdgesQuery`: for each edge of the branch that is open at the rebase time, starts
     before it and holds no stored start time, store `from` in `rebase_previous_from` and set
     `from` to the rebase time;
   - `RebaseStartTimesRestoreQuery`: for each edge that holds the property, set `from` back and
     remove the property;
   - `RebaseClosedEdgesDeleteQuery`: delete each edge of the branch whose `to` is before the
-    rebase time, and each vertex that this leaves with no edge, with the exception that
-    `RebaseBranchQuery` has for the `NoOwner` vertex;
+    rebase time, and each vertex that this leaves with no edge, except the `NoOwner` vertex;
   - `RebaseStartTimesRemoveQuery`: remove the property.
-- After the last batch of the move, one transaction sets `branched_from` of the branch, saves the
-  branch and runs the retirement of the agnostic fields. `Branch.rebase` and `Branch.rebase_graph`
+- After the last batch of the move, one transaction of `BranchedFromMover` sets `branched_from` of the
+  branch, saves the branch, writes the owner lists that the branch keeps and runs the retirement of
+  the agnostic fields. Until PR 4 it also updates the stored schema changes of the branch.
+  `Branch.rebase` and `Branch.rebase_graph`
   are removed: the passes are in `BranchGraphRebaser`, and the status is written by
   `RebaseBranchStateStore`.
 - Each pass selects what is left to do, so a pass that stopped can run again.
 
 ### Rebase implementations of the shared collaborators
 
+PR 3 adds `RebaseGraphReverter` and `RebaseStateRestorer`, in `rollback_parts.py`. PR 4 adds the
+others.
+
 - `RebaseConflictGate` (`DataConflictGate`): the rule of FR-003, moved from
-  `core/branch/tasks.py::_rebase_keeps_branch_side` and `_build_unrebasable_conflicts_message`,
+  `RebaseConflictChecker` (`_rebase_keeps_branch_side` and `_build_unrebasable_conflicts_message`),
   with the same texts.
 - `RebaseScopeResolver` (`MergeScopeResolver`): the two node sets of FR-006.
 - `RebaseValidationRecorder` (`GateValidationRecorder`).
@@ -401,33 +468,73 @@ class RebaseOrchestrator:
 
 ### `RebaseBranchStateStore` (`state_store.py`)
 
-The writes of the status and the two properties of the branch, each in one transaction.
+The writes of the status and the two properties of the branch. Each write is one statement that reads
+the stored branch, so a branch object that was read earlier replaces no other property.
 
 ```python
 class RebaseBranchStateStore:
+    async def refresh(self, *, branch: Branch) -> None: ...                         # gives the object the stored values
     async def start(self, *, branch: Branch, at: Timestamp) -> None: ...            # NEED_REBASE and both properties
     async def restore(self, *, branch: Branch, user_id: str) -> None: ...           # status from before, properties cleared
-    async def open(self, *, branch: Branch, schema_hash: SchemaHash, user_id: str) -> None: ...  # OPEN, new hash, properties cleared
-    async def list_started(self) -> list[Branch]: ...                               # branches whose rebase_started_at is set
+    async def restore_with_branched_from(self, *, branch: Branch, branched_from: Timestamp, user_id: str) -> None: ...
+    async def open(self, *, branch: Branch, schema_hash: SchemaBranchHash, user_id: str) -> None: ...  # OPEN, new hash, properties cleared
+    async def open_unless_upgrade_needed(self, *, branch: Branch, schema_hash: SchemaBranchHash, user_id: str) -> None: ...
+    async def set_status_outside_rebase(self, *, branch: Branch, status: BranchStatus) -> None: ...
+    def cache_branch_object(self, *, branch: Branch) -> None: ...                   # the cache holds this object itself
+    async def list_started(self) -> list[BranchGetRebaseStartedQueryResult]: ...    # name and start time
 ```
+
+- Each write of a rebase replaces the cached copy of the branch, unless that copy has another schema
+  hash than the branch. The next refresh of the branches then loads the stored schema.
+- `start` raises `ValidationError` when the stored status is not `OPEN`, `NEED_REBASE` or
+  `NEED_UPGRADE_REBASE`, or when the start time is not later than the stored `branched_from`. It
+  raises `ValueError` when a start time is stored already, and `BranchNotFoundError` when the branch
+  was deleted.
+- A merge saves `MERGING` under the global graph lock, then calls `RebaseGate.refuse_merge` on the
+  branch object, which holds the stored start time after the save. The database therefore accepts
+  either the start of the rebase or the start of the merge, whichever it stores first.
+- The start, the restore and the end run again after a transient error of the database.
+- `set_status_outside_rebase` is for a writer that is not a rebase, such as the upgrade. While
+  the database holds a start time, the status is stored in `status_before_rebase` and the branch keeps
+  `NEED_REBASE`.
+- `list_started` leaves out a branch with the status `DELETING`.
+- `Branch.update` never writes the two properties, and does not write the status while the database
+  holds a start time.
 
 ### `StoppedRebaseEnder` (`stopped_rebase_ender.py`)
 
 ```python
 class StoppedRebaseEnder:
+    async def end_if_stopped(self, *, branch: Branch, user_id: str) -> StoppedRebaseOutcome: ...
     async def end(self, *, branch: Branch, user_id: str) -> StoppedRebaseOutcome: ...
+    async def end_under_graph_lock(self, *, branch: Branch, user_id: str) -> StoppedRebaseOutcome: ...
 ```
+
+- `end_if_stopped` is for a caller that holds no lock: it reads the state, takes the rebase lock and
+  calls `end`. The task of the watcher calls it. The orchestrator holds the lock and calls `end`.
+- `end` deletes the global graph lock and the global schema lock when their holder is not an active
+  worker, takes the global graph lock and calls `end_under_graph_lock`. The orchestrator calls
+  `end_under_graph_lock` when it finishes its own rebase after a failure, because it holds that lock.
 
 - `StoppedRebaseOutcome`: rolled back, finished, status restored, or nothing to end.
 - It reads the application of the stopped rebase and the timestamps of its steps, then calls:
   - the shared rollback handler, for an application that is `running` or `failed`;
-  - the deletion pass, the removal pass and `RebaseBranchStateStore.open`, for an application
-    that is `applied`;
+  - the deletion pass, the removal pass and `RebaseBranchStateStore.open_unless_upgrade_needed`, for
+    an application that is `applied`. The branch keeps `NEED_UPGRADE_REBASE` when that was its status
+    before the rebase, because no graph migration follows (FR-009);
   - the restore pass and `RebaseBranchStateStore.restore`, when the stopped rebase has no
-    application and the `branched_from` of the branch is not later than `rebase_started_at`;
-  - the deletion pass, the removal pass and `RebaseBranchStateStore.open`, when it has no
-    application and `branched_from` is later than `rebase_started_at`: a rebase with no step
-    whose move ended.
+    application and the `branched_from` of the branch is earlier than `rebase_started_at`;
+  - the deletion pass, the removal pass and `RebaseBranchStateStore.open_unless_upgrade_needed`, when
+    it has no application and `branched_from` is at or after `rebase_started_at`: a rebase with no
+    step whose move ended. The branch keeps `NEED_UPGRADE_REBASE` when that was its status before the
+    rebase, because no graph migration follows.
+- PR 3 has no application, so it holds only the last two. PR 4 adds the first two and gives the ender
+  the rollback handler.
+- The rollback handler and its two rebase parts take the branch as a constructor value, and
+  `build_stopped_rebase_ender` takes no branch in PR 3. PR 4 gives the factory the branch.
+- The rollback handler needs the `schema_changed_at` of the branch from before the rebase
+  (`PreMergeState.target_schema_changed_at`). Where the ender of another process reads it is not
+  decided ([../plan.md](../plan.md), "Open points of the plan").
 - The orchestrator and the watcher call it for the states `STOPPED` and `STOPPED_WITHOUT_LOCK`
   ([../research.md](../research.md), R8).
 
@@ -440,25 +547,43 @@ class StoppedRebaseEnder:
   and calls it.
 - Keeps what follows a successful rebase: the events, `migrate_branch` and the refresh of the
   diffs.
-- Raises `ValidationError` for a refusal, as today. `cli/db.py::trigger_rebase_branches` catches
-  `ValidationError` and `MigrationFailureError`; a rebase that rolled back raises
-  `MigrationFailureError` with the text of the failed step.
-- Loses: the three-way calculation (`MergeSchemaAnalyzer` and `_validate_rebase_constraints`),
-  the conflict rule (moved to `RebaseConflictGate`), and the inline transaction.
+- `rebase_branch_during_upgrade` is a second flow for the upgrade command, which has no worker
+  component and no message bus. It sends no event and no message, and reads the active workers with
+  `WorkerHeartbeatReader`. Both flows call `_rebase_branch`.
+- Both flows run the migrations of the rebase in their own process (`MigrationExecutor.DIRECT`), so
+  that the migrations stop with the rebase.
+- `cli/db.py::trigger_rebase_branches(db, branches, heartbeat)` writes the heartbeat of the command
+  while it rebases the branches. When the first heartbeat is not written, it rebases no branch and
+  exits with code 1.
+- Raises `ValidationError` for a refusal, as today. `cli/db.py::_rebase_branch_and_report`, which
+  `trigger_rebase_branches` calls for each branch, catches `ValidationError` and
+  `MigrationFailureError`; a rebase that rolled back raises `MigrationFailureError` with the text of
+  the failed step.
+- PR 3 moves the conflict rule, the combined calculation and the inline transaction to
+  `RebaseConflictChecker`, `CombinedSchemaRebaser` and `BranchedFromMover`. PR 4 deletes the combined
+  calculation (`MergeSchemaAnalyzer` and `_validate_rebase_constraints`).
 
 ### `tasks/merge_watcher.py` (existing flow)
 
 - After its scan of failed merges, it reads the branches whose `rebase_started_at` is set, and
   submits one task for each one whose rebase reads `STOPPED` or `STOPPED_WITHOUT_LOCK`.
-- A new workflow, `BRANCH_REBASE_END_STOPPED` (proposed name) in `workflows/catalogue.py`, takes
-  a branch name, takes the rebase lock and calls the ender.
+- A new workflow, `BRANCH_REBASE_END_STOPPED` in `workflows/catalogue.py`, runs the flow
+  `core/branch/tasks.py::end_stopped_rebase`, which takes a branch name and calls
+  `StoppedRebaseEnder.end_if_stopped`.
 
-### `graphql/mutations/branch.py`
+### Mutations and tasks that `RebaseGate` refuses
 
 - `BranchRebase.mutate`: also refuses when the state of the branch reads `RUNNING`. A stopped
-  rebase does not refuse: the flow ends it first.
-- `BranchDelete.mutate`: also refuses when `rebase_started_at` of the branch, read from the
-  database, is set.
+  rebase does not refuse: the flow ends it first. The gate of the staged apply also refuses a branch
+  whose apply of a staged schema change runs or stopped. `RepositoryImportGuard.refuse_rebase` also
+  refuses a branch on which the import of a repository has not finished (`INCOMPLETE`), unless the
+  status of the branch is `NEED_REBASE`, which refuses the writes of an import. The rebase of an
+  upgrade does not run this check.
+- `BranchDelete.mutate` and the deletion task: also refuse when `rebase_started_at` of the branch,
+  read from the database, is set, except for a `DELETING` branch whose rebase stopped.
+- `BranchMerge.mutate`, the merge of a proposed change and the merge task: also refuse when
+  `rebase_started_at` of the source branch is set.
+- A write on the branch raises `BranchNeedsRebaseError` with a text that names the rebase.
 
 ### `graphql/queries/schema_change.py`
 

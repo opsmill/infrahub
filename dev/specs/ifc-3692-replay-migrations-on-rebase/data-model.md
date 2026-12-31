@@ -91,13 +91,18 @@ Rules:
 
 - The worker sets both in the transaction that sets `NEED_REBASE`, after it took the rebase
   lock.
+- `rebase_started_at` is later than the `branched_from` that the branch has at that moment. A rebase
+  whose start time is not later is refused, because the end of a stopped rebase compares the two.
+- Only `core/rebase/state_store.py::RebaseBranchStateStore` writes them. A save of a `Branch` object
+  does not write them, and does not write the status while the database holds `rebase_started_at`,
+  because the object can have been read before the rebase started.
 - Both are cleared in the transaction that ends the rebase: the one that sets `OPEN` after a
   success, or the one that restores `status_before_rebase` after a refusal or a rollback.
 - `merge_started_at` on the same vertex has the same use for a merge.
 
 ### Start time of an edge before the rebase (temporary edge property)
 
-Proposed name: `rebase_previous_from`, on every edge type that carries a `branch` property.
+`rebase_previous_from` (approved, 2026-12-24), on every edge type that carries a `branch` property.
 
 - The move of every rebase sets it to the `from` of each edge that it moves. An edge that holds
   it was moved, so a move that stopped between two batches can continue or be restored.
@@ -105,8 +110,7 @@ Proposed name: `rebase_previous_from`, on every edge type that carries a `branch
 - The removal pass of a successful rebase removes it.
 - A branch that is `OPEN` holds no edge with this property
   ([research.md](research.md), Point 7).
-- No index: every pass starts from the index on the `branch` property of each edge type, as
-  `core/query/branch.py::RebaseBranchQuery` does.
+- No index: every pass starts from the index on the `branch` property of each edge type.
 
 ### Schema change that an application owns (FR-010)
 
@@ -129,8 +133,9 @@ reads also filters on the application type ([research.md](research.md), R14).
 
 ### Rebase lock
 
-Proposed namespace: `branch-rebase`, with the branch name as the name of the lock. No expiry. Its
-token names the worker that holds it, as the apply lock does. It is stored in the cache, not in
+Namespace: `branch-rebase` (approved, 2026-12-24), with the branch name as the name of the lock. No
+expiry. Its token names the worker that holds it, as the apply lock does. A rebase, the end of a
+stopped rebase and the deletion of a branch hold it while they write. It is stored in the cache, not in
 the graph. `core/schema_change/staging/apply_state.py::StagedApplyStateReader` reads it, built
 with this namespace.
 
@@ -159,12 +164,15 @@ What a stopped rebase reads, and what ends it ([research.md](research.md), R8):
 
 - `rebase_started_at` set and the application `running` or `failed`: the rebase is rolled back.
 - `rebase_started_at` set and the application `applied`: the closed edges are deleted, the
-  stored start times are removed, and the branch is set to `OPEN`.
-- `rebase_started_at` set, no application of this rebase, and `branched_from` not later than
+  stored start times are removed, and the branch is set to `OPEN`, or to `NEED_UPGRADE_REBASE`
+  when that was its status before the rebase.
+- `rebase_started_at` set, no application of this rebase, and `branched_from` earlier than
   `rebase_started_at`: the stored start times are restored, and the status is restored.
-- `rebase_started_at` set, no application of this rebase, and `branched_from` later than
+- `rebase_started_at` set, no application of this rebase, and `branched_from` at or after
   `rebase_started_at`: the rebase had no step and its move ended. The closed edges are deleted,
-  the stored start times are removed, and the branch is set to `OPEN`.
+  the stored start times are removed, and the branch is set to `OPEN`, or to `NEED_UPGRADE_REBASE`
+  when that was its status before the rebase, because the end of a stopped rebase runs no graph
+  migration.
 
 ## What a rebase changes in the stored schema changes of the branch
 

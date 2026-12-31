@@ -72,8 +72,9 @@ Level: component.
 3. Expected: the branch is `OPEN`, the query returns null, no edge of the branch holds the stored
    start time, and the edge of the first value is deleted.
 
-A second test measures the time of this rebase at the sizes of run 4, with today's rebase beside
-it, and runs it at 400,000 edges, where today's rebase fails in the test container.
+`backend/tests/query_benchmark/test_branch_rebase_passes.py` measures the passes of this rebase at the
+sizes of run 4, 400,000 edges included. It does not run in CI, and one run takes about 7 minutes.
+[plan.md](plan.md), "PR 3", gives the times.
 
 ### 3. The branch keeps its stored schema (User Story 1, scenario 3)
 
@@ -149,18 +150,21 @@ For each point, two cases:
 1. The next rebase of the branch. Expected: the stopped rebase is ended first (status restored,
    rolled back, or finished), and the new rebase succeeds.
 2. The ender of stopped rebases, as the watcher calls it. Expected: the same end state, and the
-   branch is `OPEN` when the stopped rebase was `applied`, or has its status from before
-   otherwise.
+   branch is `OPEN` when the stopped rebase was finished, or has its status from before otherwise. A
+   finished branch keeps `NEED_UPGRADE_REBASE` when that was its status before the rebase, because no
+   graph migration follows.
 
-A unit test covers the state reader of the staged apply, built with the lock namespace of the
+Unit tests cover the state that `RebaseGate` reads from the lock and the start time of the
 rebase: an active worker holds the lock, a worker that is not active holds it before and after
 the grace period, and the lock is absent.
 
 ### 8. Requests during a rebase (User Story 2, scenario 3)
 
-Level: functional, with a rebase paused in a step.
+Level: functional, with a rebase paused between two batches of the move, and component for the merges.
 
-- A data write and a schema load on the branch are refused with the error of `NEED_REBASE`.
+- A data write and a schema load on the branch are refused with the error type of `NEED_REBASE` and a
+  text that names the rebase.
+- `BranchMerge` and the merge of a proposed change from the branch are refused.
 - `BranchRebase` is refused: a rebase of the branch is running.
 - `BranchDelete` is refused. It is also refused after the rebase stopped, and accepted after the
   stopped rebase was ended.
@@ -216,7 +220,10 @@ Level: component, then integration.
 - PR 2: the tests of the merge, of the pre-merge calculation and of the staged apply, with no
   change to their assertions except the names of the renamed fields and the order of the writes of
   a merge that a validation refuses.
-- PR 3: scenario 2, scenario 8, and the points of scenario 7 that have no application.
+- PR 3 is divided into two pull requests:
+  - the first holds the tests of the four passes and of the state of a rebase, and no scenario, because
+    no flow calls them yet;
+  - the second holds scenario 2, scenario 8, and the points of scenario 7 that have no application.
 - PR 4: scenarios 1, 3, 4, 5, 6, 9 and 10, and the points of scenario 7 that have an
   application.
 - PR 5: scenario 12.
