@@ -4,7 +4,7 @@ import weakref
 from dataclasses import asdict, dataclass
 from functools import lru_cache
 from inspect import isawaitable
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from cachetools import LRUCache
 from graphql import GraphQLSchema, OperationDefinitionNode, OperationType, execute, parse, validate
@@ -91,15 +91,24 @@ class QueryIdentity:
         return cls(name=query.name.value, branch=branch.name, query_id=query.id)
 
 
-def _operation_span_attributes(document: DocumentNode, operation_name: str | None) -> dict[str, str]:
-    if operation_name is None:
-        operation = get_operation_ast(document)
-        operation_name = operation.name.value if operation and operation.name else ""
-    contains_mutation = any(
-        isinstance(definition, OperationDefinitionNode) and definition.operation is OperationType.MUTATION
-        for definition in document.definitions
-    )
-    return {"type": "mutation" if contains_mutation else "query", "operation": operation_name}
+@dataclass(frozen=True)
+class ExecutedOperation:
+    """Tell which operation an `execute_graphql` span records; each field is an attribute of the span."""
+
+    type: Literal["query", "mutation"]
+    operation: str
+    """Name of the operation, empty when it has no name or when the document leaves the choice open."""
+
+    @classmethod
+    def from_document(cls, document: DocumentNode, operation_name: str | None) -> Self:
+        if operation_name is None:
+            operation = get_operation_ast(document)
+            operation_name = operation.name.value if operation and operation.name else ""
+        contains_mutation = any(
+            isinstance(definition, OperationDefinitionNode) and definition.operation is OperationType.MUTATION
+            for definition in document.definitions
+        )
+        return cls(type="mutation" if contains_mutation else "query", operation=operation_name)
 
 
 async def execute_graphql_query(
@@ -135,7 +144,8 @@ async def execute_graphql_query(
             document = cached_parse(source)
         except GraphQLError as error:
             return ExecutionResult(data=None, errors=[error])
-        span.set_attributes(_operation_span_attributes(document=document, operation_name=operation_name))
+        executed_operation = ExecutedOperation.from_document(document=document, operation_name=operation_name)
+        span.set_attributes(asdict(executed_operation))
 
         if _has_expand_directive(_query_text(source)):
             # The document of an @expand query is parsed again and changed on every run, so it would never match a
