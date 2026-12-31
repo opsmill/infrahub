@@ -1,6 +1,6 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 
-import { DISPLAY_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
+import { displayQueryStaleTime } from "@/shared/api/query-stale-time";
 import { useTimeFrameDate } from "@/shared/routing/time-frame-provider";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
@@ -23,7 +23,7 @@ export function getRelationshipPropertiesQueryOptions(params: GetRelationshipPro
       objectId: params.parentId,
     }),
     queryFn: () => getRelationshipProperties(params),
-    staleTime: DISPLAY_QUERY_STALE_TIME_MS,
+    staleTime: displayQueryStaleTime,
   });
 }
 

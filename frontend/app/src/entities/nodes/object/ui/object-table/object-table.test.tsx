@@ -4,6 +4,7 @@ import { cleanup } from "vitest-browser-react";
 import { queryClient } from "@/shared/api/rest/client";
 
 import { OBJECT_COLUMN_SURFACE } from "@/entities/nodes/columns/domain/rules/column-surfaces";
+import type { Filter } from "@/entities/nodes/filters/domain/model/filter";
 import type { NodeObject } from "@/entities/nodes/object/domain/model/node";
 import { createObject } from "@/entities/nodes/object/domain/use-cases/create-object";
 import { getObjects } from "@/entities/nodes/object/domain/use-cases/get-objects";
@@ -11,6 +12,7 @@ import { getObjectsCount } from "@/entities/nodes/object/domain/use-cases/get-ob
 import { ObjectTable } from "@/entities/nodes/object/ui/object-table/object-table";
 import { ObjectTableContext } from "@/entities/nodes/object/ui/object-table/object-table-context";
 import { useCreateObjectMutation } from "@/entities/nodes/object/ui/queries/create-object.mutation";
+import type { NodeSchema } from "@/entities/schema/domain/model/schema";
 
 import {
   createPendingResponse,
@@ -45,14 +47,14 @@ const activeDevice = (name: string) =>
     status: { value: "active" },
   }) as NodeObject;
 
-const openActiveDevices = () =>
+const openList = (listSchema: NodeSchema, filters: Filter[] = []) =>
   openPage(
     <ObjectTableContext
       value={{
-        baseSchema: schema,
+        baseSchema: listSchema,
         supportsColumnVisibility: true,
-        selectedSchema: schema,
-        filters: ACTIVE_DEVICES,
+        selectedSchema: listSchema,
+        filters,
         setFilters: vi.fn(),
         permission: generatePermission(),
         columnSurface: OBJECT_COLUMN_SURFACE,
@@ -61,6 +63,8 @@ const openActiveDevices = () =>
       <ObjectTable />
     </ObjectTableContext>
   );
+
+const openActiveDevices = () => openList(schema, ACTIVE_DEVICES);
 
 function CreateDevicePage() {
   const { mutate, isSuccess } = useCreateObjectMutation();
@@ -114,3 +118,45 @@ test("a filtered list counts a new object, also when the user left the list befo
     expect.objectContaining({ objectKind: DEVICE_KIND, filters: ACTIVE_DEVICES })
   );
 });
+
+test.each([
+  { list: "devices", kind: DEVICE_KIND, inheritFrom: [], requests: 1 },
+  {
+    list: "repositories, whose sync status changes by itself",
+    kind: "CoreRepository",
+    inheritFrom: ["CoreGenericRepository"],
+    requests: 2,
+  },
+  {
+    list: "artifacts, whose status changes by itself",
+    kind: "CoreArtifact",
+    inheritFrom: [],
+    requests: 2,
+  },
+  {
+    list: "generator instances, whose status changes by itself",
+    kind: "CoreGeneratorInstance",
+    inheritFrom: [],
+    requests: 2,
+  },
+])(
+  "has sent $requests requests for the list of $list when it is opened again after 5 seconds",
+  async ({ kind, inheritFrom, requests }) => {
+    // GIVEN
+    vi.mocked(getObjectsCount).mockResolvedValue(1);
+    const listSchema = { ...schema, kind, inherit_from: inheritFrom };
+    const firstVisit = await openList(listSchema);
+    await expect.element(firstVisit.getByRole("link", { name: "edge-router" })).toBeVisible();
+    await firstVisit.unmount();
+    passTime(5);
+
+    // WHEN
+    const secondVisit = await openList(listSchema);
+
+    // THEN
+    await expect.element(secondVisit.getByRole("link", { name: "edge-router" })).toBeVisible();
+    await vi.waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(getObjects).toHaveBeenCalledTimes(requests);
+    expect(getObjectsCount).toHaveBeenCalledTimes(requests);
+  }
+);

@@ -149,6 +149,16 @@ test.each([
   ["schema hash", getSchemaHashQueryOptions(context)],
   ["schema changes", getSchemaChangesQueryOptions({ branchName: "main", scope: "BRANCH" })],
   ["merge check", getBeforeMergeResultQueryOptions({ branchName: "main" })],
+  [
+    "artifacts of a node",
+    getObjectRelationshipsQueryOptions({
+      ...deviceInterfaces,
+      relationshipName: "artifacts",
+      parentKind: "InfraDevice",
+      parentId: "device-1",
+      relationshipSchema: generateNodeSchema({ kind: "CoreArtifact" }),
+    }),
+  ],
   ["repository import", getRepositoryActivityQueryOptions(repository)],
   ["repository push", getRepositoryPushStateQueryOptions(repository)],
 ])("requests the %s again after 5 seconds, because it changes by itself", async (_, options) => {

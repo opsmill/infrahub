@@ -1,4 +1,10 @@
-import { MutationCache, type Query, QueryCache, QueryClient } from "@tanstack/react-query";
+import {
+  focusManager,
+  MutationCache,
+  type Query,
+  QueryCache,
+  QueryClient,
+} from "@tanstack/react-query";
 import createClient, { type Middleware } from "openapi-fetch";
 
 import { PRIORITY_HEADER, resolvePriority } from "@/shared/api/priority";
@@ -13,6 +19,7 @@ import { redirectToLogin } from "@/entities/authentication/domain/use-cases/redi
 import { refreshAccessTokenQueryOptions } from "@/entities/authentication/ui/queries/refresh-access-token.query";
 import {
   invalidateResponseFromBeforeChange,
+  markOffScreenQueriesStale,
   markQueriesStale,
   markQueriesStaleAfterSchemaChange,
   usesSharedStaleTime,
@@ -45,6 +52,11 @@ export const queryClient: QueryClient = new QueryClient({
       refetchOnReconnect: refetchOnReturn,
     },
   },
+});
+
+// The user can have changed data elsewhere, so a page off screen loads its data again on its next use too.
+focusManager.subscribe((isFocused) => {
+  if (isFocused) markOffScreenQueriesStale(queryClient);
 });
 
 export const apiClient = createClient<paths>({

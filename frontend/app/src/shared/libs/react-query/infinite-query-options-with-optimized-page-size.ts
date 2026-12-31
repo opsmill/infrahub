@@ -1,5 +1,6 @@
 import { infiniteQueryOptions, type QueryKey } from "@tanstack/react-query";
 
+import type { SharedStaleTime } from "@/shared/api/query-stale-time";
 import { calculateDynamicPageSize, DEFAULT_PAGE_SIZE } from "@/shared/utils/pagination";
 
 export interface OffsetPagination {
@@ -35,7 +36,7 @@ export function infiniteQueryOptionsWithOptimizedPageSize<
   options: {
     queryKey: TQueryKey;
     queryFn: (context: { pageParam: OffsetPagination }) => Promise<TQueryFnData>;
-    staleTime?: number;
+    staleTime?: SharedStaleTime;
     gcTime?: number;
   },
   config: OptimizedPageSizeConfig = {}

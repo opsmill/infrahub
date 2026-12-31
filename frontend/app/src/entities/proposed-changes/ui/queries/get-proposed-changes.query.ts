@@ -1,6 +1,6 @@
 import { infiniteQueryOptions, useInfiniteQuery } from "@tanstack/react-query";
 
-import { DISPLAY_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
+import { displayQueryStaleTime } from "@/shared/api/query-stale-time";
 import type { PaginationParams } from "@/shared/api/types";
 import { calculateDynamicPageSize, DEFAULT_PAGE_SIZE } from "@/shared/utils/pagination";
 
@@ -34,7 +34,7 @@ export function getProposedChangesInfiniteQueryOptions(
         limit: pageParam.limit,
       });
     },
-    staleTime: DISPLAY_QUERY_STALE_TIME_MS,
+    staleTime: displayQueryStaleTime,
     initialPageParam: { offset: 0, limit: DEFAULT_PAGE_SIZE },
     getNextPageParam: (lastPage, allPages, lastPageParam) => {
       if (lastPage.items.length < lastPageParam.limit) {

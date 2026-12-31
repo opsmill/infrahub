@@ -15,8 +15,18 @@ export const openPage = (page: React.ReactElement) =>
 /** Moves the clock that decides whether cached data is stale. Timers and requests keep running in real time. */
 export const passTime = (seconds: number) => vi.setSystemTime(Date.now() + seconds * 1000);
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+let nextStart = Date.parse("2027-01-04T10:00:00Z");
+
+/** Each test starts a day after the previous one, because a change shortens the stale time of what is loaded after it. */
+export function getNextTestStart() {
+  const start = nextStart;
+  nextStart += DAY_MS;
+  return start;
+}
+
 export const useMovableClock = () =>
-  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-04T10:00:00Z") });
+  vi.useFakeTimers({ toFake: ["Date"], now: getNextTestStart() });
 
 export function createPendingResponse<T>() {
   let respondWith: (value: T) => void = () => {};

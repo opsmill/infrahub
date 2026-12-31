@@ -1,6 +1,6 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 
-import { DISPLAY_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
+import { displayQueryStaleTime } from "@/shared/api/query-stale-time";
 import type { QueryConfig } from "@/shared/api/types";
 import { useTimeFrameDate } from "@/shared/routing/time-frame-provider";
 
@@ -13,7 +13,7 @@ export function getReachableNodesQueryOptions(params: GetReachableNodesParams) {
   return queryOptions({
     queryKey: pathTraversalQueryKeys.reachable(params),
     queryFn: () => getReachableNodes(params),
-    staleTime: DISPLAY_QUERY_STALE_TIME_MS,
+    staleTime: displayQueryStaleTime,
   });
 }
 

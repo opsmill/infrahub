@@ -3,7 +3,7 @@ import { ClockIcon } from "lucide-react";
 import { ListBoxItem } from "react-aria-components";
 import { Link } from "react-router";
 
-import { DISPLAY_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
+import { displayQueryStaleTime } from "@/shared/api/query-stale-time";
 import { Row } from "@/shared/components/container";
 import { DateDisplay } from "@/shared/components/display/date-display";
 import { Icon } from "@/shared/components/display/icon";
@@ -189,7 +189,7 @@ const ProposedChangesTasks = ({ id }: { id: string }) => {
       objectKind: TASK_OBJECT,
       filters: [{ name: "related_node__ids", value: [{ id }] }],
     },
-    { staleTime: DISPLAY_QUERY_STALE_TIME_MS }
+    { staleTime: displayQueryStaleTime }
   );
 
   return (

@@ -1,6 +1,6 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 
-import { DISPLAY_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
+import { displayQueryStaleTime } from "@/shared/api/query-stale-time";
 import type { ContextParams, QueryConfig } from "@/shared/api/types";
 import { useTimeFrameDate } from "@/shared/routing/time-frame-provider";
 
@@ -15,7 +15,7 @@ export function getRelationshipCountQueryOptions(params: GetRelationshipCountPar
   return queryOptions({
     queryKey: relationshipsQueryKeys.count(params),
     queryFn: () => getRelationshipCount(params),
-    staleTime: DISPLAY_QUERY_STALE_TIME_MS,
+    staleTime: displayQueryStaleTime,
   });
 }
 

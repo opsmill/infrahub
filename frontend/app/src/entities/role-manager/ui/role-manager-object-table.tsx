@@ -1,6 +1,6 @@
 import { type ColumnDef, createColumnHelper } from "@tanstack/react-table";
 
-import { DISPLAY_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
+import { displayQueryStaleTime } from "@/shared/api/query-stale-time";
 import ErrorScreen from "@/shared/components/errors/error-screen";
 import { DataTable } from "@/shared/components/table/data-table";
 import { TableCell } from "@/shared/components/table/table-cell";
@@ -62,7 +62,7 @@ export function RoleManagerObjectTable({
       objectKind: selectedSchema.kind!,
       filters,
     },
-    { staleTime: DISPLAY_QUERY_STALE_TIME_MS }
+    { staleTime: displayQueryStaleTime }
   );
 
   const { data, fetchNextPage, hasNextPage, isPending, isFetchingNextPage, error } = useObjects(
@@ -75,7 +75,7 @@ export function RoleManagerObjectTable({
       getRelationshipsVisible: (relationships) =>
         relationships.filter((r) => relationshipNames.includes(r.name)),
     },
-    { staleTime: DISPLAY_QUERY_STALE_TIME_MS }
+    { staleTime: displayQueryStaleTime }
   );
 
   if (error) {

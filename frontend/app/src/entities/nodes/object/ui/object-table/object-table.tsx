@@ -1,4 +1,3 @@
-import { DISPLAY_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
 import ErrorScreen from "@/shared/components/errors/error-screen";
 import { DataTable } from "@/shared/components/table/data-table";
 import { InfiniteScroll } from "@/shared/components/utils/infinite-scroll";
@@ -8,6 +7,7 @@ import { useObjectTableContext } from "@/entities/nodes/object/ui/object-table/o
 import { ObjectTableEmpty } from "@/entities/nodes/object/ui/object-table/object-table-empty";
 import { getObjectActionsColumn } from "@/entities/nodes/object/ui/object-table/utils/get-object-actions-column";
 import { getObjectTableColumns } from "@/entities/nodes/object/ui/object-table/utils/get-object-table-columns";
+import { getObjectListStaleTime } from "@/entities/nodes/object/ui/queries/get-object-list-stale-time";
 import { useObjects } from "@/entities/nodes/object/ui/queries/get-objects.query";
 import { useObjectsCount } from "@/entities/nodes/object/ui/queries/get-objects-count.query";
 import { useSort } from "@/entities/nodes/sort/ui/hooks/use-sort";
@@ -20,12 +20,13 @@ export const ObjectTable = () => {
     columnSurface
   );
 
+  const staleTime = getObjectListStaleTime(selectedSchema);
   const { data: count } = useObjectsCount(
     {
       objectKind: selectedSchema.kind!,
       filters,
     },
-    { staleTime: DISPLAY_QUERY_STALE_TIME_MS }
+    { staleTime }
   );
 
   const { data, fetchNextPage, error, hasNextPage, isPending, isFetchingNextPage } = useObjects(
@@ -35,7 +36,7 @@ export const ObjectTable = () => {
       sort: customSort,
       revealedFields,
     },
-    { staleTime: DISPLAY_QUERY_STALE_TIME_MS }
+    { staleTime }
   );
 
   if (error) {

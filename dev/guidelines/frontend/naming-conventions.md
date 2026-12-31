@@ -181,7 +181,7 @@ Keep the key outside the root when the page already refreshes the query itself, 
 `shared/api/query-stale-time.ts` holds the two shared stale times. Do not write a number in a query.
 
 - `DEFAULT_QUERY_STALE_TIME_MS` (2 seconds) applies to every query that sets no `staleTime`.
-- `DISPLAY_QUERY_STALE_TIME_MS` (30 seconds) is for data that pages only display. Within that time, a page that is opened again sends no request.
+- `displayQueryStaleTime` (30 seconds) is for data that pages only display. Within that time, a page that is opened again sends no request. It shortens itself to 2 seconds for data that a background task can still change: data loaded within 30 seconds after a change by the user, and a result that is `null` because the server does not have it yet.
 
 A query can use the 30 seconds when all of these are true:
 
@@ -194,22 +194,24 @@ When every reader only displays the data, set the stale time in the query option
 
 ```ts
 // ✅ Good: the table opts in, and a dropdown that uses the same hook stays recent
-useObjects({ schema, filters }, { staleTime: DISPLAY_QUERY_STALE_TIME_MS });
+useObjects({ schema, filters }, { staleTime: displayQueryStaleTime });
 ```
+
+A list that can display nodes of any kind takes its stale time from `getObjectListStaleTime(schema)`. It keeps 2 seconds for the kinds whose status a task writes: repositories, artifacts and generator instances.
 
 `shared/api/query-stale-time.test.ts` lists the queries that must stay recent, with the reason. Add a query to it when it starts to feed a form or to decide an action.
 
 The 30 seconds limit how late a page shows a change that this browser does not know about: one made by another user, through the API or by a background task. The `queryClient` in `shared/api/rest/client.ts` handles the changes it does know about:
 
 - After each mutation, it marks every query that uses a shared stale time as stale, and refetches none. A page that the user opens after the change therefore loads its data again. A response that was requested before the change and arrives after it is marked as stale too.
-- When the user returns to the tab, the queries on screen use the 2-second limit, because the user can have changed data elsewhere, such as in a terminal.
+- When the user returns to the tab, the queries on screen use the 2-second limit, and the queries off screen are marked as stale, because the user can have changed data elsewhere, such as in a terminal or in another tab.
 - When a branch gets another schema, it marks the queries as stale, because the menu and the permissions depend on the schema.
 
 A query with a stale time of its own keeps it in all three cases. A write that does not go through `useMutation`, such as the GraphQL sandbox, must mark the queries stale itself.
 
 **A form that saves a complete list must load that list when it opens**, and wait for it. A form that starts from cached data removes what another user added in the meantime. The 2-second limit is not enough, because TanStack Query displays the cached data while it loads the new data. Pass `refetchOnMount: "always"` and render the form once `isFetchedAfterMount` is true.
 
-A background task writes its result after the mutation has answered: a diff, a computed attribute, a profile value or the nodes that a generator creates. A page that loads its data before the task ends can display the earlier result for up to 30 seconds. When that misleads the user, refresh the queries at the end of the task with `refreshQueriesAfterTask`, as a merge and a rebase do.
+A background task writes its result after the mutation has answered: a diff, a computed attribute, a profile value or the nodes that a generator creates. For that reason, `displayQueryStaleTime` uses 2 seconds for data loaded within 30 seconds after a change. A task that takes longer can still leave an earlier result in the cache for up to 30 seconds. When that misleads the user, refresh the queries at the end of the task with `refreshQueriesAfterTask`, as a merge and a rebase do.
 
 ### Testing what a page shows after a change
 

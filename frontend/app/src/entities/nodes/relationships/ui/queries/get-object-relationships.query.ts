@@ -1,6 +1,5 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 
-import { DISPLAY_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
 import type { ContextParams, InfiniteQueryConfig, PaginationParams } from "@/shared/api/types";
 import {
   infiniteQueryOptionsWithOptimizedPageSize,
@@ -10,6 +9,7 @@ import { useTimeFrameDate } from "@/shared/routing/time-frame-provider";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import { getObjectListFields } from "@/entities/nodes/object/domain/rules/get-object-list-fields";
+import { getObjectListStaleTime } from "@/entities/nodes/object/ui/queries/get-object-list-stale-time";
 import { getNames } from "@/entities/nodes/object/ui/queries/object.query-keys";
 import {
   type GetObjectRelationshipsParams,
@@ -47,7 +47,7 @@ export function getObjectRelationshipsQueryOptions(
           offset: pageParam.offset,
           limit: pageParam.limit,
         }),
-      staleTime: DISPLAY_QUERY_STALE_TIME_MS,
+      staleTime: getObjectListStaleTime(params.relationshipSchema),
     },
     config
   );

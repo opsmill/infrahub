@@ -1,4 +1,4 @@
-import { DISPLAY_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
+import { displayQueryStaleTime } from "@/shared/api/query-stale-time";
 
 import {
   IP_NAMESPACE_GENERIC,
@@ -38,7 +38,7 @@ export function useGetIpNamespace({ ipNamespaceId }: { ipNamespaceId?: string | 
 
   const defaultQuery = useObjects(
     { schema: concreteSchema, filters: DEFAULT_NAMESPACE_FILTERS },
-    { enabled: !ipNamespaceId, staleTime: DISPLAY_QUERY_STALE_TIME_MS }
+    { enabled: !ipNamespaceId, staleTime: displayQueryStaleTime }
   );
 
   if (ipNamespaceId) {

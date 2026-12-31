@@ -2,12 +2,14 @@ import { focusManager, type MutationOptions, QueryObserver } from "@tanstack/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PRIORITY_HEADER } from "@/shared/api/priority";
-import { DISPLAY_QUERY_STALE_TIME_MS } from "@/shared/api/query-stale-time";
+import { displayQueryStaleTime } from "@/shared/api/query-stale-time";
 import { MAX_RETRIES } from "@/shared/api/rate-limit/policy";
 import { SHED_USER_MESSAGE } from "@/shared/api/rate-limit/shed-envelope";
 
+import { invalidateQueriesExceptSchemaLoad } from "@/entities/schema/ui/queries/invalidate-queries-except-schema-load";
 import { schemaQueryKeys } from "@/entities/schema/ui/queries/schema.query-keys";
 
+import { getNextTestStart } from "../../../../tests/components/application-query-client";
 import { shedResponse } from "../../../../tests/fake/shed-response";
 import { apiClient, authMiddleware, queryClient } from "./client";
 
@@ -22,11 +24,11 @@ function createResponse() {
 describe("queryClient — how long fetched data stays fresh", () => {
   const PAGE_KEY = ["some-query"];
 
-  const DISPLAY = { staleTime: DISPLAY_QUERY_STALE_TIME_MS };
+  const DISPLAY = { staleTime: displayQueryStaleTime };
 
   const openPage = async (
     queryKey: readonly unknown[] = PAGE_KEY,
-    options: { staleTime?: number } = DISPLAY
+    options: { staleTime?: number | typeof displayQueryStaleTime } = DISPLAY
   ) => {
     const queryFn = vi.fn(() => "data");
     await queryClient.query({ queryKey, queryFn, ...options });
@@ -41,7 +43,7 @@ describe("queryClient — how long fetched data stays fresh", () => {
       .catch(() => null);
 
   beforeEach(() => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ now: getNextTestStart() });
   });
 
   afterEach(() => {
@@ -94,16 +96,52 @@ describe("queryClient — how long fetched data stays fresh", () => {
     expect(await openPage()).toEqual({ sentRequest: true });
   });
 
-  it("reuses the data that a page loaded after the change", async () => {
+  describe("while a background task can still write the results of a change", () => {
+    it.each([
+      { loadedAfter: 0, sentRequest: true },
+      { loadedAfter: 29, sentRequest: true },
+      { loadedAfter: 30, sentRequest: false },
+    ])(
+      "loads a page opened $loadedAfter seconds after the change again 3 seconds later: $sentRequest",
+      async ({ loadedAfter, sentRequest }) => {
+        // GIVEN
+        await save({ mutationFn: () => Promise.resolve(null) });
+        vi.advanceTimersByTime(loadedAfter * 1000);
+        await openPage();
+
+        // WHEN
+        vi.advanceTimersByTime(3000);
+
+        // THEN
+        expect(await openPage()).toEqual({ sentRequest });
+      }
+    );
+
+    it("loads a page again 3 seconds after it was opened at the end of a merge", async () => {
+      // GIVEN
+      await invalidateQueriesExceptSchemaLoad(queryClient);
+      await openPage();
+
+      // WHEN
+      vi.advanceTimersByTime(3000);
+
+      // THEN
+      expect(await openPage()).toEqual({ sentRequest: true });
+    });
+  });
+
+  it("requests a result again after 3 seconds when the server had none yet", async () => {
     // GIVEN
-    await save({ mutationFn: () => Promise.resolve(null) });
-    await openPage();
+    const queryFn = vi.fn(async () => null);
+    const openSummary = () => queryClient.query({ queryKey: ["summary"], queryFn, ...DISPLAY });
+    await openSummary();
 
     // WHEN
     vi.advanceTimersByTime(3000);
+    await openSummary();
 
     // THEN
-    expect(await openPage()).toEqual({ sentRequest: false });
+    expect(queryFn).toHaveBeenCalledTimes(2);
   });
 
   it("does not load the page on screen again after a change", async () => {
@@ -214,7 +252,7 @@ describe("queryClient — how long fetched data stays fresh", () => {
       focusManager.setFocused(true);
     };
 
-    const showPage = (options: { staleTime?: number } = DISPLAY) => {
+    const showPage = (options: { staleTime?: number | typeof displayQueryStaleTime } = DISPLAY) => {
       const queryFn = vi.fn(async () => "data");
       const page = new QueryObserver(queryClient, { queryKey: PAGE_KEY, queryFn, ...options });
       const closePage = page.subscribe(() => undefined);
@@ -249,6 +287,17 @@ describe("queryClient — how long fetched data stays fresh", () => {
         closePage();
       }
     );
+
+    it("loads a page that was off screen again when the user opens it", async () => {
+      // GIVEN
+      await openPage();
+
+      // WHEN
+      leaveFor(5);
+
+      // THEN
+      expect(await openPage()).toEqual({ sentRequest: true });
+    });
 
     it("does not load data again that never becomes too old", async () => {
       // GIVEN

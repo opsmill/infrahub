@@ -1,5 +1,6 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 
+import type { SharedStaleTime } from "@/shared/api/query-stale-time";
 import type { ContextParams, InfiniteQueryConfig, PaginationParams } from "@/shared/api/types";
 import {
   infiniteQueryOptionsWithOptimizedPageSize,
@@ -48,7 +49,9 @@ export function getObjectsInfiniteQueryOptions(
 
 export function useObjects(
   params: Omit<GetObjectsQueryParams, keyof ContextParams>,
-  config?: InfiniteQueryConfig<typeof getObjectsInfiniteQueryOptions>
+  config?: Omit<InfiniteQueryConfig<typeof getObjectsInfiniteQueryOptions>, "staleTime"> & {
+    staleTime?: SharedStaleTime;
+  }
 ) {
   const { currentBranch } = useCurrentBranch();
   const timeMachineDate = useTimeFrameDate();
@@ -63,7 +66,7 @@ export function useObjects(
       filters: params.filters,
     },
     // The list and its count must be equally recent.
-    typeof config?.staleTime === "number" ? { staleTime: config.staleTime } : undefined
+    config?.staleTime === undefined ? undefined : { staleTime: config.staleTime }
   );
 
   return useInfiniteQuery({

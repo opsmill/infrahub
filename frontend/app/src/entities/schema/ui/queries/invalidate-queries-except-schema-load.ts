@@ -7,7 +7,8 @@ import {
 
 import {
   DEFAULT_QUERY_STALE_TIME_MS,
-  DISPLAY_QUERY_STALE_TIME_MS,
+  displayQueryStaleTime,
+  recordChange,
 } from "@/shared/api/query-stale-time";
 
 import {
@@ -15,7 +16,7 @@ import {
   schemaQueryKeys,
 } from "@/entities/schema/ui/queries/schema.query-keys";
 
-const SHARED_STALE_TIMES: unknown[] = [DEFAULT_QUERY_STALE_TIME_MS, DISPLAY_QUERY_STALE_TIME_MS];
+const SHARED_STALE_TIMES: unknown[] = [DEFAULT_QUERY_STALE_TIME_MS, displayQueryStaleTime];
 
 const requestsBeforeChange = new WeakMap<object, Promise<unknown>>();
 
@@ -41,6 +42,7 @@ export function invalidateQueriesExceptSchemaLoad(
   isKeptFresh: (query: Query) => boolean = () => false
 ) {
   const predicate = (query: Query) => !isSchemaLoad(query) && !isKeptFresh(query);
+  recordChange();
   rememberRequestsBeforeChange(queryClient, predicate);
   return queryClient.invalidateQueries({ predicate });
 }
@@ -60,7 +62,17 @@ export function usesSharedStaleTime(query: { options: object }) {
  * A query with a stale time of its own is left out, because that time already says when its data is too old.
  */
 export function markQueriesStale(queryClient: QueryClient) {
-  const predicate = (query: Query) => usesSharedStaleTime(query) && !isSchemaLoad(query);
+  recordChange();
+  return markStale(queryClient, usesSharedStaleTime);
+}
+
+/** Does the same for the queries off screen only, for when the user can have changed data elsewhere. */
+export function markOffScreenQueriesStale(queryClient: QueryClient) {
+  return markStale(queryClient, (query) => usesSharedStaleTime(query) && !query.isActive());
+}
+
+function markStale(queryClient: QueryClient, isAffected: (query: Query) => boolean) {
+  const predicate = (query: Query) => isAffected(query) && !isSchemaLoad(query);
   rememberRequestsBeforeChange(queryClient, predicate);
   return queryClient.invalidateQueries({ predicate, refetchType: "none" });
 }
