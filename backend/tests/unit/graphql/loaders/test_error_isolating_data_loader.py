@@ -10,17 +10,18 @@ from infrahub.graphql.loaders.shared import ErrorIsolatingDataLoader
 class RecordingDataLoader(ErrorIsolatingDataLoader[str]):
     """Return each key in upper case, or raise the error that is set for it."""
 
-    def __init__(self, errors: dict[str, Exception]) -> None:
+    def __init__(self, errors: dict[str, Exception], exceptions_as_results: dict[str, Exception] | None = None) -> None:
         super().__init__()
         self.errors = errors
+        self.exceptions_as_results = exceptions_as_results or {}
         self.reads: list[list[str]] = []
 
-    async def read(self, keys: list[str]) -> list[str]:
+    async def read(self, keys: list[str]) -> list[str | Exception]:
         self.reads.append(keys)
         for key in keys:
             if key in self.errors:
                 raise self.errors[key]
-        return [key.upper() for key in keys]
+        return [self.exceptions_as_results.get(key, key.upper()) for key in keys]
 
     async def load_all(self, keys: list[str]) -> list[str | BaseException]:
         return await asyncio.gather(*(self.load(key) for key in keys), return_exceptions=True)
@@ -83,3 +84,41 @@ async def test_an_error_of_the_database_after_an_error_in_the_data_fails_all_key
 
     assert await loader.load_all(["a", "b", "c", "d"]) == [error, error, error, error]
     assert loader.reads == [["a", "b", "c", "d"], ["a", "b"], ["a"], ["b"], ["c", "d"]]
+
+
+@pytest.mark.parametrize("number_of_errors", [1, 10, 50, 500])
+async def test_no_other_key_of_a_large_page_gets_an_error(number_of_errors: int) -> None:
+    keys = [str(number) for number in range(500)]
+    errors: dict[str, Exception] = {key: KeyError(key) for key in keys[:: 500 // number_of_errors]}
+    loader = RecordingDataLoader(errors=errors)
+
+    results = await loader.load_all(keys)
+
+    assert len(errors) == number_of_errors
+    assert results == [errors.get(key, key) for key in keys]
+    assert len(loader.reads) <= 2 * len(keys) - 1
+
+
+async def test_a_key_that_is_named_many_times_is_read_once() -> None:
+    error = KeyError("lost")
+    loader = RecordingDataLoader(errors={"lost": error})
+
+    results = await loader.read_each(keys=["a", *["lost"] * 498, "b"])
+
+    assert results == {"a": "A", "lost": error, "b": "B"}
+    assert loader.reads == [["a", "lost", "b"], ["a"], ["lost", "b"], ["lost"], ["b"]]
+
+
+async def test_no_read_is_made_without_a_key() -> None:
+    loader = RecordingDataLoader(errors={})
+
+    assert await loader.read_each(keys=[]) == {}
+    assert loader.reads == []
+
+
+async def test_an_exception_as_the_result_of_a_key_is_raised_without_another_read() -> None:
+    error = KeyError("peer")
+    loader = RecordingDataLoader(errors={}, exceptions_as_results={"b": error})
+
+    assert await loader.load_all(["a", "b", "c"]) == ["A", error, "C"]
+    assert loader.reads == [["a", "b", "c"]]
