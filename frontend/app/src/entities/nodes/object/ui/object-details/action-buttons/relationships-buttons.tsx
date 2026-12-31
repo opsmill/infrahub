@@ -34,8 +34,9 @@ export function RelationshipsButtons({
 
   const [showAddDrawer, setShowAddDrawer] = useState(false);
 
-  if (!relationshipSchema) {
-    // A stale URL after a schema change can name a relationship the schema no longer has.
+  if (!relationshipSchema || relationshipSchema.read_only) {
+    // A stale URL after a schema change can name a relationship the schema no longer has,
+    // and read-only relationships cannot have peers added.
     return null;
   }
 
