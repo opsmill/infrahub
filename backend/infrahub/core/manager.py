@@ -301,7 +301,16 @@ class NodeManager:
         include_metadata: MetadataQueryOptions | MetadataOptions = MetadataOptions.NONE,
         order: OrderModel | None = None,
         grouped_attribute_read_policy: GroupedAttributeReadPolicy | None = None,
+        raise_on_missing_peer: bool = True,
     ) -> list[Relationship]:
+        """Return the relationships of the nodes `ids` name, with their peers when `fetch_peers` is set.
+
+        Without `raise_on_missing_peer`, a relationship to a peer that does not exist holds only the id of this peer.
+
+        Raises:
+            KeyError: When a peer does not exist, unless `raise_on_missing_peer` is False.
+
+        """
         branch = await registry.get_branch(branch=branch, db=db)
         at = Timestamp(at)
 
@@ -358,7 +367,7 @@ class NodeManager:
                 db_id=peer.rel_node_db_id,
                 data=peer,
             )
-            if fetch_peers:
+            if fetch_peers and (raise_on_missing_peer or str(peer.peer_id) in peer_nodes):
                 result.set_peer(value=peer_nodes[str(peer.peer_id)])
             results.append(result)
 
