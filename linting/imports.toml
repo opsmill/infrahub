@@ -1,0 +1,85 @@
+[tool.importlinter]
+root_package = "infrahub"
+include_external_packages = true
+exclude_type_checking_imports = false
+
+[[tool.importlinter.contracts]]
+id = "admission-primitives"
+name = "Admission primitives do not depend on wiring or metric sinks"
+type = "forbidden"
+source_modules = [
+    "infrahub.api.admission.controller", "infrahub.api.admission.slot_pool",
+    "infrahub.api.admission.retry_policy", "infrahub.api.admission.codel",
+    "infrahub.api.admission.capacity", "infrahub.api.admission.priority",
+    "infrahub.api.admission.constants",
+]
+forbidden_modules = [
+    "infrahub.api.admission.factory", "infrahub.api.admission.middleware",
+    "infrahub.api.admission.observers", "infrahub.api.admission.metrics",
+    "infrahub.database.load_signal_registry", "infrahub.database.load_signal_metrics",
+    "infrahub.database.metrics", "prometheus_client",
+]
+
+[[tool.importlinter.contracts]]
+id = "primitive-settings"
+name = "Resolve settings outside admission and load-tracker primitives"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = [
+    "infrahub.api.admission.controller", "infrahub.api.admission.slot_pool",
+    "infrahub.api.admission.retry_policy", "infrahub.api.admission.codel",
+    "infrahub.api.admission.capacity", "infrahub.api.admission.priority",
+    "infrahub.api.admission.constants", "infrahub.database.load_signal",
+]
+forbidden_modules = ["infrahub.config"]
+
+[[tool.importlinter.contracts]]
+id = "admission-observers"
+name = "Admission sinks do not read their consumers"
+type = "forbidden"
+source_modules = ["infrahub.api.admission.observers"]
+forbidden_modules = [
+    "infrahub.api.admission.controller", "infrahub.api.admission.slot_pool",
+    "infrahub.api.admission.retry_policy", "infrahub.api.admission.factory",
+]
+
+[[tool.importlinter.contracts]]
+id = "load-tracker"
+name = "Load tracker does not select its registry or metrics sink"
+type = "forbidden"
+source_modules = ["infrahub.database.load_signal"]
+forbidden_modules = [
+    "infrahub.database.load_signal_registry", "infrahub.database.load_signal_metrics",
+    "infrahub.database.metrics", "prometheus_client",
+]
+
+[[tool.importlinter.contracts]]
+id = "load-observer"
+name = "Load-signal metric sink does not read the tracker"
+type = "forbidden"
+source_modules = ["infrahub.database.load_signal_metrics"]
+forbidden_modules = ["infrahub.database.load_signal", "infrahub.database.load_signal_registry"]
+
+[[tool.importlinter.contracts]]
+id = "admission-sink-wiring"
+name = "The server selects admission sinks"
+type = "protected"
+protected_modules = ["infrahub.api.admission.observers"]
+allowed_importers = ["infrahub.server"]
+
+[[tool.importlinter.contracts]]
+id = "load-sink-wiring"
+name = "The registry selects the load-signal sink"
+type = "protected"
+protected_modules = ["infrahub.database.load_signal_metrics"]
+allowed_importers = ["infrahub.database.load_signal_registry"]
+
+[[tool.importlinter.contracts]]
+id = "admission-metric-wiring"
+name = "Admission metrics have explicit attachment points"
+type = "protected"
+protected_modules = ["infrahub.api.admission.metrics"]
+allowed_importers = [
+    "infrahub.api.admission.observers", "infrahub.api.admission.factory",
+    "infrahub.api.admission.middleware",
+]

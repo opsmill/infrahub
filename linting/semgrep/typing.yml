@@ -1,0 +1,50 @@
+---
+rules:
+  - id: no-cast
+    languages:
+      - python
+    severity: ERROR
+    message: Narrow with a runtime check or a typed accessor instead of cast().
+    pattern-either:
+      - pattern: typing.cast(...)
+      - pattern: typing_extensions.cast(...)
+    paths:
+      exclude:
+        - backend/infrahub/api/admission/middleware.py
+        - backend/infrahub/api/storage/file_object.py
+        - backend/infrahub/core/changelog/models.py
+        - backend/infrahub/core/integrity/object_conflict/conflict_recorder.py
+        - backend/infrahub/core/node/__init__.py
+        - backend/infrahub/core/node/create.py
+        - backend/infrahub/core/node/proposed_change.py
+        - backend/infrahub/core/recompute/bulk_write.py
+        - backend/infrahub/core/validators/attribute/choices.py
+        - backend/infrahub/events/generator.py
+        - backend/infrahub/graphql/app.py
+        - backend/infrahub/graphql/mutations/action.py
+        - backend/infrahub/graphql/mutations/hfid.py
+        - backend/infrahub/graphql/mutations/repository.py
+        - backend/infrahub/graphql/mutations/webhook.py
+        - backend/infrahub/graphql/queries/proposed_change.py
+        - backend/infrahub/graphql/queries/repository_git_state.py
+        - backend/infrahub/graphql/queries/resource_manager.py
+        - backend/infrahub/pools/schema_number_pool_synchronizer.py
+        - backend/infrahub/proposed_change/branch_diff.py
+        - backend/infrahub/repositories/create_repository.py
+        - backend/infrahub/validators/tasks.py
+        - backend/tests/adapters/message_bus.py
+        - backend/tests/component/repositories/test_create_repository.py
+        - backend/tests/component/telemetry/test_task_manager.py
+        - backend/tests/db_snapshot.py
+        - backend/tests/helpers/diagnostics.py
+        - backend/tests/helpers/tls.py
+        - backend/tests/unit/core/merge/selective_regen/test_generator_output.py
+        - backend/tests/unit/core/merge/test_failure_identifier.py
+        - backend/tests/unit/core/query/test_repository.py
+        - backend/tests/unit/core/query_group/test_subscribers.py
+        - backend/tests/unit/core/validators/test_checks_runner.py
+        - backend/tests/unit/database/test_run_query.py
+        - backend/tests/unit/graphql/test_registry.py
+        - backend/tests/unit/helpers/test_diagnostics.py
+        - backend/tests/unit/services/adapters/message_bus/test_rpc_timeout.py
+        - models/infrastructure_edge.py

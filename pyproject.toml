@@ -192,6 +192,7 @@ exclude = [
     "examples",
     ".specify",
     "dev/specs/**",
+    "linting/semgrep/*.py",
 ]
 
 
@@ -1008,6 +1009,7 @@ exclude = [
     "python_sdk/**",
     ".specify/**",
     "dev/specs/**",
+    "linting/semgrep/*.py",
 ]
 
 [[tool.ty.overrides]]

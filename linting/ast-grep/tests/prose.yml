@@ -1,0 +1,26 @@
+---
+id: python-work-items
+valid:
+  - 'url = "https://github.com/opsmill/infrahub/issues/123"'
+  - '# Preserve the public contract.'
+invalid:
+  - '# Fixes INFP-556'
+  - '"""Implements FR-003."""'
+  - '# T042: validate input'
+  - 'def test_INFP_556(): pass'
+---
+id: typescript-work-items
+valid:
+  - 'const url = "https://github.com/opsmill/infrahub/issues/123";'
+  - '// Preserve the public contract.'
+invalid:
+  - '// Fixes INFP-556'
+  - '/** Implements FR-003. */'
+  - 'test("INFP-556", () => {});'
+---
+id: tsx-work-items
+valid:
+  - 'const view = <div title="INFP-556" />;'
+invalid:
+  - 'const view = <div>{/* Fixes INFP-556 */}</div>;'
+  - 'test("INFP-556", () => <div />);'

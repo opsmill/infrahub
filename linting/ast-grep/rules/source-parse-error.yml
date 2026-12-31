@@ -1,0 +1,7 @@
+---
+id: source-parse-error
+language: Python
+severity: error
+message: The source parser could not understand this Python syntax.
+rule:
+  kind: ERROR

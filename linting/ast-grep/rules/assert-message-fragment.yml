@@ -1,0 +1,69 @@
+---
+id: assert-message-fragment
+language: Python
+severity: error
+ignores:  # existing violations, to be fixed and removed
+  - "backend/tests/component/core/hierarchy/test_hierarchy_create.py"
+  - "backend/tests/component/core/hierarchy/test_hierarchy_update.py"
+  - "backend/tests/component/core/resource_manager/test_kind_validation.py"
+  - "backend/tests/component/core/schema_manager/namespace_restriction/test_namespace_restriction.py"
+  - "backend/tests/component/core/schema_manager/test_validate_schema_path.py"
+  - "backend/tests/component/core/test_attribute.py"
+  - "backend/tests/component/core/test_node.py"
+  - "backend/tests/component/core/test_node_manager_delete.py"
+  - "backend/tests/component/core/test_relationship_query.py"
+  - "backend/tests/component/core/test_schema.py"
+  - "backend/tests/component/git/test_git_repository.py"
+  - "backend/tests/component/git/test_repository_config.py"
+  - "backend/tests/component/graphql/diff/test_diff_tree_query.py"
+  - "backend/tests/component/graphql/diff/test_diff_update_mutation.py"
+  - "backend/tests/component/graphql/mutations/test_branch.py"
+  - "backend/tests/component/graphql/mutations/test_file_object.py"
+  - "backend/tests/component/graphql/mutations/test_profile_resource_pool_validation.py"
+  - "backend/tests/component/graphql/mutations/test_proposed_change.py"
+  - "backend/tests/component/graphql/mutations/test_repository.py"
+  - "backend/tests/component/graphql/mutations/test_schema.py"
+  - "backend/tests/component/graphql/profiles/test_query.py"
+  - "backend/tests/component/graphql/resource_manager/number_pools/test_pool_create.py"
+  - "backend/tests/component/graphql/resource_manager/number_pools/test_pool_immutable_fields.py"
+  - "backend/tests/component/graphql/resource_manager/test_ip_pool_lookup_by_name.py"
+  - "backend/tests/component/graphql/resource_manager/test_resource_manager.py"
+  - "backend/tests/component/graphql/test_mutation_create_attributes.py"
+  - "backend/tests/component/graphql/test_mutation_create_object_template.py"
+  - "backend/tests/component/graphql/test_mutation_create_simple.py"
+  - "backend/tests/component/graphql/test_mutation_create_uniqueness.py"
+  - "backend/tests/component/graphql/test_mutation_delete.py"
+  - "backend/tests/component/graphql/test_mutation_relationship.py"
+  - "backend/tests/component/graphql/test_mutation_update.py"
+  - "backend/tests/component/graphql/test_mutation_upsert.py"
+  - "backend/tests/component/graphql/test_query.py"
+  - "backend/tests/functional/templates/test_template_resource_pool.py"
+  - "backend/tests/integration/services/adapters/workflow/test_workflow_execution.py"
+  - "backend/tests/integration/workers/test_infrahubasync.py"
+  - "backend/tests/integration_docker/test_profiles.py"
+message: Assert the exact error message instead of a substring.
+files:
+  - backend/tests/unit/**/*.py
+  - backend/tests/component/**/*.py
+  - backend/tests/functional/**/*.py
+  - backend/tests/integration/**/*.py
+  - backend/tests/integration_docker/**/*.py
+  - python_testcontainers/tests/**/*.py
+rule:
+  any:
+    - pattern: assert $EXPECTED in str($RESULT.errors[$INDEX])
+    - pattern: assert $EXPECTED in str($RESULT.errors[$INDEX]), $MSG
+    - pattern: assert ($EXPECTED in str($RESULT.errors[$INDEX]))
+    - pattern: assert ($EXPECTED in str($RESULT.errors[$INDEX])), $MSG
+    - pattern: assert $EXPECTED in $RESULT.errors[$INDEX].message
+    - pattern: assert $EXPECTED in $RESULT.errors[$INDEX].message, $MSG
+    - pattern: assert ($EXPECTED in $RESULT.errors[$INDEX].message)
+    - pattern: assert ($EXPECTED in $RESULT.errors[$INDEX].message), $MSG
+    - pattern: assert $EXPECTED in str($RESULT.errors[$INDEX].message)
+    - pattern: assert $EXPECTED in str($RESULT.errors[$INDEX].message), $MSG
+    - pattern: assert ($EXPECTED in str($RESULT.errors[$INDEX].message))
+    - pattern: assert ($EXPECTED in str($RESULT.errors[$INDEX].message)), $MSG
+    - pattern: assert $EXPECTED in str($ERROR.value)
+    - pattern: assert $EXPECTED in str($ERROR.value), $MSG
+    - pattern: assert ($EXPECTED in str($ERROR.value))
+    - pattern: assert ($EXPECTED in str($ERROR.value)), $MSG

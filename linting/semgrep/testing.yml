@@ -1,0 +1,397 @@
+---
+rules:
+  - id: raises-match
+    paths:
+      include:
+        - backend/tests/unit/**
+        - backend/tests/component/**
+        - backend/tests/functional/**
+        - backend/tests/integration/**
+        - backend/tests/integration_docker/**
+        - python_testcontainers/tests/**
+      exclude:
+        - backend/tests/component/api/diff/test_diff_query_validation.py
+        - backend/tests/component/api/test_66_storage_encryption_artifact_values.py
+        - backend/tests/component/cli/test_core_schema_update.py
+        - backend/tests/component/core/constraint_validators/test_attribute_number_constraints.py
+        - backend/tests/component/core/constraint_validators/test_node_uniqueness.py
+        - backend/tests/component/core/constraint_validators/test_relationship_manager.py
+        - backend/tests/component/core/constraint_validators/test_relationship_profiles_kind.py
+        - backend/tests/component/core/constraint_validators/test_relationship_profiles_removal.py
+        - backend/tests/component/core/constraint_validators/test_template_resource_pool_exclusive.py
+        - backend/tests/component/core/convert_object_type/test_convert_object_type.py
+        - backend/tests/component/core/diff/merge/_validators.py
+        - backend/tests/component/core/diff/merge/test_manual_conflict_resolution.py
+        - backend/tests/component/core/diff/repository/test_diff_repository.py
+        - backend/tests/component/core/diff/test_diff_init.py
+        - backend/tests/component/core/hierarchy/test_hierarchy_create.py
+        - backend/tests/component/core/hierarchy/test_hierarchy_update.py
+        - backend/tests/component/core/ipam/test_ipam_reconciler.py
+        - backend/tests/component/core/merge/test_merge_of_a_kind_that_inherits_a_human_friendly_id.py
+        - backend/tests/component/core/merge/test_merge_of_a_unique_value_on_a_kind_that_the_default_branch_renamed.py
+        - backend/tests/component/core/merge/test_multi_migration.py
+        - backend/tests/component/core/migrations/graph/test_032.py
+        - backend/tests/component/core/migrations/graph/test_066_consolidate_duplicate_number_pools.py
+        - backend/tests/component/core/migrations/graph/test_075_finish_deleting_branches.py
+        - backend/tests/component/core/migrations/schema/test_attribute_supports_generated_schema.py
+        - backend/tests/component/core/migrations/test_runner.py
+        - backend/tests/component/core/node/test_create_node_pooled_uniqueness.py
+        - backend/tests/component/core/node/test_template_pool_allocation.py
+        - backend/tests/component/core/profiles/test_node_create_with_profiles.py
+        - backend/tests/component/core/resource_manager/test_number_pool.py
+        - backend/tests/component/core/resource_manager/test_number_pool_ranges_allocation.py
+        - backend/tests/component/core/resource_manager/test_number_pool_scope_allocation.py
+        - backend/tests/component/core/resource_manager/test_prefix_pool.py
+        - backend/tests/component/core/schema/schema_branch/test_schema_uniqueness_constraints.py
+        - backend/tests/component/core/schema/schema_branch/test_validate_computed_attributes.py
+        - backend/tests/component/core/schema_manager/test_manager_schema.py
+        - backend/tests/component/core/schema_manager/test_parent_component_validation.py
+        - backend/tests/component/core/schema_manager/test_validate_schema_path.py
+        - backend/tests/component/core/test_attribute.py
+        - backend/tests/component/core/test_branch.py
+        - backend/tests/component/core/test_branch_rebase.py
+        - backend/tests/component/core/test_core_utils.py
+        - backend/tests/component/core/test_manager_node.py
+        - backend/tests/component/core/test_node.py
+        - backend/tests/component/core/test_node_manager_delete.py
+        - backend/tests/component/core/test_query.py
+        - backend/tests/component/core/test_relationship.py
+        - backend/tests/component/core/test_relationship_manager.py
+        - backend/tests/component/core/test_relationship_query.py
+        - backend/tests/component/core/test_schema.py
+        - backend/tests/component/core/test_signin_sso_account.py
+        - backend/tests/component/database/test_validation.py
+        - backend/tests/component/git/test_git_repository.py
+        - backend/tests/component/git/test_git_transform.py
+        - backend/tests/component/git/test_graphql_query_import.py
+        - backend/tests/component/git/test_repository_config.py
+        - backend/tests/component/git/test_sync_repository.py
+        - backend/tests/component/git/writeback/test_repository_conversion.py
+        - backend/tests/component/git_credential/test_git_helper.py
+        - backend/tests/component/graphql/auth/query_permission_checker/test_object_permission_checker.py
+        - backend/tests/component/graphql/auth/test_anonymous_checker.py
+        - backend/tests/component/graphql/auth/test_parent_checker.py
+        - backend/tests/component/graphql/mutations/test_branch.py
+        - backend/tests/component/graphql/mutations/test_schema.py
+        - backend/tests/component/graphql/queries/test_search.py
+        - backend/tests/component/graphql/resource_manager/number_pools/test_pool_create.py
+        - backend/tests/component/graphql/test_query.py
+        - backend/tests/component/permissions/test_manager.py
+        - backend/tests/component/pools/test_schema_number_pool_scope.py
+        - backend/tests/component/proposed_change/test_generator_definition_run_member_failure.py
+        - backend/tests/component/services/adapters/redis/test_lock_ttl.py
+        - backend/tests/component/storage/test_local_storage.py
+        - backend/tests/component/test_database.py
+        - backend/tests/functional/branch/test_branch_delete_after_merge.py
+        - backend/tests/functional/branch/test_branch_merged.py
+        - backend/tests/functional/branch/test_branch_needs_rebase.py
+        - backend/tests/functional/branch/test_delete_agnostic_rel.py
+        - backend/tests/functional/branch/test_graphql_mutation.py
+        - backend/tests/functional/constraints/peer_parent.py
+        - backend/tests/functional/constraints/peer_relatives.py
+        - backend/tests/functional/ipam/test_ipam_uniqueness_constraint.py
+        - backend/tests/functional/merge/test_merge_in_progress_block.py
+        - backend/tests/functional/pools/test_numberpool_lifecycle.py
+        - backend/tests/functional/proposed_change/test_check_for_approval_revoke.py
+        - backend/tests/functional/proposed_change/test_review.py
+        - backend/tests/functional/schemas/test_load_number_parameters.py
+        - backend/tests/functional/schemas/test_load_on_branch_and_main.py
+        - backend/tests/functional/templates/test_template_resource_pool.py
+        - backend/tests/functional/webhook/test_configure.py
+        - backend/tests/integration/diff/test_diff_update.py
+        - backend/tests/integration/diff/test_merge_rollback.py
+        - backend/tests/integration/git/test_git_live_remote.py
+        - backend/tests/integration/git/test_git_repository.py
+        - backend/tests/integration/git/test_repository.py
+        - backend/tests/integration/merge/test_failed_merge_protection.py
+        - backend/tests/integration/merge/test_merge_uniqueness_field_scoping.py
+        - backend/tests/integration/profiles/test_profile_lifecycle.py
+        - backend/tests/integration/proposed_change/test_proposed_change_repository_import_status.py
+        - backend/tests/integration/schema_lifecycle/test_migration_kind_update.py
+        - backend/tests/integration/schema_lifecycle/test_number_pool_branch_merge.py
+        - backend/tests/integration/schema_lifecycle/test_number_pool_scope_migration.py
+        - backend/tests/integration/schema_lifecycle/test_schema_migration_branch.py
+        - backend/tests/integration/schema_lifecycle/test_schema_validator_common_parent_rel.py
+        - backend/tests/integration/schema_lifecycle/test_schema_validator_generic_uniqueness.py
+        - backend/tests/integration/schema_lifecycle/test_schema_validator_rebase.py
+        - backend/tests/integration/schema_lifecycle/test_schema_validator_stored_data.py
+        - backend/tests/integration/sdk/test_node_create_constraint.py
+        - backend/tests/integration/services/adapters/http/test_httpx.py
+        - backend/tests/integration/services/adapters/message_bus/test_redis.py
+        - backend/tests/integration/services/adapters/workflow/test_workflow_execution.py
+        - backend/tests/integration/templates/test_template_attribute_lifecycle.py
+        - backend/tests/integration/workers/test_infrahubasync.py
+        - backend/tests/integration_docker/test_profiles.py
+        - backend/tests/unit/actions/test_constants.py
+        - backend/tests/unit/adapters/test_lock.py
+        - backend/tests/unit/api/test_ldap_endpoint.py
+        - backend/tests/unit/api/test_oidc.py
+        - backend/tests/unit/auth/test_auth_response.py
+        - backend/tests/unit/auth/test_google_group_lookup.py
+        - backend/tests/unit/computed_attribute/test_tasks.py
+        - backend/tests/unit/config/test_config.py
+        - backend/tests/unit/config/test_log_forwarding.py
+        - backend/tests/unit/core/schema_change/test_candidate.py
+        - backend/tests/unit/core/test_constants.py
+        - backend/tests/unit/database/test_retry_db_transaction.py
+        - backend/tests/unit/errors/test_validation.py
+        - backend/tests/unit/generators/test_generator_instance_query.py
+        - backend/tests/unit/git/activity/test_recorder.py
+        - backend/tests/unit/git/divergence/test_gateway.py
+        - backend/tests/unit/git/state/test_bus_reader.py
+        - backend/tests/unit/git/test_git_error_enrichment.py
+        - backend/tests/unit/git/test_git_repository.py
+        - backend/tests/unit/git/test_global_config.py
+        - backend/tests/unit/git/test_remote_refs.py
+        - backend/tests/unit/git/writeback/test_abandoner.py
+        - backend/tests/unit/git/writeback/test_service.py
+        - backend/tests/unit/helpers/test_task_manager.py
+        - backend/tests/unit/helpers/test_workflow_override.py
+        - backend/tests/unit/pools/attribute_pool_applier/test_allocate_and_attach.py
+        - backend/tests/unit/pools/attribute_pool_applier/test_other_branches.py
+        - backend/tests/unit/pools/attribute_pool_applier/test_ranges.py
+        - backend/tests/unit/pools/attribute_pool_applier/test_value_edit.py
+        - backend/tests/unit/pools/test_number_pool_number_picker.py
+        - backend/tests/unit/pools/test_number_pool_overlap.py
+        - backend/tests/unit/pools/test_number_pool_range_validation.py
+        - backend/tests/unit/pools/test_scope.py
+        - backend/tests/unit/schema/export/test_runner.py
+        - backend/tests/unit/services/adapters/http/test_httpx.py
+        - backend/tests/unit/services/adapters/workflow/test_run_follower.py
+        - backend/tests/unit/storage/test_retrieve.py
+        - backend/tests/unit/storage_encryption/test_codec.py
+        - backend/tests/unit/storage_encryption/test_crypto.py
+        - backend/tests/unit/storage_encryption/test_memory_budget.py
+        - backend/tests/unit/workers/test_submission.py
+        - python_testcontainers/tests/test_container.py
+        - python_testcontainers/tests/test_results_upload.py
+    languages:
+      - python
+    severity: ERROR
+    message: Require an explicit nonempty exception message match.
+    pattern-either:
+      - patterns:
+          - pattern: pytest.raises(...)
+          - pattern-not: pytest.raises(..., match=$MATCH, ...)
+      - pattern: pytest.raises(..., match=None, ...)
+      - pattern: pytest.raises(..., match="", ...)
+  - id: no-mocking
+    paths:
+      include:
+        - backend/tests/unit/**
+        - backend/tests/component/**
+        - backend/tests/functional/**
+        - backend/tests/integration/**
+        - backend/tests/integration_docker/**
+        - python_testcontainers/tests/**
+      exclude:
+        - backend/tests/component/api/test_10_query.py
+        - backend/tests/component/api/test_11_artifact.py
+        - backend/tests/component/api/test_auth_events.py
+        - backend/tests/component/cli/test_migrate.py
+        - backend/tests/component/computed_attribute/test_local_computation.py
+        - backend/tests/component/conftest.py
+        - backend/tests/component/core/agnostic_retirement/support.py
+        - backend/tests/component/core/changelog/test_diff.py
+        - backend/tests/component/core/constraint_validators/test_node_grouped_uniqueness.py
+        - backend/tests/component/core/diff/diff_calculator/test_aware_node_agnostic_fields.py
+        - backend/tests/component/core/diff/merge/conftest.py
+        - backend/tests/component/core/diff/merge/test_agnostic_node_merge.py
+        - backend/tests/component/core/diff/query/test_read.py
+        - backend/tests/component/core/diff/test_coordinator.py
+        - backend/tests/component/core/diff/test_coordinator_lock.py
+        - backend/tests/component/core/diff/test_diff_after_node_remove_migration.py
+        - backend/tests/component/core/diff/test_diff_and_merge_agnostic_node_aware_attr.py
+        - backend/tests/component/core/diff/test_diff_combiner.py
+        - backend/tests/component/core/diff/test_diff_init.py
+        - backend/tests/component/core/diff/test_diff_labels_enricher.py
+        - backend/tests/component/core/diff/test_diff_task.py
+        - backend/tests/component/core/diff/test_merge_task_lock.py
+        - backend/tests/component/core/diff/test_ordered_attribute_conflicts.py
+        - backend/tests/component/core/diff/test_refresh_diff.py
+        - backend/tests/component/core/diff/test_target_branch_migration_after_fork.py
+        - backend/tests/component/core/migrations/graph/test_024.py
+        - backend/tests/component/core/migrations/graph/test_039.py
+        - backend/tests/component/core/migrations/graph/test_042.py
+        - backend/tests/component/core/profiles/test_mandatory_fields_checker.py
+        - backend/tests/component/core/resource_manager/test_number_pool_query.py
+        - backend/tests/component/core/test_branch.py
+        - backend/tests/component/core/test_branch_create_race.py
+        - backend/tests/component/core/test_branch_diff.py
+        - backend/tests/component/core/test_get_kinds_lock.py
+        - backend/tests/component/core/test_node_manager_prefetch_metadata.py
+        - backend/tests/component/git/conftest.py
+        - backend/tests/component/git/test_git_read_only_repository.py
+        - backend/tests/component/git/test_git_repository.py
+        - backend/tests/component/git/test_git_rpc.py
+        - backend/tests/component/git/test_graphql_query_import.py
+        - backend/tests/component/git_credential/test_git_helper.py
+        - backend/tests/component/graphql/auth/query_permission_checker/test_default_branch_checker.py
+        - backend/tests/component/graphql/auth/query_permission_checker/test_merge_operation_checker.py
+        - backend/tests/component/graphql/auth/query_permission_checker/test_object_permission_checker.py
+        - backend/tests/component/graphql/auth/query_permission_checker/test_super_admin_checker.py
+        - backend/tests/component/graphql/auth/test_anonymous_checker.py
+        - backend/tests/component/graphql/auth/test_parent_checker.py
+        - backend/tests/component/graphql/diff/test_diff_tree_query.py
+        - backend/tests/component/graphql/diff/test_diff_tree_terminal_branch.py
+        - backend/tests/component/graphql/mutations/test_branch.py
+        - backend/tests/component/graphql/mutations/test_file_object.py
+        - backend/tests/component/graphql/mutations/test_proposed_change.py
+        - backend/tests/component/graphql/mutations/test_repository.py
+        - backend/tests/component/graphql/queries/test_event_account_permissions.py
+        - backend/tests/component/graphql/test_mutation_artifact_definition.py
+        - backend/tests/component/graphql/test_mutation_generator.py
+        - backend/tests/component/message_bus/operations/event/test_branch.py
+        - backend/tests/component/message_bus/operations/requests/test_graphql_query_group.py
+        - backend/tests/component/patch/test_patch_runner.py
+        - backend/tests/component/webhook/test_invalidate.py
+        - backend/tests/functional/branch/test_branch_delete.py
+        - backend/tests/functional/branch/test_branch_delete_after_merge.py
+        - backend/tests/functional/branch/test_delete_git_branch.py
+        - backend/tests/functional/conftest.py
+        - backend/tests/functional/convert_object_type/test_convert_repositories.py
+        - backend/tests/integration/conftest.py
+        - backend/tests/integration/diff/test_merge_rollback.py
+        - backend/tests/integration/git/test_readonly_repository.py
+        - backend/tests/integration/git/test_repository.py
+        - backend/tests/integration/message_bus/operations/request/test_proposed_change.py
+        - backend/tests/integration/proposed_change/test_proposed_change_conflict.py
+        - backend/tests/integration/services/adapters/message_bus/test_rabbitmq.py
+        - backend/tests/integration/services/adapters/message_bus/test_redis.py
+        - backend/tests/unit/api/test_api_exception_handler.py
+        - backend/tests/unit/cli/test_cli.py
+        - backend/tests/unit/config/test_config.py
+        - backend/tests/unit/config/test_log_forwarding.py
+        - backend/tests/unit/database/test_get_db.py
+        - backend/tests/unit/database/test_retry_db_transaction.py
+        - backend/tests/unit/event/test_account_action.py
+        - backend/tests/unit/git/test_git_repository.py
+        - backend/tests/unit/git_credential/test_client.py
+        - backend/tests/unit/telemetry/test_workflow.py
+        - backend/tests/unit/webhook/test_invalidate.py
+        - backend/tests/unit/webhook/test_models.py
+        - backend/tests/unit/webhook/test_trigger_definition_builder.py
+        - backend/tests/unit/webhook/test_webhook_automation.py
+        - backend/tests/unit/webhook/test_webhook_header.py
+    languages:
+      - python
+    severity: ERROR
+    message: Inject a recording or failing adapter instead of mocking.
+    patterns:
+      - pattern-either:
+          - pattern: unittest.mock.$API(...)
+          - pattern: unittest.mock.patch.object(...)
+          - pattern: unittest.mock.patch.dict(...)
+          - pattern: mocker.$API(...)
+          - pattern: mocker.$A.$B(...)
+      - pattern-not-regex: >-
+          (?sx)\(["\x27][\w.]+\.get_run_logger["\x27],\s*return_value\s*=\s*
+          logging\.getLogger\([^)]*\)\s*\)
+      - pattern-not: unittest.mock.patch.object($MODULE, "get_run_logger", return_value=logging.getLogger(...))
+  - id: no-freezegun
+    paths:
+      include:
+        - backend/tests/unit/**
+        - backend/tests/component/**
+        - backend/tests/functional/**
+        - backend/tests/integration/**
+        - backend/tests/integration_docker/**
+        - python_testcontainers/tests/**
+    languages:
+      - python
+    severity: ERROR
+    message: Inject a clock instead of freezing process time.
+    pattern-either:
+      - pattern: from freezegun import $...IMPORTS
+      - pattern: import freezegun
+  - id: no-test-startup
+    paths:
+      include:
+        - backend/tests/unit/**
+        - backend/tests/component/**
+        - backend/tests/functional/**
+        - backend/tests/integration/**
+        - backend/tests/integration_docker/**
+        - python_testcontainers/tests/**
+    languages:
+      - python
+    severity: ERROR
+    message: Install the logging piece under test with save/restore instead of application startup.
+    pattern: infrahub.log.configure_logging(...)
+  - id: no-dependency-scope
+    paths:
+      include:
+        - backend/tests/unit/**
+        - backend/tests/component/**
+        - backend/tests/functional/**
+        - backend/tests/integration/**
+        - backend/tests/integration_docker/**
+        - python_testcontainers/tests/**
+    languages:
+      - python
+    severity: ERROR
+    message: Use an exception-safe dependency override helper.
+    pattern: fast_depends.dependency_provider.scope(...)
+  - id: xfail-reason
+    paths:
+      include:
+        - backend/tests/unit/**
+        - backend/tests/component/**
+        - backend/tests/functional/**
+        - backend/tests/integration/**
+        - backend/tests/integration_docker/**
+        - python_testcontainers/tests/**
+    languages:
+      - python
+    severity: ERROR
+    message: Explain the mechanism behind an expected failure.
+    pattern-either:
+      - patterns:
+          - pattern: pytest.mark.xfail(...)
+          - pattern-not: pytest.mark.xfail(..., reason=$REASON, ...)
+      - patterns:
+          - pattern: pytest.mark.xfail
+          - pattern-not-inside: pytest.mark.xfail(...)
+      - pattern: pytest.mark.xfail(..., reason="", ...)
+      - pattern: pytest.mark.xfail(..., reason=None, ...)
+  - id: xfail-not-strict
+    paths:
+      include:
+        - backend/tests/unit/**
+        - backend/tests/component/**
+        - backend/tests/functional/**
+        - backend/tests/integration/**
+        - backend/tests/integration_docker/**
+        - python_testcontainers/tests/**
+      exclude:
+        - backend/tests/component/core/migrations/schema/test_migration_second_run.py
+    languages:
+      - python
+    severity: ERROR
+    message: A known gap must fail when its expected failure stops occurring.
+    pattern: pytest.mark.xfail(..., strict=False, ...)
+  - id: xfail-strict
+    paths:
+      include:
+        - backend/tests/unit/**
+        - backend/tests/component/**
+        - backend/tests/functional/**
+        - backend/tests/integration/**
+        - backend/tests/integration_docker/**
+        - python_testcontainers/tests/**
+      exclude:
+        - backend/tests/component/api/test_20_graphql.py
+        - backend/tests/component/core/test_branch_diff.py
+        - backend/tests/component/git/test_git_repository.py
+        - backend/tests/component/graphql/test_app.py
+        - backend/tests/component/graphql/test_mutation_update.py
+        - backend/tests/integration_docker/test_schema_migration.py
+    languages:
+      - python
+    severity: ERROR
+    message: Require strict=True so a fixed gap fails as an unexpected pass.
+    patterns:
+      - pattern-either:
+          - pattern: pytest.mark.xfail(...)
+          - pattern: pytest.mark.xfail
+      - pattern-not-inside: pytest.mark.xfail(..., strict=$STRICT, ...)

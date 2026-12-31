@@ -1,0 +1,34 @@
+---
+id: assert-wall-clock
+language: Python
+severity: error
+ignores:  # existing violations, to be fixed and removed
+  - "backend/tests/unit/services/adapters/message_bus/test_rpc_timeout.py"
+  - "backend/tests/unit/services/test_scheduler.py"
+message: Inject a clock or count work instead of asserting host timing.
+files:
+  - backend/tests/unit/**/*.py
+  - backend/tests/component/**/*.py
+  - backend/tests/functional/**/*.py
+  - backend/tests/integration/**/*.py
+  - backend/tests/integration_docker/**/*.py
+  - python_testcontainers/tests/**/*.py
+rule:
+  kind: call
+  any:
+    - pattern: time.monotonic()
+    - pattern: time.perf_counter()
+    - pattern: time.time()
+    - pattern: time.monotonic_ns()
+    - pattern: time.perf_counter_ns()
+    - pattern: time.time_ns()
+    # Names imported with `from time import ...`. Not covered: a renamed module (`import time as t`)
+    # and a duration computed into a variable before the assert.
+    - pattern: monotonic()
+    - pattern: perf_counter()
+    - pattern: monotonic_ns()
+    - pattern: perf_counter_ns()
+    - pattern: time_ns()
+  inside:
+    kind: assert_statement
+    stopBy: end

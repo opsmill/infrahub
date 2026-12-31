@@ -1,0 +1,16 @@
+---
+id: constants-runtime
+language: Python
+severity: error
+ignores:  # existing violations, to be fixed and removed
+  - "backend/tests/helpers/constants.py"
+message: Resolve environment/settings values outside constants.py.
+files: [backend/**/constants.py, python_testcontainers/**/constants.py]
+rule:
+  any:
+    # Matches the spelled-out forms and a bare `getenv`; other renamed imports are not resolved.
+    - pattern: os.getenv($$$)
+    - pattern: getenv($$$)
+    - pattern: os.environ
+    - pattern: config.SETTINGS
+    - pattern: SETTINGS.$FIELD

@@ -1,0 +1,8 @@
+---
+id: assert-subset
+valid:
+  - 'assert actual == {1, 2}'
+  - 'assert "read" in permissions'
+invalid:
+  - 'assert expected.issubset(actual)'
+  - 'assert actual != frozenset()'
