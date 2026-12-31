@@ -50,7 +50,6 @@ class IntegrityFailure(StrEnum):
     UNKNOWN_KEY = "unknown_key"
     TAMPERED = "tampered"
     UNSUPPORTED_FORMAT = "unsupported_format"
-    CHECKSUM_MISMATCH = "checksum_mismatch"
 
 
 @dataclass(frozen=True)

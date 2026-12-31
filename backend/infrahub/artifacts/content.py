@@ -4,10 +4,14 @@ import hashlib
 from typing import TYPE_CHECKING
 
 from infrahub.artifacts.queries import ArtifactChecksumsQuery
-from infrahub.exceptions import ArtifactChecksumMismatchError, ArtifactChecksumMissingError, StorageIntegrityError
+from infrahub.exceptions import (
+    ArtifactChecksumMismatchError,
+    ArtifactChecksumMissingError,
+    FileObjectChecksumMismatchError,
+    FileObjectChecksumMissingError,
+)
 from infrahub.log import get_logger
 from infrahub.storage_encryption.checksums import matches_recorded_checksum
-from infrahub.storage_encryption.crypto import IntegrityFailure
 
 if TYPE_CHECKING:
     from collections.abc import Collection
@@ -31,13 +35,12 @@ def build_artifact_content_reader(
         db=db,
         storage=storage,
         verify_checksum=settings.verify_artifact_checksum or settings.encryption_enabled,
-        verify_file_objects=settings.encryption_enabled,
         trust_decrypted=settings.encryption_enabled,
     )
 
 
 class ArtifactContentReader:
-    """Read stored content, refusing a file that fails its integrity check.
+    """Read stored artifacts and file objects, refusing a file that fails its integrity check.
 
     Content that was encrypted by Infrahub proves itself unchanged when it is decrypted, so it needs no
     checksum. Any other content is compared with the checksum recorded for it, unless `verify_checksum`
@@ -52,20 +55,17 @@ class ArtifactContentReader:
         db: InfrahubDatabase,
         storage: InfrahubObjectStorage,
         verify_checksum: bool,
-        verify_file_objects: bool,
         trust_decrypted: bool,
     ) -> None:
         """Create a reader.
 
-        `verify_file_objects` turns on the checksum check of file objects stored before storage encryption
-        was enabled. File objects are not checked otherwise. `trust_decrypted` serves content that decrypted
-        without a checksum check; it is on only while storage encryption is enabled, as a key that is still held
-        after encryption was turned off no longer proves who wrote the file.
+        `trust_decrypted` serves content that decrypted without a checksum check; it is on only while storage
+        encryption is enabled, as a key that is still held after encryption was turned off no longer proves who
+        wrote the file.
         """
         self.db = db
         self.storage = storage
         self.verify_checksum = verify_checksum
-        self.verify_file_objects = verify_file_objects
         self.trust_decrypted = trust_decrypted
 
     async def read_artifact(self, storage_id: str, checksum: str | None) -> bytes:
@@ -110,21 +110,24 @@ class ArtifactContentReader:
     async def read_file_object(self, storage_id: str, checksum: str | None) -> bytes:
         """Return the content stored under `storage_id` for a file object whose recorded checksum is `checksum`.
 
-        A file stored before storage encryption was enabled is returned only if it matches `checksum`. A file
-        without a recorded checksum, or a checksum that cannot be compared, is returned as it is.
-
         Raises:
             NodeNotFoundError: If nothing is stored under `storage_id`.
-            StorageIntegrityError: If the file is encrypted and fails authentication, or is not encrypted and
-                does not match its checksum.
+            StorageIntegrityError: If the file is encrypted and fails authentication.
+            FileObjectChecksumMissingError: If the file is not encrypted and the file object records no checksum.
+            FileObjectChecksumMismatchError: If the file is not encrypted and does not match the checksum, or the
+                checksum is in a format that cannot be compared.
 
         """
         stored = self.storage.read(identifier=storage_id)
-        if (stored.authenticated and self.trust_decrypted) or not self.verify_file_objects or not checksum:
+        if (stored.authenticated and self.trust_decrypted) or not self.verify_checksum:
             return stored.content
-        if matches_recorded_checksum(content=stored.content, checksums={checksum}) is False:
-            log.warning("Refused to serve a file that does not match its checksum", storage_id=storage_id)
-            raise StorageIntegrityError(identifier=storage_id, reason=IntegrityFailure.CHECKSUM_MISMATCH)
+        # Uploads always record it and mutations cannot set it, so a missing checksum means a database edit.
+        if not checksum:
+            log.warning("Refused to serve a file object that has no recorded checksum", storage_id=storage_id)
+            raise FileObjectChecksumMissingError(storage_id=storage_id)
+        if matches_recorded_checksum(content=stored.content, checksums={checksum}) is not True:
+            log.warning("Refused to serve a file object that does not match its checksum", storage_id=storage_id)
+            raise FileObjectChecksumMismatchError(storage_id=storage_id)
         return stored.content
 
     @staticmethod
