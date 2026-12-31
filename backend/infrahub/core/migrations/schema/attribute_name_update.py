@@ -1,22 +1,20 @@
 from __future__ import annotations
 
 from collections.abc import Sequence  # noqa: TC003  needed for pydantic
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, override
 
 from infrahub.core.migrations.schema.phases import MigrationPhase
+from infrahub.core.schema.derived_kinds import get_object_template_kind, get_profile_kind
+from infrahub.core.schema.generic_schema import GenericSchema
 
 from ..query import AttributeMigrationQuery
 from ..query.attribute_rename import AttributeInfo, AttributeRenameQuery
 from ..query.lineage_set_attribute import LineageSetKeyMigrationQuery, profile_and_template_kinds
-from ..shared import AttributeSchemaMigration
+from ..shared import GenericAttributeMigration, find_previous_attribute_schema
 
 if TYPE_CHECKING:
-    from infrahub.core.branch import Branch
-    from infrahub.core.schema.schema_branch import SchemaBranch
-    from infrahub.database import InfrahubDatabase
-
-    from ..query import MigrationBaseQuery
-    from ..shared import MigrationInput
+    from infrahub.core.path import SchemaPath
+    from infrahub.core.schema import MainSchemaTypes
 
 
 class AttributeNameUpdateMigrationQuery01(AttributeMigrationQuery, AttributeRenameQuery):
@@ -24,7 +22,7 @@ class AttributeNameUpdateMigrationQuery01(AttributeMigrationQuery, AttributeRena
 
     def __init__(
         self,
-        migration: AttributeSchemaMigration,
+        migration: AttributeNameUpdateMigration,
         **kwargs: Any,
     ) -> None:
         new_attr = AttributeInfo(
@@ -48,6 +46,15 @@ class AttributeNameUpdateMigrationQuery01(AttributeMigrationQuery, AttributeRena
 
         super().__init__(migration=migration, new_attr=new_attr, previous_attr=previous_attr, **kwargs)
 
+        new_schema = migration.new_schema
+        if isinstance(new_schema, GenericSchema):
+            # Profile nodes carry no label of the generic, so each inheriting kind's profile kind is selected by name
+            for inheriting_kind in new_schema.used_by:
+                if inheriting_kind in migration.kinds_overriding_attribute:
+                    self.kinds_to_ignore.extend((inheriting_kind, get_object_template_kind(node_kind=inheriting_kind)))
+                else:
+                    self.selection_kinds.append(get_profile_kind(node_kind=inheriting_kind))
+
     def get_nbr_migrations_executed(self) -> int:
         return self.stats.get_counter(name="nodes_created")
 
@@ -57,33 +64,24 @@ class AttributeNameUpdateMigrationQuery02(AttributeMigrationQuery, LineageSetKey
 
     name = "migration_attribute_name_update_02"
 
-    def __init__(
-        self, migration: AttributeSchemaMigration, new_schema_branch: SchemaBranch | None = None, **kwargs: Any
-    ) -> None:
+    def __init__(self, migration: AttributeNameUpdateMigration, **kwargs: Any) -> None:
         attr_id = migration.new_attribute_schema.id or migration.new_attribute_schema.source_attribute_id
         if not attr_id:
             raise ValueError("The Id is not defined on new_attribute_schema")
+        node_kinds, kinds_to_skip = profile_and_template_kinds(
+            schema=migration.new_schema, kinds_overriding_attribute=migration.kinds_overriding_attribute
+        )
         super().__init__(
             migration=migration,
-            node_kinds=[],
+            node_kinds=node_kinds,
+            kinds_to_skip=kinds_to_skip,
             set_key={"attribute": migration.previous_schema.get_attribute_by_id(id=attr_id).name},
             new_set_key={"attribute": migration.new_attribute_schema.name},
             **kwargs,
         )
-        self.new_schema_branch = new_schema_branch
-
-    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:
-        self.node_kinds, self.kinds_to_skip = profile_and_template_kinds(
-            db=db,
-            branch=self.branch,
-            node_kind=self.migration.new_schema.kind,
-            attribute_name=self.set_key["attribute"],
-            schema_branch=self.new_schema_branch,
-        )
-        await super().query_init(db=db, **kwargs)
 
 
-class AttributeNameUpdateMigration(AttributeSchemaMigration):
+class AttributeNameUpdateMigration(GenericAttributeMigration):
     phase: ClassVar[MigrationPhase] = MigrationPhase.ATTRIBUTE_RENAME
     name: str = "attribute.name.update"
     queries: Sequence[type[AttributeMigrationQuery]] = [
@@ -91,24 +89,21 @@ class AttributeNameUpdateMigration(AttributeSchemaMigration):
         AttributeNameUpdateMigrationQuery02,
     ]
 
-    async def build_query(
-        self,
-        migration_query: type[MigrationBaseQuery],
-        migration_input: MigrationInput,
-        branch: Branch,
-    ) -> MigrationBaseQuery:
-        """Build one query; the query of the owners reads the kinds in the schema after the change."""
-        if migration_query is not AttributeNameUpdateMigrationQuery02:
-            return await super().build_query(
-                migration_query=migration_query, migration_input=migration_input, branch=branch
-            )
-        return await migration_query.init(
-            db=migration_input.db,
-            branch=branch,
-            at=migration_input.at,
-            migration=self,
-            user_id=migration_input.user_id,
-            operation_ats=migration_input.operation_ats,
-            node_ids=migration_input.node_ids,
-            new_schema_branch=migration_input.new_schema_branch,
+    @classmethod
+    @override
+    def _previous_attribute_name(
+        cls,
+        schema_path: SchemaPath,
+        previous_node_schema: MainSchemaTypes,
+        new_node_schema: MainSchemaTypes | None,
+    ) -> str | None:
+        """Return the name before the load of the attribute the path names after the load, found by its ID."""
+        if new_node_schema is None or not schema_path.field_name:
+            return None
+        new_attribute = new_node_schema.get_attribute_or_none(name=schema_path.field_name)
+        if new_attribute is None:
+            return None
+        previous_attribute = find_previous_attribute_schema(
+            previous_schema=previous_node_schema, attribute=new_attribute
         )
+        return previous_attribute.name if previous_attribute else None

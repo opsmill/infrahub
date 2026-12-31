@@ -14,8 +14,7 @@ from infrahub.core.branch import Branch
 from infrahub.core.constants import RelationshipCardinality, RelationshipKind, SchemaPathType
 from infrahub.core.initialization import create_branch
 from infrahub.core.migrations.schema.node_kind_update import NodeKindUpdateMigration
-from infrahub.core.migrations.schema.tasks import get_derived_schema_pairs
-from infrahub.core.migrations.shared import MigrationInput, MigrationResult
+from infrahub.core.migrations.shared import MigrationInput, MigrationResult, get_derived_schema_pairs
 from infrahub.core.node import Node
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema import AttributeSchema, GenericSchema, NodeSchema, RelationshipSchema, SchemaRoot

@@ -14,7 +14,6 @@ from tests.constants import TestKind
 from tests.unit.core.schema_change.equivalence_cases import (
     CHANGE_RELATIONSHIP_TO_COMPONENT,
     CHANGE_RELATIONSHIP_TO_COMPONENT_WITH_ON_DELETE,
-    RENAME_ATTRIBUTE_ON_GENERIC_WITH_PROFILES,
     TURN_UNIQUE_OFF,
 )
 from tests.unit.core.schema_change.helpers import (
@@ -25,7 +24,6 @@ from tests.unit.core.schema_change.helpers import (
     build_direct_load_result,
     build_operations,
     schema_element_id,
-    summarize_load_result,
     validate_candidate_schema,
 )
 
@@ -98,25 +96,6 @@ def test_a_relationship_changed_to_component_keeps_the_on_delete_of_the_file(com
     )
     assert relationship_after.kind == RelationshipKind.COMPONENT
     assert relationship_after.on_delete == RelationshipDeleteBehavior.NO_ACTION
-
-
-@pytest.mark.xfail(
-    strict=True,
-    raises=pytest.RaisesExc(AssertionError, match=r"^the profiles of the inheriting kinds get the rename migration\n"),
-    reason=(
-        "a rename on a generic creates its migration on the generic only, and the profile nodes of the kinds "
-        "that inherit the generic do not carry the label of the generic's profile kind"
-    ),
-)
-def test_a_rename_on_a_generic_migrates_the_profiles_of_the_inheriting_kinds(combined_load: CombinedLoad) -> None:
-    case = RENAME_ATTRIBUTE_ON_GENERIC_WITH_PROFILES
-    owned_kinds = case.owned_kinds(base_schema=combined_load.base, result_schema=combined_load.actual.schema)
-
-    assert summarize_load_result(combined_load.actual, kinds=owned_kinds).migrations == [
-        ("attribute.name.update", "schema/ProfileInheritedrenamePhysicalInterface/admin_enabled/name"),
-        ("attribute.name.update", "schema/ProfileInheritedrenameVirtualInterface/admin_enabled/name"),
-        ("attribute.name.update", "schema/InheritedrenameInterface/admin_enabled/name"),
-    ], "the profiles of the inheriting kinds get the rename migration"
 
 
 @pytest.mark.xfail(

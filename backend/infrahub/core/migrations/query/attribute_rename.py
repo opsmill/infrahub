@@ -9,6 +9,7 @@ from infrahub.core.constants.database import DatabaseEdgeType
 from infrahub.core.migrations.query.selection import MigrationSelectionQuery
 from infrahub.core.query.agnostic_field_closure import CLOSE_UNRETAINED_AGNOSTIC_FIELDS
 from infrahub.core.query.vertex_metadata import stamp_vertex_metadata
+from infrahub.core.schema.derived_kinds import get_kind_with_derived_kinds
 
 if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
@@ -35,11 +36,12 @@ class AttributeRenameQuery(MigrationSelectionQuery):
     ) -> None:
         self.previous_attr = previous_attr
         self.new_attr = new_attr
+        self.selection_kinds: list[str] = list(get_kind_with_derived_kinds(node_kind=previous_attr.node_kind))
+        self.kinds_to_ignore: list[str] = []
         super().__init__(**kwargs)
 
     def render_match(self) -> str:
-        """Select the nodes to rename the attribute on. Subclasses narrow this to add their own guards."""
-        kind = self.previous_attr.node_kind
+        """Select the nodes with a label in `selection_kinds`, none in `kinds_to_ignore`, and an attribute with the previous name."""
         return """
         // --------------
         // Find all possible nodes
@@ -48,8 +50,11 @@ class AttributeRenameQuery(MigrationSelectionQuery):
         """ % {
             "node_match": self.render_node_match(
                 "node",
-                [kind, f"Profile{kind}", f"Template{kind}"],
-                conditions=["exists((node)-[:HAS_ATTRIBUTE]-(:Attribute { name: $prev_attr.name }))"],
+                self.selection_kinds,
+                conditions=[
+                    "size($kinds_to_ignore) = 0 OR NOT any(l IN labels(node) WHERE l IN $kinds_to_ignore)",
+                    "exists((node)-[:HAS_ATTRIBUTE]-(:Attribute { name: $prev_attr.name }))",
+                ],
             )
         }
 
@@ -162,6 +167,7 @@ class AttributeRenameQuery(MigrationSelectionQuery):
 
         self.params["new_attr"] = self.new_attr.model_dump()
         self.params["prev_attr"] = self.previous_attr.model_dump()
+        self.params["kinds_to_ignore"] = self.kinds_to_ignore
 
         self.params["single_peer_edge_types"] = [edge_type.value for edge_type in SINGLE_PEER_EDGE_TYPES]
 

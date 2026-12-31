@@ -632,12 +632,16 @@ async def test_attribute_rename_keeps_the_source_and_the_owner_that_are_the_same
     ]
 
 
+@pytest.mark.parametrize(
+    "renames_own_copy", [pytest.param(False, id="own_copy_kept"), pytest.param(True, id="own_copy_renamed")]
+)
 @pytest.mark.parametrize("new_name", [pytest.param(None, id="removal"), pytest.param("colour", id="rename")])
 async def test_owners_that_a_profile_or_a_template_of_an_inheriting_kind_gives_follow_the_attribute_of_the_generic(
     db: InfrahubDatabase,
     default_branch: Branch,
     car_person_schema_generics_unregistered: dict[str, Any],
     new_name: str | None,
+    renames_own_copy: bool,
 ) -> None:
     raw_schema = deepcopy(car_person_schema_generics_unregistered)
     for node in raw_schema["nodes"]:
@@ -666,28 +670,36 @@ async def test_owners_that_a_profile_or_a_template_of_an_inheriting_kind_gives_f
             owner_id=group.id,
         )
         node_ids[kind] = node.id
-    schema = registry.schema.get_schema_branch(name=default_branch.name)
-    previous_generic = schema.get(name="TestCar")
-    previous_generic.get_attribute(name="color").id = str(uuid.uuid4())
-    new_generic = previous_generic.duplicate()
+    previous_schema = registry.schema.get_schema_branch(name=default_branch.name).duplicate()
+    generic = previous_schema.get(name="TestCar")
+    generic.get_attribute(name="color").id = str(uuid.uuid4())
+    previous_schema.set(name="TestCar", schema=generic)
+    new_schema = previous_schema.duplicate()
+    new_generic = new_schema.get(name="TestCar")
+    if renames_own_copy:
+        gaz_car = new_schema.get(name="TestGazCar")
+        gaz_car.get_attribute(name="color").name = "paint"
+        new_schema.set(name="TestGazCar", schema=gaz_car)
     migration: SchemaMigration
     if new_name is None:
         new_generic.get_attribute(name="color").state = HashableModelState.ABSENT
-        migration = NodeAttributeRemoveMigration(
-            previous_node_schema=previous_generic,
-            new_node_schema=new_generic,
+        new_schema.set(name="TestCar", schema=new_generic)
+        migration = NodeAttributeRemoveMigration.from_schemas(
             schema_path=SchemaPath(path_type=SchemaPathType.ATTRIBUTE, schema_kind="TestCar", field_name="color"),
+            previous_schema=previous_schema,
+            new_schema=new_schema,
         )
     else:
         new_generic.get_attribute(name="color").name = new_name
-        migration = AttributeNameUpdateMigration(
-            previous_node_schema=previous_generic,
-            new_node_schema=new_generic,
+        new_schema.set(name="TestCar", schema=new_generic)
+        migration = AttributeNameUpdateMigration.from_schemas(
             schema_path=SchemaPath(path_type=SchemaPathType.ATTRIBUTE, schema_kind="TestCar", field_name=new_name),
+            previous_schema=previous_schema,
+            new_schema=new_schema,
         )
 
     result = await migration.execute(
-        migration_input=_migration_input(db=db, branch=default_branch), branch=default_branch
+        migration_input=MigrationInput(db=db, new_schema_branch=new_schema), branch=default_branch
     )
 
     assert not result.errors

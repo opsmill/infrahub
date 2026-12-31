@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 from collections.abc import Sequence  # noqa: TC003  needed for pydantic
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, Self
 
 from infrahub.core import registry
-from infrahub.core.constants import SCHEMA_UPDATE_NODE_ATTRIBUTE_ADD
+from infrahub.core.constants import SCHEMA_UPDATE_NODE_ATTRIBUTE_ADD, SchemaPathType
 from infrahub.core.migrations.schema.phases import MigrationPhase
 from infrahub.core.node.resource_manager.number_pool import CoreNumberPool
+from infrahub.core.path import SchemaPath
 from infrahub.core.query.node import NodeGetListQuery
 from infrahub.core.schema.generic_schema import GenericSchema
 from infrahub.core.schema.node_schema import NodeSchema
@@ -19,11 +20,18 @@ from infrahub.tasks.registry import update_branch_registry
 
 from ..query import AttributeMigrationQuery, MigrationBaseQuery
 from ..query.attribute_add import AttributeAddQuery
-from ..shared import AttributeSchemaMigration, MigrationInput, MigrationResult
+from ..shared import (
+    MigrationInput,
+    MigrationResult,
+    find_inherited_attribute_before,
+    find_previous_attribute_schema,
+)
+from .attribute_supports_generated_schema import ProfileAttributeMigration
 
 if TYPE_CHECKING:
     from infrahub.core.schema import MainSchemaTypes
     from infrahub.core.schema.attribute_schema import AttributeSchema
+    from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
 
     from ...branch import Branch
@@ -31,31 +39,54 @@ if TYPE_CHECKING:
 log = get_logger()
 
 
+def _find_attribute_held_before(
+    previous_schema: MainSchemaTypes, new_schema: MainSchemaTypes, attribute: AttributeSchema
+) -> AttributeSchema | None:
+    """Return the attribute that the kind held before the load and that the given attribute of the kind continues.
+
+    An attribute found by its name is not returned when the kind keeps it under another name after the load, because
+    the given attribute is then another attribute that took the name.
+    """
+    previous_attribute = find_previous_attribute_schema(previous_schema=previous_schema, attribute=attribute)
+    if previous_attribute is None or not previous_attribute.id:
+        return previous_attribute
+    for new_attribute in new_schema.attributes:
+        if new_attribute.id == previous_attribute.id and new_attribute.name != attribute.name:
+            return None
+    return previous_attribute
+
+
 class NodeAttributeAddMigrationQuery01(AttributeMigrationQuery, AttributeAddQuery):
     name = "migration_node_attribute_add_01"
 
-    def _get_node_kinds(self, schema: MainSchemaTypes, new_attribute_schema: AttributeSchema) -> list[str]:
+    def _get_node_kinds(self, migration: ProfileAttributeMigration) -> list[str]:
+        schema = migration.new_schema
+        new_attribute_schema = migration.new_attribute_schema
         schema_kinds = [schema.kind]
         if not isinstance(schema, (NodeSchema, GenericSchema)):
             return schema_kinds
+        # The profile and template schemas of a kind that defines the attribute itself follow its own attribute.
+        inheriting_kinds = (
+            [kind for kind in schema.used_by if kind not in migration.kinds_overriding_attribute]
+            if isinstance(schema, GenericSchema)
+            else []
+        )
         if schema.check_if_attr_supports_profiles(attribute_schema=new_attribute_schema):
             schema_kinds.append(f"Profile{schema.kind}")
-            if isinstance(schema, GenericSchema) and schema.used_by:
-                schema_kinds.extend([f"Profile{kind}" for kind in schema.used_by])
+            schema_kinds.extend([f"Profile{kind}" for kind in inheriting_kinds])
         if new_attribute_schema.support_templates:
-            schema_kinds.append(f"Template{schema.kind}")
-            if isinstance(schema, GenericSchema) and schema.used_by:
-                schema_kinds.extend([f"Template{kind}" for kind in schema.used_by])
+            # Every template node of an inheriting kind has the label of the generic's template kind.
+            if isinstance(schema, NodeSchema):
+                schema_kinds.append(f"Template{schema.kind}")
+            schema_kinds.extend([f"Template{kind}" for kind in inheriting_kinds])
         return schema_kinds
 
     def __init__(
         self,
-        migration: AttributeSchemaMigration,
+        migration: ProfileAttributeMigration,
         **kwargs: Any,
     ) -> None:
-        node_kinds = self._get_node_kinds(
-            schema=migration.new_schema, new_attribute_schema=migration.new_attribute_schema
-        )
+        node_kinds = self._get_node_kinds(migration=migration)
         super().__init__(
             migration=migration,
             node_kinds=node_kinds,
@@ -67,11 +98,80 @@ class NodeAttributeAddMigrationQuery01(AttributeMigrationQuery, AttributeAddQuer
         )
 
 
-class NodeAttributeAddMigration(AttributeSchemaMigration):
+class NodeAttributeAddMigration(ProfileAttributeMigration):
     phase: ClassVar[MigrationPhase] = MigrationPhase.ATTRIBUTE_ADD
     name: str = SCHEMA_UPDATE_NODE_ATTRIBUTE_ADD
     queries: Sequence[type[MigrationBaseQuery]] = [NodeAttributeAddMigrationQuery01]
     force_inherited: bool = False
+
+    @classmethod
+    def from_schemas(cls, schema_path: SchemaPath, previous_schema: SchemaBranch, new_schema: SchemaBranch) -> Self:
+        """Build the migration from the schemas before and after the load.
+
+        An inherited attribute is forced when the kind did not hold it before the load, its generic already held it
+        and the migration that renames the kind or changes its generics does not add it, because the load then has
+        no other migration that gives the attribute to the nodes of the kind.
+        """
+        migration = super().from_schemas(
+            schema_path=schema_path, previous_schema=previous_schema, new_schema=new_schema
+        )
+        if migration._is_inherited_without_another_addition(previous_schema=previous_schema, new_schema=new_schema):
+            migration.force_inherited = True
+        return migration
+
+    def _is_inherited_without_another_addition(self, previous_schema: SchemaBranch, new_schema: SchemaBranch) -> bool:
+        if not isinstance(self.new_node_schema, NodeSchema) or not self.schema_path.field_name:
+            return False
+        new_attribute = self.new_node_schema.get_attribute_or_none(name=self.schema_path.field_name)
+        if new_attribute is None or not new_attribute.inherited:
+            return False
+        held_before = _find_attribute_held_before(
+            previous_schema=self.previous_schema, new_schema=self.new_node_schema, attribute=new_attribute
+        ) or find_inherited_attribute_before(
+            previous_schema=previous_schema,
+            new_schema=new_schema,
+            previous_node_schema=self.previous_schema,
+            new_node_schema=self.new_node_schema,
+            attribute=new_attribute,
+        )
+        if held_before is not None or self._is_added_with_the_kind_update(attribute=new_attribute):
+            return False
+        for generic_kind in self.new_node_schema.inherit_from:
+            if not new_schema.has(name=generic_kind):
+                continue
+            generic_attribute = new_schema.get(name=generic_kind, duplicate=False).get_attribute_or_none(
+                name=new_attribute.name
+            )
+            previous_generic_schema = self.get_previous_node_schema(
+                schema_path=SchemaPath(path_type=SchemaPathType.NODE, schema_kind=generic_kind),
+                previous_schema=previous_schema,
+                new_schema=new_schema,
+            )
+            if generic_attribute is None or previous_generic_schema is None:
+                continue
+            if (
+                find_previous_attribute_schema(previous_schema=previous_generic_schema, attribute=generic_attribute)
+                is not None
+            ):
+                return True
+        return False
+
+    def _is_added_with_the_kind_update(self, attribute: AttributeSchema) -> bool:
+        """Return whether the load renames the kind or changes its generics, and that migration adds the attribute.
+
+        That migration runs before the renames, so it does not add an attribute whose name the kind still holds.
+        """
+        previous_node_schema = self.previous_node_schema
+        if not isinstance(previous_node_schema, NodeSchema) or not isinstance(self.new_node_schema, NodeSchema):
+            return False
+        has_kind_update = (
+            previous_node_schema.kind != self.new_node_schema.kind
+            or previous_node_schema.inherit_from != self.new_node_schema.inherit_from
+        )
+        return (
+            has_kind_update
+            and find_previous_attribute_schema(previous_schema=previous_node_schema, attribute=attribute) is None
+        )
 
     def get_queries_to_run(
         self,

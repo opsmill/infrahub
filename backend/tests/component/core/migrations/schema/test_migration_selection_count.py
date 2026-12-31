@@ -214,16 +214,17 @@ async def test_attribute_remove_generic_with_override(
     candidate_schema = schema.duplicate()
     car_schema = candidate_schema.get(name="TestCar")
     car_schema.get_attribute(name="color").state = HashableModelState.ABSENT
-    migration = NodeAttributeRemoveMigration(
-        previous_node_schema=schema.get(name="TestCar"),
-        new_node_schema=car_schema,
+    candidate_schema.set(name="TestCar", schema=car_schema)
+    migration = NodeAttributeRemoveMigration.from_schemas(
         schema_path=SchemaPath(path_type=SchemaPathType.ATTRIBUTE, schema_kind="TestCar", field_name="color"),
+        previous_schema=schema,
+        new_schema=candidate_schema,
     )
 
     await assert_count_matches_write(
         db=db,
         queries=[NodeAttributeRemoveMigrationQuery01],
-        init_kwargs={"migration": migration, "new_schema_branch": schema},
+        init_kwargs={"migration": migration},
         branch=default_branch,
         expected={"TestGazCar": 1},
         expected_deleted={"TestGazCar": 1},
@@ -449,9 +450,7 @@ async def test_attribute_kind_update_agnostic_attribute(
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    "case", _per_branch(on_main={WIDGET_KIND: 3}, on_branch={WIDGET_KIND: 4}), ids=lambda case: case.name
-)
+@pytest.mark.parametrize("case", WIDGET_AND_GENERATED_KINDS, ids=lambda case: case.name)
 async def test_node_remove_aware(
     db: InfrahubDatabase, default_branch: Branch, selection_dataset: SelectionDataset, case: CountCase
 ) -> None:
@@ -460,7 +459,7 @@ async def test_node_remove_aware(
     inbound = await NodeRemoveMigrationQueryIn.init(db=db, branch=branch, migration=migration)
     assert await inbound.count_changes(db=db) == tuple(
         MigrationKindCount(kind=kind, node_count=node_count, deleted_count=0)
-        for kind, node_count in case.expected.items()
+        for kind, node_count in sorted(case.expected.items())
     )
 
     await assert_count_matches_write(

@@ -1,0 +1,1 @@
+Fixed a schema load that renames an attribute of a generic and also renames a kind that inherits the attribute: the objects, the Profiles and the object templates of that kind no longer hold the renamed attribute twice.

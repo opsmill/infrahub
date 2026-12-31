@@ -152,6 +152,9 @@ async def test_migration_aware(
     schema = registry.schema.get_schema_branch(name=default_branch.name)
     candidate_schema = schema.duplicate()
     candidate_schema.delete(name="TestCar")
+    car_profile = await Node.init(db=db, schema="ProfileTestCar", branch=default_branch)
+    await car_profile.new(db=db, profile_name="electric", is_electric=True)
+    await car_profile.save(db=db)
 
     # 1. Snapshot before migration
     snapshotter = DbSnapshotter(db)
@@ -173,10 +176,12 @@ async def test_migration_aware(
     )
     execution_result = await migration.execute(migration_input=MigrationInput(db=db, at=at), branch=default_branch)
     assert not execution_result.errors
-    assert execution_result.nbr_migrations_executed == 2
+    assert execution_result.nbr_migrations_executed == 3
 
     # 5. Validate nodes and relationships after migration
-    assert await count_relationships(db=db) == count_rels + 50
+    # 50 new relationships for the two cars and 25 for the profile, which has 8 attributes and no relationship:
+    # 9 deleted parent edges (8 attributes, 1 IS_PART_OF) and 16 deleted sub-edges (HAS_VALUE + IS_PROTECTED per attribute)
+    assert await count_relationships(db=db) == count_rels + 75
     assert await count_nodes(db=db, label="TestCar") == 2
 
     # 6. Validate edge timestamps
@@ -186,6 +191,8 @@ async def test_migration_aware(
     # 7. Validate node relationships
     await validate_node_relationships(node=car_accord_main, db=db, branch=default_branch)
     await validate_node_relationships(node=car_camry_main, db=db, branch=default_branch)
+    await validate_node_relationships(node=car_profile, db=db, branch=default_branch)
+    assert await NodeManager.get_one(db=db, id=car_profile.id, branch=default_branch) is None
 
     # 8. Validate graph integrity
     await verify_graph(db=db)

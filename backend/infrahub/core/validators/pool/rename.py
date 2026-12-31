@@ -148,13 +148,13 @@ class NumberPoolRenameChecker(ConstraintCheckerInterface):
         """Return the pools that allocate numbers for the attribute under a name the change replaces.
 
         A pool on a node can allocate numbers for an attribute the node inherits, so the kinds that implement a generic
-        are read with it.
+        are read with it. A kind that defines the attribute itself keeps it under its name, so it is left out.
         """
         attribute = kind_schema.get_attribute_or_none(name=field_name)
         if attribute is None or not attribute.id:
             return []
         renamed_attributes: set[tuple[str, str]] = set()
-        for _, previous_kind in previous_kinds:
+        for previous_schema, previous_kind in previous_kinds:
             previous_attribute = next(
                 (candidate for candidate in previous_kind.attributes if candidate.id == attribute.id), None
             )
@@ -163,7 +163,14 @@ class NumberPoolRenameChecker(ConstraintCheckerInterface):
             # A kind renamed by the same load is refused under its own constraint, so its pools are reported once.
             kinds = {previous_kind.kind} if previous_kind.kind == kind_schema.kind else set()
             if isinstance(previous_kind, GenericSchema):
-                kinds.update(kind for kind in previous_kind.used_by if candidate_schema.has(name=kind))
+                overriding_kinds = previous_schema.get_kinds_overriding_attribute(
+                    generic_kind=previous_kind.kind, attribute_name=previous_attribute.name
+                )
+                kinds.update(
+                    kind
+                    for kind in previous_kind.used_by
+                    if kind not in overriding_kinds and candidate_schema.has(name=kind)
+                )
             renamed_attributes.update((kind, previous_attribute.name) for kind in kinds)
         if not renamed_attributes:
             return []

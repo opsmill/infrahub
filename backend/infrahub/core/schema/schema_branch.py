@@ -19,6 +19,7 @@ from infrahub.computed_attribute.jinja2 import InfrahubJinja2Template
 from infrahub.core.constants import (
     OBJECT_TEMPLATE_NAME_ATTR,
     OBJECT_TEMPLATE_RELATIONSHIP_NAME,
+    PROFILE_NAMESPACE,
     PROFILE_NODE_RELATIONSHIP_IDENTIFIER,
     PROFILE_TEMPLATE_RELATIONSHIP_IDENTIFIER,
     PROFILES_RELATIONSHIP_NAME,
@@ -26,6 +27,7 @@ from infrahub.core.constants import (
     RESERVED_ATTR_REL_NAMES,
     RESTRICTED_NAMESPACES,
     SUBTEMPLATE_EXCLUDED_KINDS,
+    TEMPLATE_NAMESPACE,
     BranchSupportType,
     ComputedAttributeKind,
     HashableModelState,
@@ -823,6 +825,30 @@ class SchemaBranch:
                 get_object_template_kind(node_kind=node_kind),
             )
         )
+
+    def get_kinds_overriding_attribute(self, generic_kind: str, attribute_name: str) -> frozenset[str]:
+        """Return the kinds inheriting from a generic that define their own copy of one of its attributes.
+
+        Such a kind stores the attribute under its own definition, so a change to the generic's attribute does not apply to it.
+        A generated profile or template kind is never returned: it holds a copy of the attributes of the kind it is
+        generated from and of its core generic, and it follows every change to them.
+        """
+        if not self.has(name=generic_kind):
+            return frozenset()
+        schema = self.get(name=generic_kind, duplicate=False)
+        if not isinstance(schema, GenericSchema):
+            return frozenset()
+        overriding_kinds: set[str] = set()
+        for kind in schema.used_by:
+            if not self.has(name=kind):
+                continue
+            kind_schema = self.get(name=kind, duplicate=False)
+            if kind_schema.namespace in {PROFILE_NAMESPACE, TEMPLATE_NAMESPACE}:
+                continue
+            attribute = kind_schema.get_attribute_or_none(name=attribute_name)
+            if attribute is not None and not attribute.inherited:
+                overriding_kinds.add(kind)
+        return frozenset(overriding_kinds)
 
     def get_all(self, include_internal: bool = False, duplicate: bool = True) -> dict[str, MainSchemaTypes]:
         """Retrieve everything in a single dictionary."""

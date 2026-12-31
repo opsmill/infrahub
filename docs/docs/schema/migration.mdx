@@ -314,9 +314,26 @@ You can also rename an element by giving its internal identifier in `id`, a UUID
     [..]
 ```
 
+### Rename an attribute of a generic {#rename-generic-attribute}
+
+When you rename an attribute of a generic, with `migrate` or with an `id`, Infrahub renames the attribute on the objects of every node that inherits it, and on the Profiles and the object templates of those nodes.
+
+A node that inherits the generic can define its own attribute with the name that the generic's attribute had. Infrahub leaves that attribute unchanged: the objects, the Profiles and the object templates of the node keep its name and its values. Unless the node also defines its own attribute with the new name, the node gets the renamed attribute of the generic as a new attribute, and its objects hold the default value of that attribute. When the renamed attribute is mandatory and has no default value, Infrahub refuses the load while the node has objects, because those objects would have no value for the new attribute. To make the rename, give the attribute a default value or make it optional.
+
+Infrahub refuses a load that renames an attribute of a generic to a name that a node inheriting that attribute uses for its own attribute, because each object of that node would then have two attributes with that name. The error names the node:
+
+```text
+The schema load renames an attribute of the generic <generic> to '<name>', which the kind <kind> uses for its own attribute. Rename or remove the attribute '<name>' of <kind> in a separate load first.
+The schema load renames an attribute of the generic <generic> to '<name>', which the kind <kind> also gets as its own attribute in the same load. Use a different name for one of the two attributes.
+```
+
+Infrahub returns the first message when the node already has the attribute. It returns the second message when the same load gives the node the attribute, either by adding it or by renaming another attribute of the node to that name.
+
+Infrahub accepts the load when it also removes the node.
+
 ### Kinds and attributes a number pool uses {#number-pool}
 
-A number pool refers to its kind and to the attribute it allocates by their names. While the pool exists, Infrahub refuses a schema change that renames the kind, by its `name` or its `namespace`, or renames the attribute. The refusal applies to pools created through a `NumberPool` attribute and to pools created in the web interface or the GraphQL API. When the attribute belongs to a generic, Infrahub also refuses the rename for the pools of the kinds that implement the generic. The error names each pool:
+A number pool refers to its kind and to the attribute it allocates by their names. While the pool exists, Infrahub refuses a schema change that renames the kind, by its `name` or its `namespace`, or renames the attribute. The refusal applies to pools created through a `NumberPool` attribute and to pools created in the web interface or the GraphQL API. When the attribute belongs to a generic, Infrahub also refuses the rename for the pools of the kinds that implement the generic. A kind that defines its own attribute with that name keeps it, so its pools do not block the rename. The error names each pool:
 
 ```text
 pool <pool> allocates numbers for <kind>.<attribute>; a kind cannot be renamed while a number pool allocates numbers for it
@@ -354,7 +371,6 @@ Most changes to an existing schema are supported but there are a few properties 
 
 - When updating the identifier on a relationship, the existing relationships won't be impacted or updated even if it was the last relationship using a given identifier. [ISSUE-2472](https://github.com/opsmill/infrahub/issues/2472)
 - Updating Nodes when Generics are updated [ISSUE-5793](https://github.com/opsmill/infrahub/issues/5793)
-- When you rename an attribute of a generic, with `migrate` or with an `id`, Infrahub does not rename the attribute in the stored Profiles of the nodes that inherit the generic.
 - When you rename a relationship of a generic, with `migrate` or with an `id`, in a load that does not also define the nodes that inherit the generic, the load fails with an error that the identifier of the relationships must be unique.
 
 ## Related concepts

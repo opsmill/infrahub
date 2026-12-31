@@ -86,8 +86,11 @@ warnings in that order. The function then calls `from_schema_root` through
    in the same load, the builder raises `SchemaNameReusedError` (HTTP 422) before any operation is
    applied. A name is freed by a rename or a removal, and taken by a rename or an add. An attribute
    name that a generic frees or takes counts for every kind that inherits from the generic
-   (`used_by`), because the data migration of the generic's attribute changes the nodes of those
-   kinds. The data migrations of attribute renames, adds and removals find attributes by name, and
+   (`used_by`). The data migration of the generic's attribute skips the kinds that define their own
+   attribute with that name, so counting those kinds changes no verdict. The exception is a load
+   that replaces a kind's own attribute with the inherited one of the same name: that load gets no
+   data migration for the kind, so its nodes would keep the old attribute's values, and it is
+   refused. The data migrations of attribute renames, adds and removals find attributes by name, and
    those of kind renames find nodes by the label of the kind. The phases run removals, then renames,
    then additions (see [The order of the migrations](schema-change-recording.md#the-order-of-the-migrations)), but all the
    renames of a load run in one phase, so a chain or a swap of names in one load can reach the wrong
@@ -98,6 +101,23 @@ warnings in that order. The function then calls `from_schema_root` through
    keyed by its identifier, which a load cannot change (`UpdateSupport.NOT_SUPPORTED`), and a
    relationship rename has no data migration. Chained and swapped relationship renames therefore
    load.
+   After that check, when a generic renames an attribute to a name that a kind inheriting the
+   attribute uses for its own attribute, the builder raises `SchemaInheritedNameTakenError`
+   (HTTP 422) before any operation is applied. The kind uses the name when it defines that
+   attribute before the load, or when the same load adds that attribute to the kind or renames an
+   attribute of the kind to it. The rename of the generic's attribute reaches every kind that
+   inherits it, so each node of such a kind would get two attributes with that name. The message
+   names the kind. When the kind owns the attribute before the load, it tells the user to rename
+   or remove that attribute in a separate load. When the kind gets the name in the same load, it
+   tells the user to use a different name for one of the two attributes. A
+   kind that defines its own copy of the renamed attribute is not checked, because the rename skips
+   it. A kind that the same load removes is not checked either: the node removal runs before the
+   rename and deletes the nodes, the profile nodes and the template nodes of the removed kind, so
+   the rename does not select them. A kind that the same load takes out of the generic is still
+   checked, because the `node.inherit_from.update` check refuses that load anyway.
+   A load that also frees the name on the kind still raises `SchemaNameReusedError`, because the
+   check of reused names runs first. When the two attributes have different attribute kinds,
+   processing the direct-load schema in step 3 already refuses the file.
 5. The applier applies the operations to a copy of the branch schema and processes it. An element
    operation names its element by its name before the load. While a chain or a swap of renames
    runs, two elements of a kind can share a name; the applier then picks the element that no

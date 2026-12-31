@@ -21,6 +21,7 @@ from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema.schema_element import SchemaElementType, StoredSchemaElement
 from infrahub.exceptions import ValidationError
 from tests.helpers.merge_recompute.dataset import PROFILE_NODE_KIND, build_profile_schema
+from tests.helpers.schema.item import build_item_schema_branch, build_item_schema_branch_with_generated_kinds
 
 
 def test_single_relationship_uniqueness_constraint(car_person_schema_root: SchemaRoot) -> None:
@@ -1131,3 +1132,112 @@ class TestGetSchemaElementIds:
                 element_type=SchemaElementType.RELATIONSHIP, kind="TestingWidget", field_name="parts"
             ),
         }
+
+
+@pytest.fixture(scope="module")
+def item_schema_branch() -> SchemaBranch:
+    return build_item_schema_branch()
+
+
+@dataclass
+class OverridingKindsCase:
+    name: str
+    generic_kind: str
+    attribute_name: str
+    expected: frozenset[str]
+    kinds_not_held: tuple[str, ...] = ()
+
+
+OVERRIDING_KINDS_CASES: list[OverridingKindsCase] = [
+    OverridingKindsCase(
+        name="overriding_kind",
+        generic_kind="TestingItem",
+        attribute_name="revision",
+        expected=frozenset({"TestingNote"}),
+    ),
+    OverridingKindsCase(
+        name="no_overriding_kind",
+        generic_kind="TestingItem",
+        attribute_name="name",
+        expected=frozenset(),
+    ),
+    OverridingKindsCase(
+        name="node_kind",
+        generic_kind="TestingNote",
+        attribute_name="revision",
+        expected=frozenset(),
+    ),
+    OverridingKindsCase(
+        name="absent_kind",
+        generic_kind="TestingMissing",
+        attribute_name="revision",
+        expected=frozenset(),
+    ),
+    OverridingKindsCase(
+        name="inheriting_kind_not_held",
+        generic_kind="TestingItem",
+        attribute_name="revision",
+        expected=frozenset({"TestingNote"}),
+        kinds_not_held=("TestingMemo",),
+    ),
+]
+
+
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in OVERRIDING_KINDS_CASES])
+def test_get_kinds_overriding_attribute(item_schema_branch: SchemaBranch, case: OverridingKindsCase) -> None:
+    schema_branch = item_schema_branch.duplicate()
+    for kind in case.kinds_not_held:
+        schema_branch.delete(name=kind)
+
+    assert (
+        schema_branch.get_kinds_overriding_attribute(generic_kind=case.generic_kind, attribute_name=case.attribute_name)
+        == case.expected
+    )
+
+
+@pytest.fixture(scope="module")
+def item_schema_branch_with_generated_kinds() -> SchemaBranch:
+    return build_item_schema_branch_with_generated_kinds()
+
+
+@dataclass
+class GeneratedKindAttributeCase:
+    name: str
+    generic_kind: str
+    attribute_name: str
+    generated_kind: str
+
+
+GENERATED_KIND_ATTRIBUTE_CASES: list[GeneratedKindAttributeCase] = [
+    GeneratedKindAttributeCase(
+        name="profile_name",
+        generic_kind="CoreProfile",
+        attribute_name="profile_name",
+        generated_kind="ProfileTestingMemo",
+    ),
+    GeneratedKindAttributeCase(
+        name="profile_priority",
+        generic_kind="CoreProfile",
+        attribute_name="profile_priority",
+        generated_kind="ProfileTestingMemo",
+    ),
+    GeneratedKindAttributeCase(
+        name="template_name",
+        generic_kind="CoreObjectTemplate",
+        attribute_name="template_name",
+        generated_kind="TemplateTestingMemo",
+    ),
+]
+
+
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in GENERATED_KIND_ATTRIBUTE_CASES])
+def test_a_generated_kind_does_not_override_the_attribute_it_copies_from_its_core_generic(
+    item_schema_branch_with_generated_kinds: SchemaBranch, case: GeneratedKindAttributeCase
+) -> None:
+    schema_branch = item_schema_branch_with_generated_kinds
+    assert case.generated_kind in schema_branch.get(name=case.generic_kind, duplicate=False).used_by
+
+    assert (
+        schema_branch.get_kinds_overriding_attribute(generic_kind=case.generic_kind, attribute_name=case.attribute_name)
+        == frozenset()
+    )

@@ -159,6 +159,64 @@ record. A mutation whose diff is empty stores nothing.
   that inherit from it, and their profile and template kinds. A relationship removal adds its peer,
   and a node removal adds the peers of its relationships, because both sides share the Relationship
   vertices.
+- The rename and the removal of a generic's attribute skip the inheriting kinds that define their
+  own attribute with the previous name. `GenericAttributeMigration.from_schemas`
+  (`core/migrations/shared.py`), which both migrations subclass, decides these kinds when it builds
+  the migration, and names them as in the schema after the load. It reads the schema before the
+  load, so that a kind that renames its own copy in the same load is still skipped, including a
+  kind that starts to inherit the generic in that load. It also reads
+  the schema after the load, so that two more kinds are skipped: a kind with its own attribute that
+  starts to inherit the generic in the same load, and an inheriting kind that defines the attribute
+  itself in the load that removes it from the generic. The queries of both
+  migrations, including the ones that move or close owners, take the kinds to select and to skip
+  from the migration and read no registry, because while the migrations run the registry of a task
+  worker can hold either schema.
+- A kind that the rename skips still inherits the renamed attribute, unless it also defines its
+  own attribute with the new name, and the load lists `node.attribute.add` for it. That migration runs no query for an inherited attribute, because an
+  addition on the generic adds the attribute to the nodes of every inheriting kind.
+  `NodeAttributeAddMigration.from_schemas` (`core/migrations/schema/node_attribute_add.py`) forces
+  the addition when the generic held the attribute before the load and the kind did not hold it,
+  so the nodes, the profile nodes and the template nodes of the kind get the attribute. A kind did
+  not hold the attribute when it defined its own attribute with that name and renames it in the
+  same load. The addition is not forced when the migration that renames the kind or changes its
+  generics (`node.name.update`, `node.namespace.update`, `node.inherit_from.update`) adds the
+  attribute. That migration runs before the renames, and it adds each inherited attribute that
+  has a name the kind did not hold and that continues no attribute of the kind, so it does not add
+  an attribute that the same load renames on the generic. `find_inherited_attribute_before`
+  (`core/migrations/shared.py`) finds the attribute that an inherited attribute continues through
+  the attribute of the generic, which keeps its ID. The inherited attribute of a kind has no ID of
+  its own, and the ID of the generic's attribute that it comes from is a private field that the
+  migration data loses when it is serialized for the workflow.
+- An attribute added to a generic is added to the nodes of every inheriting kind, and to the
+  profile nodes and template nodes of the inheriting kinds that do not define the attribute
+  themselves. The profile and template schemas of a kind that defines the attribute itself follow
+  its own attribute, so the addition leaves their nodes unchanged.
+- A generated profile or template kind never counts as a kind that defines an attribute itself.
+  `SchemaBranch.get_kinds_overriding_attribute` and the read of the schema before the load in
+  `GenericAttributeMigration` leave these kinds out, because each one holds a copy, not marked as
+  inherited, of the attributes of its core generic (`profile_name` and `profile_priority` of
+  `CoreProfile`, `template_name` of `CoreObjectTemplate`). A rename or a removal of one of these
+  attributes therefore changes the nodes of every generated kind.
+- The removal of a kind (`node.remove`) selects the nodes of the kind together with its profile
+  and template nodes. A `Relationship` vertex between two selected nodes, such as the one between
+  a node and its profile, is reached from both of them, and the outbound query closes each edge
+  of that vertex once.
+- The migrations that add an attribute to profile nodes, or remove it from them, when the load
+  changes whether profiles support the attribute (`attribute.optional.update`,
+  `attribute.read_only.update`, `attribute.unique.update` and
+  `node.uniqueness_constraints.update`) skip the profile nodes of the
+  inheriting kinds that define their own attribute with that name. `ProfileAttributeMigration.from_schemas`
+  (`core/migrations/schema/attribute_supports_generated_schema.py`) and
+  `NodeUniquenessConstraintsUpdateMigration.from_schemas` decide these kinds from the schema after
+  the load only, because the profile schema of a kind after the load decides whether its profile
+  nodes hold the attribute.
+- `attribute.read_only.update` and `attribute.unique.update` also add the attribute to template
+  nodes, or remove it from them, when the load changes whether object templates support the
+  attribute. For an attribute of a generic, they select the template nodes by the template kind of
+  each inheriting kind that does not define the attribute itself, and run no query when the schema
+  after the load holds none of these template kinds. They do not select by the template kind of
+  the generic, because the template nodes of every inheriting kind have that label, including the
+  kinds that define the attribute themselves.
 - The changed kinds leave out two kinds of vertices that groups can write at the same time. Shared
   `AttributeValue` vertices: a migration creates them or moves `HAS_VALUE` edges between them but
   never changes their properties, so two groups that create the same value leave two equal vertices,

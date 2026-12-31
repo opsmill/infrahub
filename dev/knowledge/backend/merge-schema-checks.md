@@ -110,8 +110,12 @@ default branch's schema at the creation of the branch for this only when the sch
 - A merge in which one side renamed an attribute or a relationship and the other side changed its value is refused
   before any write (`RenamedFieldChangeDetector`): when the default branch renamed it and the branch changed its
   value on a node that the branch did not create, and when the branch renamed it and the default branch changed its
-  value on a node where the diff holds a conflict on that field. The refusal names the field and the nodes, and
-  says what to do.
+  value on a node where the diff holds a conflict on that field. For an attribute of a generic, the nodes of the
+  kinds that inherit it count, except those of a kind that defines its own attribute with that name, which the
+  rename leaves unchanged. The detector reads these kinds from the schema before and after the planned step that
+  first renames the attribute, so a kind that defines the attribute in a later schema change still counts. It
+  follows a rename of such a kind in another schema change of the same side. The refusal names the field and the
+  nodes, and says what to do.
 - Merge: the check of the data diff before the first write names the attributes and relationships as the branch
   does, so it finds no constraint for a field that the default branch renamed; a node of the branch also holds such
   a field under its old name until the steps migrate it. A node of the branch whose value of such a unique

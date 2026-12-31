@@ -26,9 +26,11 @@ from tests.unit.core.validators.number_pool_scope.helpers import (
     StaticSchemaSource,
     build_schema_branch,
     device_of,
+    field_id,
     holder_of,
     saved_schema,
     scoped_pool,
+    unchanged,
 )
 
 if TYPE_CHECKING:
@@ -79,6 +81,13 @@ def holder_vlan_id_renamed(schema: SchemaRoot) -> None:
     holder_of(schema).get_attribute(name="vlan_id").name = "vlan_number"
 
 
+def pod_holder_defining_its_own_vlan_id(schema: SchemaRoot) -> None:
+    pod_holder = next(node for node in schema.nodes if node.kind == POD_HOLDER)
+    pod_holder.attributes.append(
+        AttributeSchema(id=field_id(kind=POD_HOLDER, name="vlan_id"), name="vlan_id", kind="Number", optional=True)
+    )
+
+
 def inheriting_a_new_generic(kind: str) -> Callable[[SchemaRoot], None]:
     def change(schema: SchemaRoot) -> None:
         schema.generics.append(
@@ -113,6 +122,8 @@ class RenameCase:
     expected: list[tuple[str, str]]
     expected_kinds_read: list[set[str]]
     pools: tuple[ScopedNumberPool, ...] = field(default=POOLS)
+    saved_change: Callable[[SchemaRoot], None] = field(default=unchanged)
+    """A change that the saved schema already holds before the rename."""
 
 
 def kind_refusal(pool: ScopedNumberPool) -> tuple[str, str]:
@@ -170,6 +181,18 @@ REFUSED_CASES = [
         change=holder_vlan_id_renamed,
         expected=[attribute_refusal(HOLDER_POOL_BY_SITE), attribute_refusal(POD_HOLDER_POOL_BY_SITE)],
         expected_kinds_read=[{HOLDER, "ScopePodHolder"}],
+    ),
+    # The rename leaves the attribute that an inheriting kind defines itself, so the pool on that kind is not reported.
+    RenameCase(
+        name="tracked-attribute-of-a-generic-that-an-inheriting-kind-defines-itself",
+        constraint_name="attribute.name.update",
+        kind=HOLDER,
+        field_name="vlan_number",
+        path_type=SchemaPathType.ATTRIBUTE,
+        change=holder_vlan_id_renamed,
+        expected=[attribute_refusal(HOLDER_POOL_BY_SITE)],
+        expected_kinds_read=[{HOLDER}],
+        saved_change=pod_holder_defining_its_own_vlan_id,
     ),
     RenameCase(
         name="new-generic",
@@ -262,10 +285,13 @@ def build_request(case: RenameCase, candidate: SchemaBranch) -> SchemaConstraint
 
 
 async def check(case: RenameCase, pool_source: RecordingPoolSource) -> list[DataPath]:
+    previous_schema = saved_schema()
+    case.saved_change(previous_schema)
     candidate_schema = saved_schema()
+    case.saved_change(candidate_schema)
     case.change(candidate_schema)
     checker = build_checker(
-        pool_source=pool_source, schema_source=StaticSchemaSource(schema_branch=build_schema_branch(saved_schema()))
+        pool_source=pool_source, schema_source=StaticSchemaSource(schema_branch=build_schema_branch(previous_schema))
     )
 
     grouped_data_paths = await checker.check(build_request(case=case, candidate=build_schema_branch(candidate_schema)))

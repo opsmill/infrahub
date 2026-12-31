@@ -7,6 +7,7 @@ from tests.unit.core.schema_change.helpers import INTERFACE_KINDS, TAG_KINDS, Ca
 
 MOVED_TAG_NAMESPACE = "Inventory"
 RENAMED_PAST_EXISTING_KIND_NAMESPACE = "Optics"
+REMOVE_OVERRIDDEN_NAMESPACE = "Overridedrop"
 
 
 def _add_attribute_to_generic(scope: CaseScope, _: SchemaBranch) -> SchemaRoot:
@@ -54,6 +55,41 @@ def rename_attribute_on_generic(scope: CaseScope, schema: SchemaBranch) -> Schem
     enabled.id = scope.element_id(schema, TestKind.INTERFACE, "enabled")
     enabled.name = "admin_enabled"
     return SchemaRoot(generics=[interface])
+
+
+def _physical_interface_with_own_enabled(scope: CaseScope) -> NodeSchema:
+    physical_interface = scope.node(TestKind.PHYSICAL_INTERFACE)
+    physical_interface.attributes.append(AttributeSchema(name="enabled", kind="Boolean", default_value=True))
+    return physical_interface
+
+
+def _base_with_own_enabled_on_physical_interface(scope: CaseScope) -> SchemaRoot:
+    base_file = scope.schema_root(INTERFACE_KINDS)
+    overriding_kind = scope.kind(TestKind.PHYSICAL_INTERFACE)
+    base_file.nodes = [
+        _physical_interface_with_own_enabled(scope) if node.kind == overriding_kind else node
+        for node in base_file.nodes
+    ]
+    return base_file
+
+
+def _rename_own_enabled_of_physical_interface(scope: CaseScope, schema: SchemaBranch) -> NodeSchema:
+    physical_interface = _physical_interface_with_own_enabled(scope)
+    enabled = physical_interface.get_attribute(name="enabled")
+    enabled.id = scope.element_id(schema, TestKind.PHYSICAL_INTERFACE, "enabled")
+    enabled.name = "is_up"
+    return physical_interface
+
+
+def _rename_generic_attribute_and_overriding_copy(scope: CaseScope, schema: SchemaBranch) -> SchemaRoot:
+    generic_file = rename_attribute_on_generic(scope, schema)
+    return SchemaRoot(generics=generic_file.generics, nodes=[_rename_own_enabled_of_physical_interface(scope, schema)])
+
+
+def _remove_generic_attribute_and_rename_overriding_copy(scope: CaseScope, schema: SchemaBranch) -> SchemaRoot:
+    interface = scope.generic(TestKind.INTERFACE)
+    interface.get_attribute(name="enabled").state = HashableModelState.ABSENT
+    return SchemaRoot(generics=[interface], nodes=[_rename_own_enabled_of_physical_interface(scope, schema)])
 
 
 def _add_node(scope: CaseScope, _: SchemaBranch) -> SchemaRoot:
@@ -160,6 +196,20 @@ KIND_EQUIVALENCE_CASES: list[CombinedLoadCase] = [
         namespace="Genericrename",
         base_kinds=INTERFACE_KINDS,
         schema_file=rename_attribute_on_generic,
+    ),
+    CombinedLoadCase(
+        name="rename_generic_attribute_and_overriding_copy",
+        namespace="Overriderename",
+        base_kinds=INTERFACE_KINDS,
+        schema_file=_rename_generic_attribute_and_overriding_copy,
+        base_file=_base_with_own_enabled_on_physical_interface,
+    ),
+    CombinedLoadCase(
+        name="remove_generic_attribute_and_rename_overriding_copy",
+        namespace=REMOVE_OVERRIDDEN_NAMESPACE,
+        base_kinds=INTERFACE_KINDS,
+        schema_file=_remove_generic_attribute_and_rename_overriding_copy,
+        base_file=_base_with_own_enabled_on_physical_interface,
     ),
     CombinedLoadCase(name="add_node", namespace="Nodeadd", base_kinds=INTERFACE_KINDS, schema_file=_add_node),
     CombinedLoadCase(name="rename_kind", namespace="Renamekind", base_kinds=TAG_KINDS, schema_file=_rename_kind),

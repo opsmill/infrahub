@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING
 
-from infrahub.core.migrations.schema.tasks import build_schema_migration, get_migration_node_schemas
+from infrahub.core.migrations.schema.tasks import build_schema_migration
 from infrahub.core.migrations.shared import MigrationInput
 from infrahub.core.schema_change.protocols import MigrationCounter
 
@@ -69,7 +69,15 @@ class MigrationImpactCounter(MigrationCounter):
 
         """
         built = [
-            (self._build(migration=migration, previous_schema=previous_schema, new_schema=new_schema), node_ids)
+            (
+                build_schema_migration(
+                    migration_name=migration.migration_name,
+                    schema_path=migration.path,
+                    previous_schema=previous_schema,
+                    new_schema=new_schema,
+                ),
+                node_ids,
+            )
             for migration, node_ids in zip(
                 migrations, scopes if scopes is not None else [None] * len(migrations), strict=True
             )
@@ -91,17 +99,3 @@ class MigrationImpactCounter(MigrationCounter):
                 for migration, node_ids in built
             ]
         return [task.result() for task in tasks]
-
-    def _build(
-        self, migration: SchemaUpdateMigrationInfo, previous_schema: SchemaBranch, new_schema: SchemaBranch
-    ) -> SchemaMigration:
-        schemas = get_migration_node_schemas(
-            schema_path=migration.path, previous_schema=previous_schema, new_schema=new_schema
-        )
-        return build_schema_migration(
-            migration_name=migration.migration_name,
-            schema_path=migration.path,
-            new_node_schema=schemas.new_node_schema,
-            previous_node_schema=schemas.previous_node_schema,
-            derived_schemas=schemas.derived_schemas,
-        )

@@ -7,6 +7,7 @@ from infrahub.core.constants import GLOBAL_BRANCH_NAME, SCHEMA_UPDATE_NODE_REMOV
 from infrahub.core.migrations.schema.phases import MigrationPhase
 from infrahub.core.ownership.constants import HOLDER_LIST_EDGES, LINEAGE_SET_EDGES
 from infrahub.core.query.vertex_metadata import stamp_vertex_metadata
+from infrahub.core.schema.derived_kinds import get_kind_with_derived_kinds
 
 from ..query import MigrationQuery
 from ..shared import SchemaMigration
@@ -55,7 +56,7 @@ class NodeRemoveMigrationBaseQuery(MigrationQuery):
         branch_filter, _ = self.branch.get_query_filter_path(at=self.at.to_string())
         return """
     // ----------------------------------------------------------
-    // Find all active nodes of the kind being removed
+    // Find all active nodes of the kind being removed, and its active profile and template nodes
     // ----------------------------------------------------------
     %(node_match)s
     CALL (node) {
@@ -68,7 +69,9 @@ class NodeRemoveMigrationBaseQuery(MigrationQuery):
     WITH node AS active_node, root_edge
     WHERE root_edge.status = "active"
     """ % {
-            "node_match": self.render_node_match("node", [self.migration.previous_schema.kind]),
+            "node_match": self.render_node_match(
+                "node", get_kind_with_derived_kinds(node_kind=self.migration.previous_schema.kind)
+            ),
             "branch_filter": branch_filter,
         }
 
@@ -327,11 +330,12 @@ class NodeRemoveMigrationQueryOut(NodeRemoveMigrationBaseQuery):
 
     // ----------------------------------------------------------
     // Close sub-edges hanging off the Attribute/Relationship/LineageSet peer vertex
+    // A Relationship vertex between two removed nodes is reached from both, and each of its sub-edges is closed once.
     // ----------------------------------------------------------
     WITH DISTINCT active_node, peer_node
     MATCH (peer_node:Attribute|Relationship|LineageSet)-[e]-(sub_peer)
     WHERE sub_peer <> active_node
-    WITH DISTINCT active_node, peer_node, type(e) AS sub_edge_type, sub_peer
+    WITH peer_node, type(e) AS sub_edge_type, sub_peer, collect(DISTINCT active_node) AS active_nodes
     CALL (peer_node, sub_edge_type, sub_peer) {
         MATCH (peer_node)-[r:$(sub_edge_type)]-(sub_peer)
         WHERE %(branch_filter)s
@@ -339,7 +343,7 @@ class NodeRemoveMigrationQueryOut(NodeRemoveMigrationBaseQuery):
         ORDER BY r.branch_level DESC, r.from DESC
         LIMIT 1
     }
-    WITH active_node, peer_node, sub_peer, sub_edge,
+    WITH active_nodes, peer_node, sub_peer, sub_edge,
             """
             + self._branch_from_existing("sub_edge")
             + """,
@@ -367,6 +371,8 @@ class NodeRemoveMigrationQueryOut(NodeRemoveMigrationBaseQuery):
         SET sub_edge.to = $current_time, sub_edge.to_user_id = $user_id
     }
 
+    WITH active_nodes
+    UNWIND active_nodes AS active_node
     RETURN DISTINCT active_node
     """
         ) % {
