@@ -8,6 +8,7 @@ from infrahub.events.branch_action import BranchDeletedEvent
 from infrahub.events.models import EventMeta
 from infrahub.exceptions import ValidationError
 from infrahub.workflows.catalogue import BRANCH_CANCEL_PROPOSED_CHANGES, GIT_REPOSITORIES_DELETE_BRANCH
+from infrahub.workflows.constants import WorkflowTag
 
 if TYPE_CHECKING:
     from infrahub.context import InfrahubContext
@@ -84,12 +85,15 @@ class BranchDeleteOrchestrator:
         self, branch: Branch, context: InfrahubContext, delete_from_git: bool, proposed_change_id: str | None
     ) -> BranchDeleteResult:
         result = await self.data_deleter.delete(branch=branch, user_id=context.account.account_id or SYSTEM_USER_ID)
+        # The name is free from here on, so a run with the branch tag would be listed under a new branch with that name.
+        tags = [WorkflowTag.DELETED_BRANCH.render(identifier=branch.name)]
 
         if result.branch_deleted:
             await self.workflow.submit_workflow(
                 workflow=BRANCH_CANCEL_PROPOSED_CHANGES,
                 context=context,
                 parameters={"branch_name": branch.name, "created_before": current_timestamp()},
+                tags=tags,
             )
             await self.event_service.send(
                 event=BranchDeletedEvent(

@@ -25,7 +25,7 @@ from infrahub.workflows.catalogue import (
     BRANCH_MERGE_POST_PROCESS,
     IPAM_RECONCILIATION,
 )
-from infrahub.workflows.constants import WorkflowPriority
+from infrahub.workflows.constants import WorkflowPriority, WorkflowTag
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -106,6 +106,7 @@ class PostMergeDispatcher:
             context=low_context,
             workflow_definition=BRANCH_CANCEL_PROPOSED_CHANGES,
             parameters={"branch_name": branch.name, "created_before": current_timestamp()},
+            tags=[WorkflowTag.BRANCH.render(identifier=branch.name)],
         )
 
         if config.SETTINGS.main.delete_branch_after_merge and not branch.is_default:
@@ -211,6 +212,9 @@ class PostMergeDispatcher:
         context: InfrahubContext,
         workflow_definition: WorkflowDefinition,
         parameters: dict[str, Any],
+        tags: list[str] | None = None,
     ) -> None:
         with log_exception_guard(self.log, f"Failed to enqueue post-merge workflow '{workflow_definition.name}'"):
-            await self.workflow.submit_workflow(workflow=workflow_definition, context=context, parameters=parameters)
+            await self.workflow.submit_workflow(
+                workflow=workflow_definition, context=context, parameters=parameters, tags=tags
+            )

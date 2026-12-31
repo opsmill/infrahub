@@ -172,9 +172,10 @@ async def my_workflow(branch: str, node_id: str, context: InfrahubContext) -> No
 `add_tags()` is enough for tags that only annotate a run for a human reading the task list. A tag
 another system *filters* on must also be passed at submission — see the caution below and Step 6.
 
-When you add a flow that `BranchDeletedEvent` starts, leave the tag of the deleted branch off its run:
-the run can end after the branch tag was removed from the other runs, and a branch re-created with the
-same name would then list it. See
+When you add a flow that a branch deletion submits or that `BranchDeletedEvent` starts, leave the branch
+tag off its run: the run can end after the branch tag was removed from the other runs, and a branch
+re-created with the same name would then list it. To show the name of the deleted branch, submit the run
+with `tags=[WorkflowTag.DELETED_BRANCH.render(identifier=branch_name)]`. See
 [Branch-tagged runs outlive their branch](../../knowledge/backend/async-tasks.md#branch-tagged-runs-outlive-their-branch).
 
 **Caution:** `add_tags()` rebuilds the tag list from the tags present at flow start, not from
