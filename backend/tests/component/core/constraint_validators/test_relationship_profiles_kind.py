@@ -3,12 +3,15 @@ import pytest
 from infrahub.core import registry
 from infrahub.core.branch import Branch
 from infrahub.core.constants import BranchSupportType
+from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
+from infrahub.core.query.node import NodeListGetInfoQuery
 from infrahub.core.relationship.constraints.profiles_kind import RelationshipProfilesKindConstraint
 from infrahub.core.schema import SchemaRoot
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.database import InfrahubDatabase
 from infrahub.exceptions import ValidationError
+from tests.helpers.db_query_counter import CountingInfrahubDatabase
 from tests.helpers.test_app import TestInfrahubApp
 
 
@@ -117,6 +120,19 @@ class TestRelationshipProfilesKindConstraint(TestInfrahubApp):
 
         assert "is of kind ProfileTestOtherGeneric" in exc.value.message
         assert "only ['ProfileTestGenericSpaceObject', 'ProfileTestShip'] are allowed" in exc.value.message
+
+    async def test_stored_profiles_are_checked_without_reading_them(
+        self, db: InfrahubDatabase, ship_one: Node, ship_profile: Node, space_object_profile: Node
+    ) -> None:
+        await ship_one.get_relationship(name="profiles").update(db=db, data=[ship_profile, space_object_profile])
+        await ship_one.save(db=db)
+        ship = await NodeManager.get_one(db=db, id=ship_one.id, raise_on_error=True)
+        counting_db = CountingInfrahubDatabase.from_db(db=db)
+        constraint = RelationshipProfilesKindConstraint(db=counting_db)
+
+        await constraint.check(relm=ship.get_relationship(name="profiles"), node_schema=ship.get_schema(), node=ship)
+
+        assert counting_db.count_for(NodeListGetInfoQuery.name) == 0
 
     async def test_generic_profile_not_allowed_when_generic_generate_profile_is_false(
         self, db: InfrahubDatabase, ship_one: Node, space_object_profile: Node

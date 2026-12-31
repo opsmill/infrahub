@@ -389,7 +389,12 @@ class RelationshipAdd(Mutation):
         node_changelog = NodeChangelog(
             node_id=source.get_id(), node_kind=source.get_kind(), display_label=display_label
         )
-        existing_peers = await _collect_current_peers(info=info, data=data, source_node=source)
+        existing_peers = await _collect_current_peers(
+            info=info,
+            data=data,
+            source_node=source,
+            needs_every_peer=rel_schema.cardinality == RelationshipCardinality.ONE,
+        )
         _validate_cardinality_add(data=data, rel_schema=rel_schema, existing_peers=existing_peers)
 
         group_event_type = _get_group_event_type(
@@ -525,7 +530,13 @@ class RelationshipRemove(Mutation):
         node_changelog = NodeChangelog(
             node_id=source.get_id(), node_kind=source.get_kind(), display_label=display_label
         )
-        existing_peers = await _collect_current_peers(info=info, data=data, source_node=source)
+        existing_peers = await _collect_current_peers(
+            info=info,
+            data=data,
+            source_node=source,
+            needs_every_peer=not rel_schema.optional
+            or (source.get_schema().is_profile_schema and relationship_name not in PROFILE_PEER_RELATIONSHIP_NAMES),
+        )
         _validate_optional_remove(data=data, rel_schema=rel_schema, existing_peers=existing_peers)
         _validate_peer_mandatory_remove(data=data, rel_schema=rel_schema, peers=nodes, existing_peers=existing_peers)
         removed_peer_ids = {
@@ -762,22 +773,33 @@ async def _validate_peer_parents(
 
 
 async def _collect_current_peers(
-    info: GraphQLResolveInfo, data: RelationshipNodesInput, source_node: Node
+    info: GraphQLResolveInfo, data: RelationshipNodesInput, source_node: Node, needs_every_peer: bool
 ) -> dict[str, RelationshipPeerData]:
+    """Return the current peers that the mutation names and those that a profile set, by id.
+
+    Every current peer is returned when a check needs them all, or when the mutation names a peer without its id.
+    """
     graphql_context: GraphqlContext = info.context
     relationship_name = str(data.name)
 
     rel_schema = source_node.get_schema().get_relationship(name=relationship_name)
 
+    filters: dict[str, list[str]] = {}
+    peer_ids = [node_data.get("id") for node_data in data.get("nodes")]
+    if not needs_every_peer and all(peer_ids):
+        filters[f"{relationship_name}__ids"] = peer_ids
+
     # The nodes that are already present in the db
     # include SOURCE metadata for handling profile-sourcing updates if necessary
     query = await RelationshipGetPeerQuery.init(
         db=graphql_context.db,
+        filters=filters,
         source=source_node,
         rel=Relationship(
             schema=rel_schema, branch=graphql_context.branch, source_kind=source_node.get_kind(), node=source_node
         ),
         include_metadata=MetadataOptions.SOURCE,
+        include_profile_peers=rel_schema.support_profiles,
     )
     await query.execute(db=graphql_context.db)
     return {str(peer.peer_id): peer for peer in query.get_peers()}
