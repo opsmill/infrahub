@@ -178,6 +178,9 @@ Load the appropriate reference file when:
 - Writing a query that starts from a relationship's `branch` index
 - The indexed edge is not the first hop of the pattern
 
+To find out why an existing query is slow, or which queries fail on a large instance, use the
+`optimizing-neo4j-cypher-query` skill.
+
 ## Query Generation Checklist
 
 Before finalizing any generated query:
