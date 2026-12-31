@@ -13,6 +13,7 @@ from infrahub.core.constants import (
     RelationshipCardinality,
     RelationshipDirection,
 )
+from infrahub.core.grouped_attribute_read import GroupedAttributeReadPolicy
 from infrahub.core.metadata.model import MetadataQueryOptions
 from infrahub.core.node import Node
 from infrahub.core.node.delete_validator import NodeDeleteValidator
@@ -52,10 +53,16 @@ if TYPE_CHECKING:
 
     from infrahub.core.branch import Branch
     from infrahub.core.constants import RelationshipHierarchyDirection
-    from infrahub.core.grouped_attribute_read import GroupedAttributeReadPolicy
     from infrahub.database import InfrahubDatabase
 
 SchemaProtocol = TypeVar("SchemaProtocol")
+
+
+class _DefaultGroupedAttributeRead:
+    """Sentinel selecting Neo4j grouped attribute reads unless the caller explicitly opts out with None."""
+
+
+_DEFAULT_GROUPED_ATTRIBUTE_READ = _DefaultGroupedAttributeRead()
 
 
 def identify_node_class(node: NodeToProcess) -> type[Node]:
@@ -110,7 +117,7 @@ class NodeManager:
         partial_match: bool = ...,
         branch_agnostic: bool = ...,
         order: OrderModel | None = ...,
-        grouped_attribute_read_policy: GroupedAttributeReadPolicy | None = ...,
+        grouped_attribute_read_policy: GroupedAttributeReadPolicy | _DefaultGroupedAttributeRead | None = ...,
     ) -> list[Node]: ...
 
     @overload
@@ -130,7 +137,7 @@ class NodeManager:
         partial_match: bool = ...,
         branch_agnostic: bool = ...,
         order: OrderModel | None = ...,
-        grouped_attribute_read_policy: GroupedAttributeReadPolicy | None = ...,
+        grouped_attribute_read_policy: GroupedAttributeReadPolicy | _DefaultGroupedAttributeRead | None = ...,
     ) -> list[SchemaProtocol]: ...
 
     @classmethod
@@ -149,7 +156,9 @@ class NodeManager:
         partial_match: bool = False,
         branch_agnostic: bool = False,
         order: OrderModel | None = None,
-        grouped_attribute_read_policy: GroupedAttributeReadPolicy | None = None,
+        grouped_attribute_read_policy: GroupedAttributeReadPolicy
+        | _DefaultGroupedAttributeRead
+        | None = _DEFAULT_GROUPED_ATTRIBUTE_READ,
     ) -> list[Node] | list[SchemaProtocol]:
         """Query one or multiple nodes of a given type based on filter arguments.
 
@@ -298,7 +307,9 @@ class NodeManager:
         fetch_peers: bool = False,
         include_metadata: MetadataQueryOptions | MetadataOptions = MetadataOptions.NONE,
         order: OrderModel | None = None,
-        grouped_attribute_read_policy: GroupedAttributeReadPolicy | None = None,
+        grouped_attribute_read_policy: GroupedAttributeReadPolicy
+        | _DefaultGroupedAttributeRead
+        | None = _DEFAULT_GROUPED_ATTRIBUTE_READ,
     ) -> list[Relationship]:
         branch = await registry.get_branch(branch=branch, db=db)
         at = Timestamp(at)
@@ -1175,7 +1186,9 @@ class NodeManager:
         include_metadata: MetadataQueryOptions | MetadataOptions = MetadataOptions.NONE,
         prefetch_relationships: bool = False,
         branch_agnostic: bool = False,
-        grouped_attribute_read_policy: GroupedAttributeReadPolicy | None = None,
+        grouped_attribute_read_policy: GroupedAttributeReadPolicy
+        | _DefaultGroupedAttributeRead
+        | None = _DEFAULT_GROUPED_ATTRIBUTE_READ,
     ) -> dict[str, Node]:
         """Return a list of nodes based on their IDs.
 
@@ -1227,6 +1240,8 @@ class NodeManager:
                 group_values=group_values,
             )
 
+        if isinstance(grouped_attribute_read_policy, _DefaultGroupedAttributeRead):
+            grouped_attribute_read_policy = GroupedAttributeReadPolicy(database_type=db.db_type)
         use_grouped_attributes = grouped_attribute_read_policy is not None and grouped_attribute_read_policy.applies(
             fields=fields, nodes=nodes_info_by_id.values(), include_metadata=include_metadata
         )
