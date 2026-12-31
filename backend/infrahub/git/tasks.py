@@ -1027,7 +1027,6 @@ async def git_branch_delete(
     repository_location: str,
 ) -> None:
     log = get_run_logger()
-    await add_branch_tag(branch_name=branch)
     # Read on the default branch: this fan-out runs after the Infrahub branch has been deleted, so
     # reading the node on it would raise.
     try:

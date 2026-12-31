@@ -12,6 +12,8 @@ from uuid import uuid4
 
 import pytest
 from prefect import flow
+from prefect.flow_engine import run_flow_async
+from prefect.states import Pending
 from structlog.testing import capture_logs
 
 from infrahub import lock
@@ -58,6 +60,7 @@ if TYPE_CHECKING:
 
     from fast_depends import Provider
     from infrahub_sdk import InfrahubClient
+    from prefect.client.orchestration import PrefectClient
     from prefect.client.schemas.objects import State
 
     from infrahub.core.branch import Branch
@@ -1249,3 +1252,29 @@ async def test_a_branch_deletion_keeps_the_remote_branch_of_a_branch_created_aga
         f"Did not delete the Git branch '{SOURCE_BRANCH}' from repository '{REPOSITORY_NAME}', because another "
         "Infrahub branch now has the same name and uses it."
     ]
+
+
+async def test_a_branch_deletion_leaves_the_tags_of_its_run_unchanged(
+    prefect_client: PrefectClient,
+    dependency_provider: Provider,
+    cloned_repository: ClonedRepository,
+) -> None:
+    """A new branch with the same name lists the runs that have the branch tag, and this run is not one of its own."""
+    repository = cloned_repository
+    deleted_branch_tag = f"infrahub.app/deleted-branch/{SOURCE_BRANCH}"
+
+    @flow(name="test-delete-a-git-branch-under-the-deleted-branch-tag")
+    async def delete_the_git_branch() -> None:
+        await git_branch_delete(
+            client=repository.client,
+            branch=SOURCE_BRANCH,
+            repository_id=repository.id,
+            repository_name=REPOSITORY_NAME,
+            repository_location=str(repository.remote.directory),
+        )
+
+    run = await prefect_client.create_flow_run(flow=delete_the_git_branch, tags=[deleted_branch_tag], state=Pending())
+    with override_dependency(build_message_bus, BusRecorder, dependency_provider=dependency_provider):
+        await run_flow_async(delete_the_git_branch, flow_run=run)
+
+    assert (await prefect_client.read_flow_run(run.id)).tags == [deleted_branch_tag]

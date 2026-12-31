@@ -111,7 +111,7 @@ class BranchDeleteOrchestrator:
         # Always execute in case concurrent delete process with delete_from_git=False won the delete race.
         if (self.delete_git_branch_after_merge or delete_from_git) and branch.sync_with_git:
             await self.workflow.submit_workflow(
-                workflow=GIT_REPOSITORIES_DELETE_BRANCH, context=context, parameters={"branch": branch.name}
+                workflow=GIT_REPOSITORIES_DELETE_BRANCH, context=context, parameters={"branch": branch.name}, tags=tags
             )
 
         return result
