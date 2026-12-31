@@ -29,7 +29,9 @@ How it works:
   table is also added to the job summary.
 * `InfrahubDockerCompose` writes a `docker-compose.override.yml` that connects `infrahub-server`, `task-worker`
   and `cadvisor` to that network. The containers send their traces to `otel-collector:4317` and Infrahub records
-  every trace (`INFRAHUB_TRACE_SAMPLE_RATIO=1`). The network needs no port on the host.
+  every trace (`INFRAHUB_TRACE_SAMPLE_RATIO=1`). The network needs no port on the host. With
+  `INFRAHUB_TESTING_MONITORING_REPLICAS=0` the stack has no cAdvisor container, so the Collector writes no
+  container metrics.
 * The packaged files are in `infrahub_testcontainers/otel-collector/`: `collector.yaml` (receivers and the
   resource attributes), `otlp.yaml`, `codspeed.yaml`, `debug.yaml` and `metrics.yaml`. Each destination has its
   own pipelines, batch processor, queue and retries, so an outage of one destination does not delay the others.

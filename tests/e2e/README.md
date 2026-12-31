@@ -57,7 +57,10 @@ INFRAHUB_TESTING_IMAGE_VER=e2e-pytest INFRAHUB_TESTING_DOCKER_PULL=false \
   uv run pytest -c tests/e2e/pytest.ini tests/e2e/<domain>
 ```
 
-CI builds and uses its own `local-<runner>-<sha>` tag.
+CI builds and uses its own `local-<runner>-<sha>` tag. CI also limits the memory of
+Neo4j and starts the stack without cAdvisor and VictoriaMetrics. To use the same
+settings locally, copy the `INFRAHUB_TESTING_*` variables from the `env` block of the
+`E2E-testing-pytest-playwright` job in `.github/workflows/ci.yml`.
 
 ### Response-delay mode
 

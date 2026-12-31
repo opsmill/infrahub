@@ -5,7 +5,9 @@ import subprocess  # noqa: S404
 from typing import TYPE_CHECKING
 
 import pytest
+import yaml
 from testcontainers.core.config import testcontainers_config
+from testcontainers.core.exceptions import ContainerIsNotRunning
 
 from infrahub_testcontainers.container import InfrahubDockerCompose
 from infrahub_testcontainers.reaper import ComposeProjectReaper
@@ -78,3 +80,39 @@ def test_start_skips_the_ryuk_registration(
         compose.start()
 
     assert connector.attempts == 0
+
+
+class StackWithoutMonitoring(InfrahubDockerCompose):
+    """Publishes a port for each service except the monitoring ones, which have no container."""
+
+    def get_service_port(self, service_name: str | None = None, port: int | None = None) -> int | None:
+        if service_name in {"scraper", "cadvisor"}:
+            message = f"{service_name} is not running in the compose context"
+            raise ContainerIsNotRunning(message)
+        return port
+
+
+def test_services_port_leaves_out_the_monitoring_services_that_are_turned_off(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("INFRAHUB_TESTING_MONITORING_REPLICAS", "0")
+    compose = StackWithoutMonitoring.init(directory=tmp_path, version="local")
+
+    assert compose.get_services_port() == {"server": 8000, "task-manager": 4200, "database": 7687}
+
+
+def test_services_port_reports_a_monitoring_service_that_should_run_but_does_not(tmp_path: Path) -> None:
+    compose = StackWithoutMonitoring.init(directory=tmp_path, version="local")
+
+    with pytest.raises(ContainerIsNotRunning, match=r"^scraper is not running in the compose context$"):
+        compose.get_services_port()
+
+
+@pytest.mark.parametrize("deployment_type", [None, "cluster"])
+def test_one_variable_turns_off_both_monitoring_services(tmp_path: Path, deployment_type: str | None) -> None:
+    InfrahubDockerCompose.init(directory=tmp_path, version="local", deployment_type=deployment_type)
+
+    services = yaml.safe_load((tmp_path / "docker-compose.yml").read_text(encoding="utf-8"))["services"]
+
+    assert services["scraper"]["deploy"]["replicas"] == "${INFRAHUB_TESTING_MONITORING_REPLICAS:-1}"
+    assert services["cadvisor"]["deploy"]["replicas"] == "${INFRAHUB_TESTING_MONITORING_REPLICAS:-1}"

@@ -1226,6 +1226,11 @@ jobs:
       INFRAHUB_DB_TYPE: neo4j
       UV_VERSION: ${{ needs.prepare-environment.outputs.UV_VERSION }}
       PYTEST_XDIST_WORKER_COUNT: 1
+      # Neo4j otherwise sizes its memory from the whole host, which runs several jobs.
+      INFRAHUB_TESTING_DB_HEAP_INITIAL_SIZE: 1g
+      INFRAHUB_TESTING_DB_HEAP_MAX_SIZE: 1g
+      INFRAHUB_TESTING_DB_PAGECACHE_SIZE: 512m
+      INFRAHUB_TESTING_MONITORING_REPLICAS: 0
     steps:
       - name: Check out repository code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
