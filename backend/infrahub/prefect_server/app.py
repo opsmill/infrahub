@@ -5,9 +5,11 @@ import os
 
 from fastapi import APIRouter, FastAPI
 from prefect.server.api.server import create_app
+from prefect.server.orchestration.dependencies import ORCHESTRATION_DEPENDENCIES
 
 from . import database_version, events
 from .bootstrap import init_prefect
+from .flow_policy import provide_infrahub_flow_policy
 
 router = APIRouter(prefix="/infrahub")
 
@@ -36,6 +38,8 @@ def create_infrahub_prefect() -> FastAPI:
 
         config.SETTINGS.initialize_and_exit()
         asyncio.run(_init_prefect())
+
+    ORCHESTRATION_DEPENDENCIES["flow_policy_provider"] = provide_infrahub_flow_policy
 
     app = create_app()
     api_app: FastAPI = app.__dict__["api_app"]
