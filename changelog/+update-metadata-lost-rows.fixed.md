@@ -1,0 +1,1 @@
+Fixed attributes without a value, missing peers, and wrong update times and users on a branch other than the default branch, when a query returns or sorts by update metadata and Infrahub uses Neo4j Enterprise 2026.05 with the default runtime of Neo4j.

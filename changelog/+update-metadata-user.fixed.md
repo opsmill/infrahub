@@ -1,0 +1,1 @@
+Fixed the user of the last update on a branch other than the default branch: when an account and the system user changed an object, an attribute or a relationship at the same time, which includes all changes before a rebase or a merge, it now shows the account, and a list filtered by the user of the last update uses the same rule.

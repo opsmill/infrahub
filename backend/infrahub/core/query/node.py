@@ -43,6 +43,8 @@ from infrahub.core.query.node_get_list_filters import (
 )
 from infrahub.core.query.resource_manager import TrackingPool
 from infrahub.core.query.subquery import (
+    build_field_updated_metadata,
+    build_node_latest_change,
     build_subquery_filter,
     build_subquery_order,
     build_subquery_order_metadata,
@@ -902,39 +904,12 @@ CALL (a) {
 WITH *, a.updated_at AS updated_at, a.updated_by AS updated_by
             """
         else:
-            if self.branch_agnostic:
-                time_details = """
-    WITH [r.from, r.from_user_id] AS from_details, [r.to, r.to_user_id] AS to_details
-                """
-            else:
-                time_details = """
-    WITH CASE
-        WHEN r.branch IN $branch0 AND r.from < $time0 THEN [r.from, r.from_user_id]
-        WHEN r.branch IN $branch1 AND r.from < $time1 THEN [r.from, r.from_user_id]
-        ELSE [NULL, NULL]
-    END AS from_details,
-    CASE
-        WHEN r.branch IN $branch0 AND r.to < $time0 THEN [r.to, r.to_user_id]
-        WHEN r.branch IN $branch1 AND r.to < $time1 THEN [r.to, r.to_user_id]
-        ELSE [NULL, NULL]
-    END AS to_details
-                """
-            last_updated_query = """
-CALL (a) {
-    MATCH (a)-[r]->(property)
-    WHERE %(branch_filter)s
-    %(time_details)s
-    WITH collect(from_details) AS from_details_list, collect(to_details) AS to_details_list
-    WITH from_details_list + to_details_list AS details_list
-    UNWIND details_list AS one_details
-    WITH one_details[0] AS updated_at, one_details[1] AS updated_by
-    WHERE updated_at IS NOT NULL
-    WITH updated_at, updated_by
-    ORDER BY updated_at DESC
-    LIMIT 1
-    RETURN updated_at, updated_by
-}
-            """ % {"branch_filter": branch_filter_str, "time_details": time_details}
+            last_updated_query = build_field_updated_metadata(
+                field_alias="a",
+                edges="(a)-[r]->()",
+                branch_filter=branch_filter_str,
+                branch_agnostic=self.branch_agnostic,
+            )
         self.add_to_query(last_updated_query)
         self.return_labels.extend(["updated_at", "updated_by"])
 
@@ -1256,41 +1231,13 @@ WITH *, created_details[0] AS created_at, created_details[1] AS created_by
 WITH *, rel.updated_at AS updated_at, rel.updated_by AS updated_by
             """
         else:
-            if self.branch_agnostic:
-                time_details = """
-    WITH [r.from, r.from_user_id] AS from_details, [r.to, r.to_user_id] AS to_details
-                """
-            else:
-                time_details = """
-    WITH CASE
-        WHEN r.branch IN $branch0 AND r.from < $time0 THEN [r.from, r.from_user_id]
-        WHEN r.branch IN $branch1 AND r.from < $time1 THEN [r.from, r.from_user_id]
-        ELSE [NULL, NULL]
-    END AS from_details,
-    CASE
-        WHEN r.branch IN $branch0 AND r.to < $time0 THEN [r.to, r.to_user_id]
-        WHEN r.branch IN $branch1 AND r.to < $time1 THEN [r.to, r.to_user_id]
-        ELSE [NULL, NULL]
-    END AS to_details
-                """
-            last_updated_query = """
-CALL (rel) {
-    // don't use IS_RELATED edges to handle the case when at least one of the
-    // peers is a migrated-kind node
-    MATCH (rel)-[r:!IS_RELATED]->(property)
-    WHERE %(branch_filter)s
-    %(time_details)s
-    WITH collect(from_details) AS from_details_list, collect(to_details) AS to_details_list
-    WITH from_details_list + to_details_list AS details_list
-    UNWIND details_list AS one_details
-    WITH one_details[0] AS updated_at, one_details[1] AS updated_by
-    WHERE updated_at IS NOT NULL
-    WITH updated_at, updated_by
-    ORDER BY updated_at DESC
-    LIMIT 1
-    RETURN updated_at, updated_by
-}
-            """ % {"branch_filter": branch_filter_str, "time_details": time_details}
+            # Without the IS_RELATED edges, a relationship still has its changes when the kind of a peer was migrated.
+            last_updated_query = build_field_updated_metadata(
+                field_alias="rel",
+                edges="(rel)-[r:!IS_RELATED]->()",
+                branch_filter=branch_filter_str,
+                branch_agnostic=self.branch_agnostic,
+            )
         self.add_to_query(last_updated_query)
         self.return_labels.extend(["updated_at", "updated_by"])
 
@@ -1696,46 +1643,16 @@ CALL (n) {
 WITH *, n.updated_at AS updated_at, n.updated_by AS updated_by
             """
         else:
-            if self.branch_agnostic:
-                time_details = """
-    WITH [r.from, r.from_user_id] AS from_details, [r.to, r.to_user_id] AS to_details
-                """
-            else:
-                time_details = """
-    WITH CASE
-        WHEN r.branch IN $branch0 AND r.from < $time0 THEN [r.from, r.from_user_id]
-        WHEN r.branch IN $branch1 AND r.from < $time1 THEN [r.from, r.from_user_id]
-        ELSE [NULL, NULL]
-    END AS from_details,
-    CASE
-        WHEN r.branch IN $branch0 AND r.to < $time0 THEN [r.to, r.to_user_id]
-        WHEN r.branch IN $branch1 AND r.to < $time1 THEN [r.to, r.to_user_id]
-        ELSE [NULL, NULL]
-    END AS to_details
-                """
-            last_update_query = """
-MATCH (n)-[r:HAS_ATTRIBUTE|IS_RELATED]-(field:Attribute|Relationship)
-WHERE %(branch_filter)s
-WITH DISTINCT n, r_is_part_of, field
-CALL (field) {
-    MATCH (field)-[r]-(property)
-    WHERE %(branch_filter)s
-    %(time_details)s
-    WITH collect(from_details) AS from_details_list, collect(to_details) AS to_details_list
-    WITH from_details_list + to_details_list AS details_list
-    UNWIND details_list AS one_details
-    WITH one_details[0] AS updated_at, one_details[1] AS updated_by
-    WHERE updated_at IS NOT NULL
-    WITH updated_at, updated_by
-    ORDER BY updated_at DESC
-    LIMIT 1
+            latest_change = build_node_latest_change(
+                branch_filter=branch_filter_str, branch_agnostic=self.branch_agnostic
+            )
+            last_update_query = f"""
+WITH DISTINCT n, r_is_part_of
+CALL (n) {{
+    {latest_change}
     RETURN updated_at, updated_by
-}
-WITH n, r_is_part_of, updated_at, updated_by
-// updated_by ordering preferences non "__system__" users
-ORDER BY elementId(n), updated_at DESC, updated_by DESC
-WITH n, r_is_part_of, head(collect(updated_at)) AS updated_at, head(collect(updated_by)) AS updated_by
-            """ % {"branch_filter": branch_filter_str, "time_details": time_details}
+}}
+            """
         self.add_to_query(last_update_query)
         self.return_labels.extend(["updated_at", "updated_by"])
 
@@ -2051,51 +1968,14 @@ WITH %(tracked_vars)s, created_at, created_by
         if self.branch.is_default or self.branch.is_global:
             updated_query = f"WITH {tracked_vars}, n.updated_at AS updated_at, n.updated_by AS updated_by"
         else:
-            if self.branch_agnostic:
-                time_details = """
-    WITH [r.from, r.from_user_id] AS from_details, [r.to, r.to_user_id] AS to_details
-                """
-            else:
-                time_details = """
-    WITH CASE
-        WHEN r.branch IN $branch0 AND r.from < $time0 THEN [r.from, r.from_user_id]
-        WHEN r.branch IN $branch1 AND r.from < $time1 THEN [r.from, r.from_user_id]
-        ELSE [NULL, NULL]
-    END AS from_details,
-    CASE
-        WHEN r.branch IN $branch0 AND r.to < $time0 THEN [r.to, r.to_user_id]
-        WHEN r.branch IN $branch1 AND r.to < $time1 THEN [r.to, r.to_user_id]
-        ELSE [NULL, NULL]
-    END AS to_details
-                """
-
-            # On the pipelined runtime, the memory of a sort in these subqueries grows with the number of nodes.
-            updated_query = """
-CALL (n) {
-    MATCH (n)-[r:HAS_ATTRIBUTE|IS_RELATED]-(field:Attribute|Relationship)
-    WHERE %(branch_filter)s
-    WITH DISTINCT field
-    CALL (field) {
-        MATCH (field)-[r]-(property)
-        WHERE %(branch_filter)s
-        %(time_details)s
-        WITH collect(from_details) + collect(to_details) AS changes
-        RETURN reduce(latest = [NULL, NULL], change IN changes |
-            CASE WHEN latest[0] IS NULL OR change[0] > latest[0] THEN change ELSE latest END
-        ) AS field_change
-    }
-    WITH field_change
-    WHERE field_change[0] IS NOT NULL
-    WITH max(field_change[0]) AS updated_at,
-        // an edge stored before Infrahub tracked users has no user
-        collect(CASE WHEN field_change[1] IS NOT NULL THEN field_change END) AS changes_with_user
-    WHERE updated_at IS NOT NULL
-    RETURN updated_at, reduce(latest = [NULL, NULL], change IN changes_with_user |
-        CASE WHEN latest[0] IS NULL OR change[0] > latest[0] THEN change ELSE latest END
-    )[1] AS updated_by
-}
-WITH %(tracked_vars)s, updated_at, updated_by
-            """ % {"branch_filter": branch_filter, "time_details": time_details, "tracked_vars": tracked_vars}
+            latest_change = build_node_latest_change(branch_filter=branch_filter, branch_agnostic=self.branch_agnostic)
+            updated_query = f"""
+CALL (n) {{
+    {latest_change}
+    RETURN updated_at, updated_by
+}}
+WITH {tracked_vars}, updated_at, updated_by
+            """
 
         self.add_to_query(updated_query)
         self._track_variable("updated_at")
