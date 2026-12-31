@@ -34,7 +34,7 @@ overrides:
   "@betterer/betterer>simple-git": ^4.0.2
   # monaco-editor ships its own bundled DOMPurify, so this override does not change the code it runs.
   "monaco-editor>dompurify": ^3.5.1
-  "glob@>=9.0.0 <14.0.9": ^14.0.9
+  "@joshwooding/vite-plugin-react-docgen-typescript": ^0.9.1
   "minimatch@>=7.0.0 <11.0.8": ^11.0.8
 
 peerDependencyRules:
