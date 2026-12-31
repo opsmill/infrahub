@@ -39,7 +39,7 @@ from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import AuthorizationError, BranchNotFoundError, Error, PermissionDeniedError
 from infrahub.graphql.analyzer import InfrahubGraphQLQueryAnalyzer
 from infrahub.graphql.error_formatter import format_graphql_errors
-from infrahub.graphql.execution import cached_parse, execute_graphql_query
+from infrahub.graphql.execution import QueryIdentity, cached_parse, execute_graphql_query
 from infrahub.graphql.initialization import GraphqlParams, prepare_graphql_params
 from infrahub.log import get_logger
 from infrahub.log_forwarding.models import LogForwardingContext
@@ -273,7 +273,7 @@ class InfrahubGraphQLApp:
                 variable_values=variable_values,
                 operation_name=operation_name,
                 execution_context_class=self.execution_context_class,
-                span_attributes=labels,
+                query_identity=QueryIdentity(name=labels["name"], branch=branch.name),
             )
 
         response: dict[str, Any] = {"data": result.data}

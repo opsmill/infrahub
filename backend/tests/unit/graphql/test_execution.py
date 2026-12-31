@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 from graphql import ExecutionContext, GraphQLError, GraphQLResolveInfo, build_schema
 
-from infrahub.graphql.execution import execute_graphql_query
+from infrahub.graphql.execution import QueryIdentity, execute_graphql_query
 from tests.helpers.trace import recorded_spans
 
 SCHEMA = build_schema(
@@ -185,13 +185,15 @@ async def test_execution_span_names_the_operation(test_case: ExecutionSpanTestCa
             schema=SCHEMA,
             source=test_case.source,
             operation_name=test_case.requested_operation,
-            span_attributes={"name": "stored-query", "operation": ""},
+            query_identity=QueryIdentity(name="stored-query", branch="main", query_id="stored-query-id"),
         )
         (span,) = exporter.get_finished_spans()
 
     assert span.name == "execute_graphql"
     assert dict(span.attributes or {}) == {
         "name": "stored-query",
+        "branch": "main",
+        "query_id": "stored-query-id",
         "type": test_case.expected_type,
         "operation": test_case.expected_operation,
     }

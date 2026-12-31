@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import weakref
+from dataclasses import asdict, dataclass
 from functools import lru_cache
 from inspect import isawaitable
 from typing import TYPE_CHECKING, Any
@@ -14,7 +15,8 @@ from graphql.utilities import get_operation_ast
 from opentelemetry import trace
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable
+    from typing import Self
 
     from graphql import ExecutionContext, GraphQLFieldResolver, GraphQLTypeResolver
     from graphql.execution import Middleware
@@ -74,9 +76,19 @@ def cached_validate(schema: GraphQLSchema, document_ast: DocumentNode) -> list[G
     return errors
 
 
-def stored_query_span_attributes(query: CoreGraphQLQuery, branch: Branch) -> dict[str, str]:
-    """Return the span attributes that identify the run of a stored query on a branch."""
-    return {"branch": branch.name, "name": query.name.value, "query_id": query.id}
+@dataclass(frozen=True)
+class QueryIdentity:
+    """Tell which query an `execute_graphql` span records; each field is an attribute of the span."""
+
+    name: str
+    """Name of a stored query, or the first top-level field of any other query."""
+    branch: str
+    query_id: str = ""
+    """ID of a stored query, empty for any other query."""
+
+    @classmethod
+    def from_stored_query(cls, query: CoreGraphQLQuery, branch: Branch) -> Self:
+        return cls(name=query.name.value, branch=branch.name, query_id=query.id)
 
 
 def _operation_span_attributes(document: DocumentNode, operation_name: str | None) -> dict[str, str]:
@@ -102,18 +114,16 @@ async def execute_graphql_query(
     middleware: Middleware | None = None,
     execution_context_class: type[ExecutionContext] | None = None,
     is_awaitable: Callable[[Any], bool] | None = None,
-    span_attributes: Mapping[str, str] | None = None,
+    query_identity: QueryIdentity | None = None,
 ) -> ExecutionResult:
     """Execute a query inside an `execute_graphql` span.
 
-    Args:
-        span_attributes: Attributes that identify the query, such as the name of a stored query. Two attributes
-            replace the ones given here: `type`, read from the document, and `operation`, which is
-            `operation_name` or, when that is None, the name of the only operation in the document.
-
+    The span has the fields of `query_identity`, the `type` read from the document, and an `operation`, which is
+    `operation_name` or, when that is None, the name of the only operation in the document.
     """
     with trace.get_tracer(__name__).start_as_current_span("execute_graphql") as span:
-        span.set_attributes(span_attributes or {})
+        if query_identity:
+            span.set_attributes(asdict(query_identity))
 
         # graphql-core stores the result on the schema object, so only the first call per schema does the work.
         schema_validation_errors = validate_schema(schema)

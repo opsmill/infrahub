@@ -49,8 +49,8 @@ The `execute_graphql` span identifies the GraphQL query that ran.
 through this function records it. Two attributes identify the query:
 
 - `name`: the name of the stored query or, for a request to `/graphql`, its first top-level field. The
-  caller passes it in `span_attributes`; code that runs a stored query builds them with
-  `stored_query_span_attributes`.
+  caller passes it in a `QueryIdentity`; code that runs a stored query builds one with
+  `QueryIdentity.from_stored_query`.
 - `operation`: the operation name of the request or, when the request has none, the name of the only
   operation in the document. It is empty when that operation has no name, or when the document has
   several operations.
