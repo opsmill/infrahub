@@ -1,0 +1,1 @@
+Reduced the time that `GET /api/schema` takes to return the complete schema of a branch, which the Python SDK reads before it first reads or writes a node on the branch, and the web interface reads when the browser holds no copy of the current schema.
