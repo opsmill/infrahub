@@ -19,6 +19,17 @@ request description.
 Search `backend/tests/benchmark/` for the function or query you changed. If a benchmark already
 runs it with an input that takes your path, keep it. If it runs a neighbouring path, extend it.
 
+If you changed a filter or a search, also check how many nodes the benchmark's value matches. When
+few nodes hold the value, the changed step handles few rows and the benchmark reports "no change", so
+add a benchmark whose value matches most of the nodes:
+
+```python
+# ❌ 11 of the 300 cars hold this text
+filters = {"any__value": "car-3-1"}
+# ✅ every car holds this text
+filters = {"any__value": "car-"}
+```
+
 ## Choose where it goes
 
 - If it runs in a few seconds with a small dataset, add it to `backend/tests/benchmark/`.
@@ -73,6 +84,21 @@ check_peak_memory(exec_async(build_query), PAGE_MEMORY_LIMIT)
 aio_benchmark(read_page)
 ```
 
+Then run the benchmark once on the parallel runtime, with the plugin from
+[Run tests on the parallel runtime locally](../../knowledge/backend/cypher-runtimes.md#run-tests-on-the-parallel-runtime-locally).
+CI measures the memory on the default runtime, and Infrahub Enterprise runs read queries on the
+parallel one, where a grouping in a `CALL` subquery can use many times more memory. Set the limit so
+that the query passes on both runtimes:
+
+```sh
+PYTHONPATH=/tmp/parallel-runtime-plugin uv run pytest -p parallel_runtime -n 0 backend/tests/benchmark/<file>.py
+```
+
+When the growth appears only on the parallel runtime, also add a component test that CI can fail:
+check with `explain_plan_operators` and `operators_comparing` (`backend/tests/helpers/query_plan.py`)
+that no operator has the variable as a grouping key, as in
+`backend/tests/component/core/test_any_attribute_filter.py`.
+
 Use it only for a query that changes nothing during the benchmark. The memory in a profile leaves out
 the changes that a transaction holds until it ends, and Neo4j counts them against the same limit, so
 the check fails for a query that writes. To measure one, read `estimatedUsedHeapMemory` of
@@ -80,7 +106,8 @@ the check fails for a query that writes. To measure one, read `estimatedUsedHeap
 
 When a benchmark fails on its limit, look for a list in the keys of a `DISTINCT`, a `UNION` or a
 grouping before you raise it: [Query Pattern](../../knowledge/backend/query-pattern.md#keep-a-collected-list-out-of-the-keys-of-a-distinct-a-union-or-a-grouping).
-`backend/tests/benchmark/test_reads_across_branches.py` has complete examples.
+`backend/tests/benchmark/test_reads_across_branches.py` has complete examples, and
+`backend/tests/benchmark/test_any_attribute_search.py` has a search that matches every node.
 
 ## Verify
 
