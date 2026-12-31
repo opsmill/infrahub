@@ -73,9 +73,11 @@ export const BranchMergeButton = ({ branch }: BranchMergeButtonProps) => {
     } catch (error) {
       console.error(error);
       setIsMergeRequested(false);
-      toast(
-        <Alert type={ALERT_TYPES.ERROR} message="An error occurred while merging the branch" />
-      );
+      const message =
+        error instanceof Error && error.message
+          ? error.message
+          : "An error occurred while merging the branch";
+      toast(<Alert type={ALERT_TYPES.ERROR} message={message} />);
     }
   };
 

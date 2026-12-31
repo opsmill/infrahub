@@ -42,9 +42,11 @@ export const BranchValidateButton = ({ branch }: BranchValidateButtonProps) => {
       });
     } catch (error) {
       console.error(error);
-      toast(
-        <Alert type={ALERT_TYPES.ERROR} message="An error occurred while validating the branch" />
-      );
+      const message =
+        error instanceof Error && error.message
+          ? error.message
+          : "An error occurred while validating the branch";
+      toast(<Alert type={ALERT_TYPES.ERROR} message={message} />);
     }
   };
 

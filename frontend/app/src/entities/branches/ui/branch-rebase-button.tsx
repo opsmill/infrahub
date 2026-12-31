@@ -50,9 +50,11 @@ export const BranchRebaseButton = ({ branch }: BranchRebaseButtonProps) => {
         },
         onError: (error) => {
           console.error("Error while rebasing branch: ", error);
-          toast(
-            <Alert type={ALERT_TYPES.ERROR} message="An error occurred while rebasing the branch" />
-          );
+          const message =
+            error instanceof Error && error.message
+              ? error.message
+              : "An error occurred while rebasing the branch";
+          toast(<Alert type={ALERT_TYPES.ERROR} message={message} />);
         },
       }
     );
