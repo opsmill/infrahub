@@ -988,6 +988,48 @@ async def test_query_RelationshipGetPeerQuery_with_ids(
     assert query.get_peer_ids() == sorted([car_prius_main.id, car_accord_main.id])
 
 
+async def test_query_RelationshipGetPeerQuery_with_a_single_peer_id(
+    db: InfrahubDatabase, person_john_main: Node, car_accord_main: Node, car_prius_main: Node, branch: Branch
+) -> None:
+    query = await RelationshipGetPeerQuery.init(
+        db=db,
+        source_ids=[person_john_main.id],
+        schema=registry.schema.get(name="TestPerson").get_relationship("cars"),
+        filters={"cars__id": car_accord_main.id},
+        rel=Relationship,
+        branch=branch,
+        at=Timestamp(),
+    )
+    await query.execute(db=db)
+
+    assert query.get_peer_ids() == [car_accord_main.id]
+
+
+async def test_query_RelationshipGetPeerQuery_with_a_single_peer_id_and_ids_returns_the_peers_of_both(
+    db: InfrahubDatabase,
+    person_john_main: Node,
+    car_accord_main: Node,
+    car_volt_main: Node,
+    car_prius_main: Node,
+    branch: Branch,
+) -> None:
+    ids = [car_prius_main.id]
+    query = await RelationshipGetPeerQuery.init(
+        db=db,
+        source_ids=[person_john_main.id],
+        schema=registry.schema.get(name="TestPerson").get_relationship("cars"),
+        filters={"cars__id": car_accord_main.id, "cars__ids": ids},
+        rel=Relationship,
+        branch=branch,
+        at=Timestamp(),
+    )
+    await query.execute(db=db)
+
+    assert query.get_peer_ids() == sorted([car_accord_main.id, car_prius_main.id])
+    # The same filters can serve several reads, so a read must leave them as they are.
+    assert ids == [car_prius_main.id]
+
+
 async def test_query_RelationshipGetPeerQuery_with_the_id_of_the_source_returns_no_peer(
     db: InfrahubDatabase, car_volt_main: Node, branch: Branch
 ) -> None:
