@@ -1,0 +1,23 @@
+backend/infrahub/core/query/node.py
+  s_21858a4ce086e0::t_da7063c91d912a 46,907-911,1235-1236
+backend/infrahub/core/query/relationship.py
+  s_21858a4ce086e0::t_dc01e957547d20 16,805-809
+backend/infrahub/core/query/subquery.py
+  s_21858a4ce086e0::t_647c473da86ee2 347-368
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1afd2013441dac8d69f4a28d9bdd8aebca0840ed",
+  "prompts": {},
+  "sessions": {
+    "s_21858a4ce086e0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a60badbb-a959-4622-8321-7a86fde5d667",
+        "model": "unknown"
+      },
+      "human_author": "opsmill-bot <github-bot@opsmill.com>"
+    }
+  }
+}
