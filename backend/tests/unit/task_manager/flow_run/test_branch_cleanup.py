@@ -1,34 +1,36 @@
 import logging
 from collections.abc import Iterable
+from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 import pytest
-from prefect import State
 from prefect.client.schemas.filters import FlowFilter, FlowRunFilter
-from prefect.client.schemas.objects import TERMINAL_STATES, FlowRun, StateType
+from prefect.client.schemas.objects import TERMINAL_STATES, FlowRun
 from prefect.client.schemas.sorting import FlowRunSort
 
 from infrahub.log import get_run_logger
-from infrahub.task_manager.flow_run.branch_cleanup import BranchFlowRunPurger
+from infrahub.task_manager.flow_run.branch_cleanup import BranchFlowRunDetacher
 from infrahub.task_manager.flow_run.filters import FlowRunFilterBuilder
-from infrahub.task_manager.flow_run.prefect_client import RetentionPrefectClient
-from infrahub.workflows.constants import TAG_NAMESPACE, WorkflowTag
+from infrahub.task_manager.flow_run.prefect_client import BranchCleanupPrefectClient
 
 BRANCH_NAME = "feature-x"
+BRANCH_TAG = "infrahub.app/branch/feature-x"
+DELETED_BRANCH_TAG = "infrahub.app/deleted-branch/feature-x"
+CUTOFF = datetime(2026, 3, 2, 12, 0, tzinfo=UTC)
 LOGGER_NAME = "infrahub.tasks"
 
 
-def make_run() -> FlowRun:
-    return FlowRun(flow_id=uuid4(), name="run")
+def make_run(tags: list[str] | None = None) -> FlowRun:
+    return FlowRun(flow_id=uuid4(), name="run", tags=tags or ["infrahub.app", BRANCH_TAG])
 
 
-class InMemoryPurgeClient:
-    """A faithful in-memory client: a deleted run no longer matches the filter on the next read."""
+class InMemoryDetachClient:
+    """A faithful in-memory client: a run that lost a required tag no longer matches the filter on the next read."""
 
     def __init__(self, flow_runs: list[FlowRun] | None = None) -> None:
         self.runs: list[FlowRun] = list(flow_runs or [])
         self.read_filters: list[FlowRunFilter | None] = []
-        self.deleted: list[UUID] = []
+        self.updated: list[UUID] = []
 
     async def read_flow_runs(
         self,
@@ -39,37 +41,36 @@ class InMemoryPurgeClient:
         sort: FlowRunSort | None = None,
     ) -> list[FlowRun]:
         self.read_filters.append(flow_run_filter)
-        return self.runs[:limit]
+        assert flow_run_filter is not None
+        assert flow_run_filter.tags is not None
+        required_tags = set(flow_run_filter.tags.all_ or [])
+        return [run for run in self.runs if required_tags.issubset(run.tags)][:limit]
 
-    async def delete_flow_run(self, flow_run_id: UUID) -> None:
-        self.deleted.append(flow_run_id)
-        self.runs = [run for run in self.runs if run.id != flow_run_id]
+    async def replace_flow_run_tags(self, flow_run_id: UUID, tags: list[str]) -> None:
+        self.updated.append(flow_run_id)
+        self.runs = [run.model_copy(update={"tags": tags}) if run.id == flow_run_id else run for run in self.runs]
 
-    async def set_flow_run_state(self, flow_run_id: UUID, state: State, force: bool) -> StateType | None:
-        raise NotImplementedError
+    def tags_by_id(self) -> dict[UUID, list[str]]:
+        return {run.id: run.tags for run in self.runs}
 
 
-class FailingDeletePurgeClient(InMemoryPurgeClient):
-    """Deletes raise for the given ids, so those runs stay in the store and keep being returned."""
+class FailingUpdateDetachClient(InMemoryDetachClient):
+    """Updates raise for the given ids, so those runs keep the branch tag and keep being returned."""
 
     def __init__(self, flow_runs: list[FlowRun], failing_ids: Iterable[UUID]) -> None:
         super().__init__(flow_runs)
         self.failing_ids = set(failing_ids)
-        self.delete_attempts: list[UUID] = []
+        self.update_attempts: list[UUID] = []
 
-    async def delete_flow_run(self, flow_run_id: UUID) -> None:
-        self.delete_attempts.append(flow_run_id)
+    async def replace_flow_run_tags(self, flow_run_id: UUID, tags: list[str]) -> None:
+        self.update_attempts.append(flow_run_id)
         if flow_run_id in self.failing_ids:
-            raise RuntimeError("delete boom")
-        self.deleted.append(flow_run_id)
-        self.runs = [run for run in self.runs if run.id != flow_run_id]
+            raise RuntimeError("update boom")
+        await super().replace_flow_run_tags(flow_run_id=flow_run_id, tags=tags)
 
 
-class FailingReadPurgeClient:
+class FailingReadDetachClient(InMemoryDetachClient):
     """Every read raises, standing in for a Prefect backend that is unreachable."""
-
-    def __init__(self) -> None:
-        self.deleted: list[UUID] = []
 
     async def read_flow_runs(
         self,
@@ -81,22 +82,16 @@ class FailingReadPurgeClient:
     ) -> list[FlowRun]:
         raise RuntimeError("read boom")
 
-    async def delete_flow_run(self, flow_run_id: UUID) -> None:
-        self.deleted.append(flow_run_id)
 
-    async def set_flow_run_state(self, flow_run_id: UUID, state: State, force: bool) -> StateType | None:
-        raise NotImplementedError
+class PersistingTagDetachClient(InMemoryDetachClient):
+    """replace_flow_run_tags reports success but the tags stay, as under eventual consistency."""
 
-
-class PersistingDeletePurgeClient(InMemoryPurgeClient):
-    """delete_flow_run reports success but the run stays, as under eventual consistency."""
-
-    async def delete_flow_run(self, flow_run_id: UUID) -> None:
-        self.deleted.append(flow_run_id)
+    async def replace_flow_run_tags(self, flow_run_id: UUID, tags: list[str]) -> None:
+        self.updated.append(flow_run_id)
 
 
-class ReadFailsAfterFirstPurgeClient(InMemoryPurgeClient):
-    """The first read (and its deletes) succeed; the re-read that would confirm the removals fails."""
+class ReadFailsAfterFirstDetachClient(InMemoryDetachClient):
+    """The first read (and its updates) succeed; the re-read that would confirm the updates fails."""
 
     def __init__(self, flow_runs: list[FlowRun]) -> None:
         super().__init__(flow_runs)
@@ -116,131 +111,151 @@ class ReadFailsAfterFirstPurgeClient(InMemoryPurgeClient):
         return await super().read_flow_runs(flow_run_filter=flow_run_filter, limit=limit)
 
 
-def _purger(client: RetentionPrefectClient, batch_size: int = 100) -> BranchFlowRunPurger:
-    return BranchFlowRunPurger(
+async def _detach(client: BranchCleanupPrefectClient, batch_size: int = 100) -> None:
+    detacher = BranchFlowRunDetacher(
         client=client, filter_builder=FlowRunFilterBuilder(), log=get_run_logger(), batch_size=batch_size
     )
+    await detacher.detach_for_branch(branch_name=BRANCH_NAME, expected_start_before=CUTOFF)
 
 
 def _messages(caplog: pytest.LogCaptureFixture, level: int) -> list[str]:
     return [record.getMessage() for record in caplog.records if record.name == LOGGER_NAME and record.levelno == level]
 
 
-def _assert_filter_scopes_to_branch_terminal_states(flow_run_filter: FlowRunFilter | None, *, branch_name: str) -> None:
-    """Assert the read filter selects only the given branch's runs that are in a terminal state."""
-    assert flow_run_filter is not None
-    assert flow_run_filter.tags is not None
-    assert flow_run_filter.tags.all_ == [TAG_NAMESPACE, WorkflowTag.BRANCH.render(identifier=branch_name)]
-    assert flow_run_filter.state is not None
-    assert flow_run_filter.state.type is not None
-    assert flow_run_filter.state.type.any_ is not None
-    assert set(flow_run_filter.state.type.any_) == set(TERMINAL_STATES)
-
-
-class TestBranchFlowRunPurger:
-    async def test_purges_every_matching_run(self, caplog: pytest.LogCaptureFixture) -> None:
+class TestBranchFlowRunDetacher:
+    async def test_replaces_the_branch_tag_and_keeps_every_other_tag(self, caplog: pytest.LogCaptureFixture) -> None:
         caplog.set_level(logging.INFO, logger=LOGGER_NAME)
-        runs = [make_run() for _ in range(3)]
-        client = InMemoryPurgeClient(flow_runs=runs)
+        plain = make_run()
+        tagged = make_run(
+            tags=[
+                "infrahub.app",
+                BRANCH_TAG,
+                "infrahub.app/branch/main",
+                "infrahub.app/node/node-1",
+                "infrahub.app/workflow-type/user",
+            ]
+        )
+        client = InMemoryDetachClient(flow_runs=[plain, tagged])
 
-        await _purger(client).purge_for_branch(branch_name=BRANCH_NAME)
+        await _detach(client)
 
-        assert client.deleted == [run.id for run in runs]
-        assert client.runs == []
+        assert client.tags_by_id() == {
+            plain.id: ["infrahub.app", DELETED_BRANCH_TAG],
+            tagged.id: [
+                "infrahub.app",
+                DELETED_BRANCH_TAG,
+                "infrahub.app/branch/main",
+                "infrahub.app/node/node-1",
+                "infrahub.app/workflow-type/user",
+            ],
+        }
         assert _messages(caplog, logging.WARNING) == []
-        assert _messages(caplog, logging.INFO) == ["Purged 3 flow run(s) for deleted branch 'feature-x'"]
+        assert _messages(caplog, logging.INFO) == ["Detached 2 flow run(s) from deleted branch 'feature-x'"]
 
-    async def test_scopes_to_the_branch_tag_and_terminal_states(self) -> None:
-        client = InMemoryPurgeClient(flow_runs=[make_run()])
+    async def test_selects_the_settled_runs_of_the_branch_expected_to_start_before_the_cutoff(self) -> None:
+        client = InMemoryDetachClient()
 
-        await _purger(client).purge_for_branch(branch_name=BRANCH_NAME)
+        await _detach(client)
 
-        _assert_filter_scopes_to_branch_terminal_states(client.read_filters[0], branch_name=BRANCH_NAME)
+        assert len(client.read_filters) == 1
+        flow_run_filter = client.read_filters[0]
+        assert flow_run_filter is not None
+        assert flow_run_filter.tags is not None
+        assert flow_run_filter.tags.all_ == ["infrahub.app", BRANCH_TAG]
+        assert flow_run_filter.state is not None
+        assert flow_run_filter.state.type is not None
+        assert flow_run_filter.state.type.any_ is not None
+        assert set(flow_run_filter.state.type.any_) == set(TERMINAL_STATES)
+        assert flow_run_filter.expected_start_time is not None
+        assert flow_run_filter.expected_start_time.before_ == CUTOFF
+        assert flow_run_filter.expected_start_time.after_ is None
 
     async def test_pages_through_multiple_batches(self) -> None:
         runs = [make_run() for _ in range(3)]
-        client = InMemoryPurgeClient(flow_runs=runs)
+        client = InMemoryDetachClient(flow_runs=runs)
 
-        await _purger(client, batch_size=2).purge_for_branch(branch_name=BRANCH_NAME)
+        await _detach(client, batch_size=2)
 
-        assert client.deleted == [run.id for run in runs]
+        assert client.updated == [run.id for run in runs]
         # Reads: batch of 2, batch of 1, then an empty read that ends the loop.
         assert len(client.read_filters) == 3
 
-    async def test_a_failing_delete_is_isolated_and_the_rest_still_purge(
+    async def test_a_failing_update_is_isolated_and_the_rest_still_detach(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
         caplog.set_level(logging.INFO, logger=LOGGER_NAME)
         runs = [make_run() for _ in range(3)]
-        client = FailingDeletePurgeClient(flow_runs=runs, failing_ids=[runs[1].id])
+        client = FailingUpdateDetachClient(flow_runs=runs, failing_ids=[runs[1].id])
 
-        await _purger(client).purge_for_branch(branch_name=BRANCH_NAME)
+        await _detach(client)
 
-        assert client.deleted == [runs[0].id, runs[2].id]
-        assert runs[1].id not in client.deleted
+        assert client.updated == [runs[0].id, runs[2].id]
         # The stuck run is retried once on the next read, then the no-progress guard stops the loop.
-        failure = f"Failed to delete flow run {runs[1].id} for deleted branch 'feature-x': delete boom"
+        assert client.update_attempts == [runs[0].id, runs[1].id, runs[2].id, runs[1].id]
+        failure = f"Failed to detach flow run {runs[1].id} from deleted branch 'feature-x': update boom"
         assert _messages(caplog, logging.WARNING) == [
             failure,
             failure,
-            "Stopped purging flow runs for deleted branch 'feature-x': 1 run(s) could not be removed",
+            "Stopped detaching flow runs from deleted branch 'feature-x': 1 run(s) kept the branch tag",
         ]
-        assert _messages(caplog, logging.INFO) == ["Purged 2 flow run(s) for deleted branch 'feature-x'"]
+        assert _messages(caplog, logging.INFO) == ["Detached 2 flow run(s) from deleted branch 'feature-x'"]
 
-    async def test_never_loops_forever_when_no_run_can_be_deleted(self, caplog: pytest.LogCaptureFixture) -> None:
+    async def test_never_loops_forever_when_no_run_can_be_updated(self, caplog: pytest.LogCaptureFixture) -> None:
         caplog.set_level(logging.INFO, logger=LOGGER_NAME)
         runs = [make_run() for _ in range(2)]
-        client = FailingDeletePurgeClient(flow_runs=runs, failing_ids=[run.id for run in runs])
+        client = FailingUpdateDetachClient(flow_runs=runs, failing_ids=[run.id for run in runs])
 
-        await _purger(client).purge_for_branch(branch_name=BRANCH_NAME)
+        await _detach(client)
 
-        # Nothing left the store, so the batch made no progress and the loop stopped after one pass.
-        assert client.deleted == []
-        assert client.delete_attempts == [run.id for run in runs]
+        # Every run kept the branch tag, so the batch made no progress and the loop stopped after one pass.
+        assert client.updated == []
+        assert client.update_attempts == [run.id for run in runs]
         assert _messages(caplog, logging.WARNING) == [
-            f"Failed to delete flow run {runs[0].id} for deleted branch 'feature-x': delete boom",
-            f"Failed to delete flow run {runs[1].id} for deleted branch 'feature-x': delete boom",
-            "Stopped purging flow runs for deleted branch 'feature-x': 2 run(s) could not be removed",
+            f"Failed to detach flow run {runs[0].id} from deleted branch 'feature-x': update boom",
+            f"Failed to detach flow run {runs[1].id} from deleted branch 'feature-x': update boom",
+            "Stopped detaching flow runs from deleted branch 'feature-x': 2 run(s) kept the branch tag",
         ]
-        assert _messages(caplog, logging.INFO) == ["Purged 0 flow run(s) for deleted branch 'feature-x'"]
+        assert _messages(caplog, logging.INFO) == ["Detached 0 flow run(s) from deleted branch 'feature-x'"]
 
-    async def test_stops_when_deletes_report_success_but_runs_persist(self, caplog: pytest.LogCaptureFixture) -> None:
+    async def test_stops_when_updates_report_success_but_the_tag_persists(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
         caplog.set_level(logging.INFO, logger=LOGGER_NAME)
         runs = [make_run() for _ in range(2)]
-        client = PersistingDeletePurgeClient(flow_runs=runs)
+        client = PersistingTagDetachClient(flow_runs=runs)
 
-        await _purger(client).purge_for_branch(branch_name=BRANCH_NAME)
+        await _detach(client)
 
-        # The runs never leave the store, so the loop stops instead of deleting them forever, and the
-        # count reflects that nothing was actually removed.
-        assert client.deleted == [run.id for run in runs]
+        # The runs never lose the tag, so the loop stops instead of updating them forever, and the
+        # count reflects that nothing was actually detached.
+        assert client.updated == [run.id for run in runs]
         assert len(client.read_filters) == 2
         assert _messages(caplog, logging.WARNING) == [
-            "Stopped purging flow runs for deleted branch 'feature-x': 2 run(s) could not be removed"
+            "Stopped detaching flow runs from deleted branch 'feature-x': 2 run(s) kept the branch tag"
         ]
-        assert _messages(caplog, logging.INFO) == ["Purged 0 flow run(s) for deleted branch 'feature-x'"]
+        assert _messages(caplog, logging.INFO) == ["Detached 0 flow run(s) from deleted branch 'feature-x'"]
 
-    async def test_counts_removals_when_the_confirming_read_fails(self, caplog: pytest.LogCaptureFixture) -> None:
+    async def test_counts_updates_when_the_confirming_read_fails(self, caplog: pytest.LogCaptureFixture) -> None:
         caplog.set_level(logging.INFO, logger=LOGGER_NAME)
         runs = [make_run() for _ in range(2)]
-        client = ReadFailsAfterFirstPurgeClient(flow_runs=runs)
+        client = ReadFailsAfterFirstDetachClient(flow_runs=runs)
 
-        await _purger(client).purge_for_branch(branch_name=BRANCH_NAME)
+        await _detach(client)
 
-        # Both deletes succeeded before the confirming re-read failed, so they are still counted.
-        assert client.deleted == [run.id for run in runs]
+        # Both updates succeeded before the confirming re-read failed, so they are still counted.
+        assert client.updated == [run.id for run in runs]
         assert _messages(caplog, logging.WARNING) == [
             "Failed to read flow runs for deleted branch 'feature-x': read boom"
         ]
-        assert _messages(caplog, logging.INFO) == ["Purged 2 flow run(s) for deleted branch 'feature-x'"]
+        assert _messages(caplog, logging.INFO) == ["Detached 2 flow run(s) from deleted branch 'feature-x'"]
 
     async def test_a_read_failure_does_not_propagate(self, caplog: pytest.LogCaptureFixture) -> None:
         caplog.set_level(logging.INFO, logger=LOGGER_NAME)
-        client = FailingReadPurgeClient()
+        client = FailingReadDetachClient()
 
-        await _purger(client).purge_for_branch(branch_name=BRANCH_NAME)
+        await _detach(client)
 
-        assert client.deleted == []
+        assert client.updated == []
         assert _messages(caplog, logging.WARNING) == [
             "Failed to read flow runs for deleted branch 'feature-x': read boom"
         ]

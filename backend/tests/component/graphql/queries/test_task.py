@@ -655,7 +655,7 @@ async def test_task_query_filter_node(
                 },
             ],
             "title": flow.name,
-            "updated_at": flow.updated.isoformat(),
+            "updated_at": flow.end_time.isoformat(),
             "start_time": flow.start_time.isoformat(),
             "workflow": "dummy-flow-broken",
         }

@@ -48,6 +48,16 @@ BRANCH_CASES = [
         expected="main",
     ),
     BranchCase(
+        name="deleted_branch_tag",
+        tags=["infrahub.app", "infrahub.app/deleted-branch/feature/login"],
+        expected="feature/login",
+    ),
+    BranchCase(
+        name="existing_branch_wins_over_a_deleted_branch",
+        tags=["infrahub.app/deleted-branch/feature-x", "infrahub.app/branch/main"],
+        expected="main",
+    ),
+    BranchCase(
         name="no_branch_tag",
         tags=[WorkflowTag.RELATED_NODE.render(identifier="abc"), WorkflowTag.DATABASE_CHANGE.render()],
         expected=None,

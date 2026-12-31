@@ -46,6 +46,8 @@ class FlowRunConnectionSerializer:
         flow = run.flow_run
         related_node = run.related_nodes[0] if run.related_nodes else None
         http = run.http or {}
+        # Prefect changes `updated` at every write, including a tag replaced after the run ended.
+        updated_at = flow.end_time or flow.updated
         logs = [
             {
                 "node": {
@@ -71,7 +73,7 @@ class FlowRunConnectionSerializer:
             "related_node_kind": related_node.kind if related_node else None,
             "related_nodes": [node.model_dump() for node in run.related_nodes],
             "created_at": flow.created.isoformat() if flow.created else None,
-            "updated_at": flow.updated.isoformat() if flow.updated else None,
+            "updated_at": updated_at.isoformat() if updated_at else None,
             "start_time": flow.start_time.isoformat() if flow.start_time else None,
             "id": flow.id,
             "logs": {"edges": logs, "count": len(logs)},
