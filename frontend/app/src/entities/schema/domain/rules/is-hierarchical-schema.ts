@@ -26,8 +26,16 @@ export const getGenericSchemaOfHierarchy = (schema: ModelSchema): GenericSchema 
 
 export const getRootSchemaOfHierarchicalSchema = (schema: NodeSchema): NodeSchema => {
   const nodes = store.get(nodeSchemasAtom);
-  const parentSchema = nodes.find(({ kind }) => kind === schema.parent);
+  const visitedKinds = new Set([schema.kind]);
+  let rootSchema = schema;
 
-  if (!parentSchema) return schema;
-  return getRootSchemaOfHierarchicalSchema(parentSchema);
+  while (true) {
+    const parentSchema = nodes.find(({ kind }) => kind === rootSchema.parent);
+
+    // A kind can be its own parent, directly or through other kinds.
+    if (!parentSchema || visitedKinds.has(parentSchema.kind)) return rootSchema;
+
+    visitedKinds.add(parentSchema.kind);
+    rootSchema = parentSchema;
+  }
 };

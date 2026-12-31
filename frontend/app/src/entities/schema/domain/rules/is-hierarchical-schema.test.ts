@@ -77,6 +77,45 @@ describe("getRootSchemaOfHierarchicalSchema", () => {
     expect(store.get).toHaveBeenCalledWith(nodeSchemasAtom);
   });
 
+  it("should return the schema itself when its parent is its own kind", () => {
+    // GIVEN
+    const schema = generateNodeSchema({ kind: "Region", parent: "Region" });
+    vi.spyOn(store, "get").mockReturnValue([schema]);
+
+    // WHEN
+    const result = getRootSchemaOfHierarchicalSchema(schema);
+
+    // THEN
+    expect(result).toBe(schema);
+  });
+
+  it("should return the ancestor whose parent is its own kind", () => {
+    // GIVEN
+    const regionSchema = generateNodeSchema({ kind: "Region", parent: "Region" });
+    const siteSchema = generateNodeSchema({ kind: "Site", parent: "Region" });
+    vi.spyOn(store, "get").mockReturnValue([regionSchema, siteSchema]);
+
+    // WHEN
+    const result = getRootSchemaOfHierarchicalSchema(siteSchema);
+
+    // THEN
+    expect(result).toBe(regionSchema);
+  });
+
+  it("should return the last kind before a repeated one when the parents form a loop", () => {
+    // GIVEN
+    const roomSchema = generateNodeSchema({ kind: "Room", parent: "Rack" });
+    const rackSchema = generateNodeSchema({ kind: "Rack", parent: "Floor" });
+    const floorSchema = generateNodeSchema({ kind: "Floor", parent: "Room" });
+    vi.spyOn(store, "get").mockReturnValue([roomSchema, rackSchema, floorSchema]);
+
+    // WHEN
+    const result = getRootSchemaOfHierarchicalSchema(roomSchema);
+
+    // THEN
+    expect(result).toBe(floorSchema);
+  });
+
   it("should return the schema itself when it has no parent", () => {
     // GIVEN
     const schema = generateNodeSchema({ kind: "Root", parent: null });
