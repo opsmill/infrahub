@@ -81,6 +81,26 @@ class TestWorkflowExecution(TestWorkerInfrahubAsync):
 
         assert "validation error for DummyOutput" in str(exc.value)
 
+    async def test_execute_workflow_of_a_deleted_run(
+        self, prefect_client: PrefectClient, dummy_flows_deployment: None, work_pool: WorkPool
+    ) -> None:
+        service = WorkflowWorkerExecution(tls_registry=TlsContextRegistry())
+        task = asyncio.create_task(
+            service.execute_workflow(
+                workflow=DUMMY_FLOW, parameters={"data": DummyInput(firstname="John", lastname="Doe")}
+            )
+        )
+        flow_run = await self.wait_for_flow(client=prefect_client, work_pool_id=work_pool.id)
+
+        await prefect_client.delete_flow_run(flow_run_id=flow_run.id)
+
+        with pytest.raises(
+            WorkflowOrchestrationError,
+            match=rf"^The flow run {flow_run.id} was deleted from the task manager before its final state was read, "
+            r"so its result is not known\.$",
+        ):
+            await asyncio.wait_for(task, timeout=30)
+
     async def test_execute_workflow_without_deployment(
         self, prefect_client: PrefectClient, dummy_flows_deployment: None
     ) -> None:

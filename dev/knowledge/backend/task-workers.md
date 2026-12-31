@@ -122,10 +122,16 @@ its own failure, and the task manager marked it crashed for missing heartbeats.
 
 Inside a flow run, `execute_workflow` creates its run without waiting, then hands it to the follower of
 that flow run's client (`services/adapters/workflow/run_follower.py`), which reads the final states of
-every run it follows at each poll. Creating a run still takes several requests, so a flow run creates
-at most as many runs at a time as the submission window holds; it awaits any number of them. Each flow
-run has its own follower and slots, and a call made outside a flow run, from the API server, follows
-its run on its own.
+every run it follows at each poll. One poll in ten reads the runs in any state, so that a run missing from
+the answer is known to be deleted and its wait fails; the other polls leave out the unfinished runs, which
+the task manager returns whole, parameters included. Creating a run still takes several requests, so a
+flow run creates at most as many runs at a time as the submission window holds; it awaits any number of
+them. Each flow run has its own follower and slots. A call made outside a flow run, from the API server, opens a new
+Prefect client context, so it gets a follower and slots of its own and follows only its own run. It
+also reads the run's result inside that context: Prefect reads a result kept in a storage block, such
+as the Redis block the task workers write results to, through the context's client, and outside a
+context through a new client that it never closes. The call closes its client when it ends, with or
+without an error.
 
 ## Reservations between workers
 

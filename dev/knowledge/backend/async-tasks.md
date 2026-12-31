@@ -216,7 +216,7 @@ Deleting a branch does not remove the flow runs tagged with it; they persist in 
 
 Scoping the purge to terminal states, and running it as one reaction to the deletion event, has a limit: `BranchDeletedEvent` also triggers the schema-refresh setup flows (profile refresh, computed attributes, hfid, display labels), which tag themselves with the same branch and can complete after the purge has already run. Those runs linger and can surface on a same-named recreation. Removing the race means scoping the branch-filtered task query by the branch's stable UUID instead of its name, which touches tagging and UUID resolution at every submission site.
 
-The purge can delete a branch-tagged run as soon as it settles, before a caller that follows the run reads its final state; the caller's wait then fails or never ends. For this reason the `branch-delete` run carries no branch tag, and the branch-filtered task queries do not return it.
+The purge can delete a branch-tagged run as soon as it settles, before a caller that follows the run reads its final state; the caller's wait then fails with a `WorkflowOrchestrationError`, although the run itself may have succeeded. For this reason the `branch-delete` run carries no branch tag, and the branch-filtered task queries do not return it.
 
 ## Execution Flow
 
@@ -225,6 +225,18 @@ The purge can delete a branch-tagged run as soon as it settles, before a caller 
 3. **Triggering**: Workflows triggered via API, events, or cron schedules
 4. **Execution**: Workers pick up and execute flows
 5. **Tracking**: State and logs aggregated in Prefect
+
+### Dispatch reuses the deployment id
+
+The worker adapter (`backend/infrahub/services/adapters/workflow/worker.py::WorkflowWorkerExecution`)
+looks a deployment up by name once per process and creates every later run from the cached id. Task-manager
+setup upserts deployments in place, so the id survives a re-save; it changes only when the deployment is
+deleted and saved again, and the create then fails with a 404, upon which the adapter looks the name up
+again and retries once.
+
+A dispatch made inside a flow or task run goes through Prefect's `arun_deployment` instead, which reads the
+deployment on every call: it links the new run as a subflow of its caller, and Prefect cancels such
+subflows when their parent is cancelled.
 
 ## Concurrency Control
 

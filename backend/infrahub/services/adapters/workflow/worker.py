@@ -4,10 +4,13 @@ import weakref
 from typing import TYPE_CHECKING, Any, overload
 
 import httpx
+from opentelemetry import trace
+from opentelemetry.instrumentation.utils import is_instrumentation_enabled
 from prefect.client.schemas.objects import StateType
-from prefect.context import AsyncClientContext
-from prefect.deployments import run_deployment
+from prefect.context import AsyncClientContext, FlowRunContext, TaskRunContext
+from prefect.deployments import arun_deployment
 from prefect.exceptions import ObjectNotFound
+from prefect.telemetry.run_telemetry import LABELS_TRACEPARENT_KEY, RunTelemetry
 
 from infrahub import config, lock
 from infrahub.exceptions import WorkflowOrchestrationError
@@ -25,8 +28,11 @@ from .priority import prepare_dispatch
 from .run_follower import FlowRunFollower
 
 if TYPE_CHECKING:
+    from uuid import UUID
+
     from prefect.client.orchestration import PrefectClient
     from prefect.client.schemas.objects import FlowRun
+    from prefect.types import KeyValueLabelsField
 
     from infrahub.context import InfrahubContext
     from infrahub.events.models import EventContext
@@ -40,12 +46,22 @@ RUN_CREATION_SLOTS = SUBMISSION_WINDOW_CAPACITY
 RUN_STATE_POLL_INTERVAL = 1
 
 
+def trace_labels() -> KeyValueLabelsField:
+    """Return the flow run labels that carry the current trace into the dispatched run."""
+    if not is_instrumentation_enabled():
+        return {}
+    traceparent = RunTelemetry.traceparent_from_span(span=trace.get_current_span())
+    return {LABELS_TRACEPARENT_KEY: traceparent} if traceparent else {}
+
+
 class WorkflowWorkerExecution(InfrahubWorkflow):
     def __init__(self, tls_registry: TlsContextRegistry) -> None:
         self._tls_registry = tls_registry
         self._creation_slots = RunCreationSlots(capacity=RUN_CREATION_SLOTS)
         # A follower holds its client, so only the follower is weak: both go away once no wait holds the follower.
         self._followers: weakref.WeakValueDictionary[PrefectClient, FlowRunFollower] = weakref.WeakValueDictionary()
+        # Task-manager setup upserts each deployment in place, so an id only changes when its deployment is deleted.
+        self._deployment_ids: dict[str, UUID] = {}
 
     def _follower(self, client: PrefectClient) -> FlowRunFollower:
         follower = self._followers.get(client)
@@ -104,40 +120,32 @@ class WorkflowWorkerExecution(InfrahubWorkflow):
         dispatch_context, work_queue_name = prepare_dispatch(workflow=workflow, context=context, priority=priority)
         inject_context_parameter(func=flow_func, parameters=parameters, context=dispatch_context)
 
-        client_context = AsyncClientContext.get()
-        try:
-            if client_context is None:
-                response: FlowRun = await run_deployment(
-                    name=workflow.full_name,
-                    poll_interval=RUN_STATE_POLL_INTERVAL,
-                    parameters=parameters or {},
-                    tags=tags,
-                    work_queue_name=work_queue_name,
-                )  # type: ignore[misc]
-            else:
-                client = client_context.client
+        async with AsyncClientContext.get_or_create() as client_context:
+            client = client_context.client
+            try:
                 async with self._creation_slots.slot(client=client):
-                    flow_run: FlowRun = await run_deployment(
-                        name=workflow.full_name,
-                        timeout=0,
-                        parameters=parameters or {},
+                    flow_run = await self._create_run(
+                        client=client,
+                        workflow=workflow,
+                        parameters=parameters,
                         tags=tags,
                         work_queue_name=work_queue_name,
-                    )  # type: ignore[misc]
+                    )
                 response = await self._follower(client=client).wait(flow_run_id=flow_run.id)
-        except (httpx.HTTPError, ObjectNotFound, OSError) as exc:
-            raise WorkflowOrchestrationError(
-                f"The task manager could not start the run of workflow {workflow.name} or follow it to a final state."
-            ) from exc
-        if not response.state:
-            raise WorkflowOrchestrationError(
-                f"The task manager returned no state for the run of workflow {workflow.name}."
-            )
+            except (httpx.HTTPError, ObjectNotFound, OSError) as exc:
+                raise WorkflowOrchestrationError(
+                    f"The task manager could not start the run of workflow {workflow.name} or follow it to a final state."
+                ) from exc
+            if not response.state:
+                raise WorkflowOrchestrationError(
+                    f"The task manager returned no state for the run of workflow {workflow.name}."
+                )
 
-        if response.state.type == StateType.CRASHED:
-            raise RuntimeError(response.state.message)
+            if response.state.type == StateType.CRASHED:
+                raise RuntimeError(response.state.message)
 
-        return await response.state.result(raise_on_failure=True)
+            # Prefect reads a result from a storage block through the context's client, or else through one it never closes.
+            return await response.state.result(raise_on_failure=True)
 
     async def submit_workflow(
         self,
@@ -155,12 +163,54 @@ class WorkflowWorkerExecution(InfrahubWorkflow):
         tls_insecure = config.SETTINGS.http.tls_insecure
         tls_ca_bundle = config.SETTINGS.http.tls_ca_bundle
         tls_context = self._tls_registry.get(insecure=tls_insecure, ca_bundle=tls_ca_bundle)
-        async with AsyncClientContext(httpx_settings={"verify": tls_context}):
-            flow_run = await run_deployment(
-                name=workflow.full_name,
-                timeout=0,
-                parameters=parameters or {},
+        async with AsyncClientContext(httpx_settings={"verify": tls_context}) as client_context:
+            flow_run = await self._create_run(
+                client=client_context.client,
+                workflow=workflow,
+                parameters=parameters,
                 tags=tags,
                 work_queue_name=work_queue_name,
-            )  # type: ignore[misc]
+            )
         return WorkflowInfo.from_flow(flow_run=flow_run)
+
+    async def _create_run(
+        self,
+        client: PrefectClient,
+        workflow: WorkflowDefinition,
+        parameters: dict[str, Any],
+        tags: list[str] | None,
+        work_queue_name: str | None,
+    ) -> FlowRun:
+        if FlowRunContext.get() or TaskRunContext.get():
+            # Prefect links a run as a subflow of its calling flow or task run only through its own dispatch,
+            # which reads the deployment on every call.
+            return await arun_deployment(
+                name=workflow.full_name,
+                client=client,
+                parameters=parameters,
+                tags=tags,
+                work_queue_name=work_queue_name,
+                timeout=0,
+            )
+
+        async def create(deployment_id: UUID) -> FlowRun:
+            return await client.create_flow_run_from_deployment(
+                deployment_id=deployment_id,
+                parameters=parameters,
+                tags=tags,
+                work_queue_name=work_queue_name,
+                labels=trace_labels(),
+            )
+
+        cached_id = self._deployment_ids.get(workflow.full_name)
+        if cached_id is not None:
+            try:
+                return await create(deployment_id=cached_id)
+            except httpx.HTTPStatusError as exc:
+                # A deployment deleted and saved again under the same name has a new id.
+                if exc.response.status_code != httpx.codes.NOT_FOUND:
+                    raise
+
+        deployment = await client.read_deployment_by_name(name=workflow.full_name)
+        self._deployment_ids[workflow.full_name] = deployment.id
+        return await create(deployment_id=deployment.id)
