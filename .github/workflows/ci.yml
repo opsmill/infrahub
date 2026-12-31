@@ -1222,15 +1222,18 @@ jobs:
       fail-fast: false
       matrix:
         shard: [foundation, sites_a, sites_b, branches_repo, tutorial]
+        # Temporary: compares the memory use of the stack with and without the new settings.
+        stack: [old, new]
     env:
       INFRAHUB_DB_TYPE: neo4j
       UV_VERSION: ${{ needs.prepare-environment.outputs.UV_VERSION }}
       PYTEST_XDIST_WORKER_COUNT: 1
       # Neo4j otherwise sizes its memory from the whole host, which runs several jobs.
-      INFRAHUB_TESTING_DB_HEAP_INITIAL_SIZE: 1g
-      INFRAHUB_TESTING_DB_HEAP_MAX_SIZE: 1g
-      INFRAHUB_TESTING_DB_PAGECACHE_SIZE: 512m
-      INFRAHUB_TESTING_MONITORING_REPLICAS: 0
+      INFRAHUB_TESTING_DB_HEAP_INITIAL_SIZE: ${{ matrix.stack == 'new' && '1g' || '' }}
+      INFRAHUB_TESTING_DB_HEAP_MAX_SIZE: ${{ matrix.stack == 'new' && '1g' || '' }}
+      INFRAHUB_TESTING_DB_PAGECACHE_SIZE: ${{ matrix.stack == 'new' && '512m' || '' }}
+      INFRAHUB_TESTING_MONITORING_REPLICAS: ${{ matrix.stack == 'new' && '0' || '1' }}
+      JOB_NAME: e2e-${{ matrix.shard }}-${{ matrix.stack }}
     steps:
       - name: Check out repository code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1284,6 +1287,24 @@ jobs:
           echo "::group::Build infrahub container"
           uv run invoke dev.build
           echo "::endgroup::"
+      - name: Start memory sampling
+        run: |
+          { free -m || true; } > "$RUNNER_TEMP/memory-host.txt"
+          docker info --format '{{.Name}} {{.NCPU}} {{.MemTotal}}' >> "$RUNNER_TEMP/memory-host.txt"
+          cat > "$RUNNER_TEMP/sample-memory.sh" <<'EOF'
+          while true; do
+            ids=$(docker ps -q --filter "label=com.github.run_id=$GITHUB_RUN_ID" --filter "label=com.github.job=$JOB_NAME")
+            if [ -n "$ids" ]; then
+              docker stats --no-stream --format '{{.Name}} {{.MemUsage}} {{.CPUPerc}}' $ids | sed "s/^/$(date +%s) /"
+              if [ ! -s "$RUNNER_TEMP/memory-neo4j.txt" ]; then
+                db=$(docker ps -q --filter "label=com.github.run_id=$GITHUB_RUN_ID" --filter "label=com.github.job=$JOB_NAME" --filter "label=com.docker.compose.service=database")
+                [ -n "$db" ] && docker exec "$db" sh -c 'grep -hiE "heap|page ?cache" /logs/debug.log | head -40' > "$RUNNER_TEMP/memory-neo4j.txt" 2>/dev/null
+              fi
+            fi
+            sleep 10
+          done
+          EOF
+          nohup bash "$RUNNER_TEMP/sample-memory.sh" > "$RUNNER_TEMP/memory-samples.txt" 2>&1 &
       - name: Run Playwright tests
         id: e2e_tests
         if: matrix.shard != 'tutorial'
@@ -1308,10 +1329,16 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: E2E-testing-pytest-playwright-${{ matrix.shard }}
+          name: E2E-testing-pytest-playwright-${{ matrix.shard }}-${{ matrix.stack }}
           path: |
             test-results/
             playwright-junit.xml
+      - name: Upload memory samples
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: memory-${{ matrix.shard }}-${{ matrix.stack }}
+          path: ${{ runner.temp }}/memory-*.txt
       # Leftover containers here mean the session-fixture teardown did not run.
       - name: Containers after tests
         if: always()
