@@ -85,6 +85,8 @@ describe("BranchDeleteButton", () => {
 
     // THEN
     await expect.element(component.getByRole("dialog")).not.toBeInTheDocument();
-    expect(component.getByText("Branch feature is being merged").elements()).toHaveLength(1);
+    const reason = component.getByText("Branch feature is being merged");
+    await expect.element(reason.first()).toBeVisible();
+    expect(reason.elements()).toHaveLength(1);
   });
 });

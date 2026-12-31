@@ -59,7 +59,7 @@ class TestAutoDeleteBranchAfterMerge(TestInfrahubApp):
             mock_submit.assert_any_call(
                 workflow=BRANCH_DELETE,
                 context=ANY,
-                parameters={"branch": branch.name, "proposed_change_id": None},
+                parameters={"branch": branch.name, "branch_id": branch.id, "proposed_change_id": None},
             )
 
     async def test_branch_not_deleted_after_standard_merge_when_config_disabled(
@@ -115,7 +115,7 @@ class TestAutoDeleteBranchAfterMerge(TestInfrahubApp):
             mock_submit.assert_any_call(
                 workflow=BRANCH_DELETE,
                 context=ANY,
-                parameters={"branch": branch.name, "proposed_change_id": pc.id},
+                parameters={"branch": branch.name, "branch_id": branch.id, "proposed_change_id": pc.id},
             )
 
     async def test_branch_merge_returns_ok_with_object_requested_when_auto_delete_enabled(

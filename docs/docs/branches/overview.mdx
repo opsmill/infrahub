@@ -128,7 +128,7 @@ This structured approach ensures that changes are thoroughly validated before re
 
 ### Branch statuses
 
-Infrahub blocks some actions on a branch while a merge is running, after a merge has failed, after the branch has merged, or when the branch needs a rebase. It marks each of these with a branch status:
+Infrahub blocks some actions on a branch while a merge is running, after a merge has failed, after the branch has merged, when the branch needs a rebase, or while the branch is being deleted. It marks each of these with a branch status:
 
 | Status | Set by | Blocks | Cleared by |
 |---|---|---|---|
@@ -138,6 +138,7 @@ Infrahub blocks some actions on a branch while a merge is running, after a merge
 | `MERGING` | The start of a merge | Writes to the branch and to the default branch, and deleting the branch. Creating a branch while the merge applies schema changes | The end of the merge: `MERGED` when it completes, `OPEN` when it is rolled back, `MERGE_FAILED` when it is interrupted or its rollback does not complete |
 | `MERGE_FAILED` | Infrahub, when the worker running the merge is no longer live, or when the rollback of a failed merge does not complete | Writes to the branch and to the default branch, deleting the branch, creating a branch, and running the checks of a proposed change on the branch | [`infrahub recover merge`](./merge.mdx#recovering-the-failed-merge) |
 | `MERGED` | A completed merge | Every change to the branch except deleting it | Not cleared: a merged branch stays read-only |
+| `DELETING` | The start of a deletion | Merging the branch, rebasing it, opening a Proposed Change from it, and creating another branch with the same name | The end of the deletion, which removes the branch. If the deletion fails, delete the branch again with `infrahubctl branch delete`, or with the `BranchDelete` mutation and `delete_from_git: true` to delete its Git branch too |
 
 A [staged schema change](../schema/stage-a-schema-change.mdx#actions-refused-while-a-schema-change-is-staged) also blocks merging the branch, and schema loads and dropdown or enum changes on it unless they are forced. It sets no branch status.
 

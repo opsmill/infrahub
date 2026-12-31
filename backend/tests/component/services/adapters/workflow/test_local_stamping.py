@@ -10,7 +10,7 @@ from infrahub.workflows.models import WorkflowDefinition
 RECORDED_CONTEXTS: list[InfrahubContext] = []
 
 
-@flow(name="context-probe")
+@flow(name="context-probe", persist_result=True)
 async def context_probe(context: InfrahubContext) -> InfrahubContext:
     return context
 

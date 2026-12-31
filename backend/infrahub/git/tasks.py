@@ -33,6 +33,8 @@ from prefect.states import Completed, Failed
 from infrahub import config, lock
 from infrahub.auth.session import AnonymousSession
 from infrahub.context import BranchContext, InfrahubContext
+from infrahub.core.branch import Branch
+from infrahub.core.branch.filters import BranchListFilters
 from infrahub.core.constants import (
     GLOBAL_BRANCH_NAME,
     InfrahubKind,
@@ -1047,6 +1049,13 @@ async def git_branch_delete(
         try:
             database = await get_database()
             async with database.start_session() as db:
+                # The deleted branch is gone by now, so a branch found by its name is a new one.
+                if await Branch.get_list(db=db, branch_filters=BranchListFilters(name=branch, sync_with_git=True)):
+                    log.warning(
+                        f"Did not delete the Git branch '{branch}' from repository '{repository_name}', because another "
+                        "Infrahub branch now has the same name and uses it."
+                    )
+                    return
                 store = await build_intent_store(db=db, lock_registry=lock.registry)
                 kept = await store.request_branch_deletion(repository_id=repository_id, git_branch=branch)
         except Exception:
@@ -1949,6 +1958,7 @@ async def trigger_internal_checks(model: TriggerRepositoryInternalChecks, contex
 @flow(
     name="git-repository-check-import-status",
     flow_run_name="Check the import status of {model.repository_name} on {model.source_branch}",
+    persist_result=True,
 )
 async def run_check_repository_import_status(model: CheckRepositoryImportStatus) -> ValidatorConclusion:
     """Runs a check to see if the last import of the objects of a repository on a branch failed."""
@@ -2017,6 +2027,7 @@ async def run_check_repository_import_status(model: CheckRepositoryImportStatus)
 @flow(
     name="git-repository-check-merge-conflict",
     flow_run_name="Check for merge conflicts between {model.source_branch} and {model.target_branch}",
+    persist_result=True,
 )
 async def run_check_merge_conflicts(model: CheckRepositoryMergeConflicts) -> ValidatorConclusion:
     """Runs a check to see if there are merge conflicts between two branches."""
@@ -2114,7 +2125,9 @@ USER_CHECK_RUN_ERRORS = (
 )
 
 
-@flow(name="git-repository-run-user-check", flow_run_name="Execute user defined Check '{model.name}'")
+@flow(
+    name="git-repository-run-user-check", flow_run_name="Execute user defined Check '{model.name}'", persist_result=True
+)
 async def run_user_check(model: UserCheckData) -> ValidatorConclusion:
     await add_tags(
         branches=[model.branch_name],

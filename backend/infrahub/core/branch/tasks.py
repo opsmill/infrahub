@@ -89,7 +89,7 @@ from infrahub.events.branch_action import (
 from infrahub.events.constants import NodeMutationOrigin
 from infrahub.events.models import EventMeta, InfrahubEvent
 from infrahub.events.node_action import get_node_event
-from infrahub.exceptions import ValidationError
+from infrahub.exceptions import BranchNotFoundError, ValidationError
 from infrahub.git.constants import (
     REMOTE_HEADS_DEADLINE_SECONDS,
     REMOTE_HEADS_PARALLEL_READS,
@@ -280,7 +280,7 @@ def _rebase_constraint_error_messages(responses: Sequence[SchemaValidatorPathRes
     return error_messages
 
 
-@flow(name="branch-rebase", flow_run_name="Rebase branch {branch}")
+@flow(name="branch-rebase", flow_run_name="Rebase branch {branch}", persist_result=True)
 async def rebase_branch(branch: str, context: InfrahubContext, send_events: bool = True) -> None:  # noqa: PLR0915
     workflow = get_workflow()
     database = await get_database()
@@ -609,7 +609,7 @@ async def rebase_branch(branch: str, context: InfrahubContext, send_events: bool
             )
 
 
-@flow(name="branch-merge", flow_run_name="Merge branch {branch} into main")
+@flow(name="branch-merge", flow_run_name="Merge branch {branch} into main", persist_result=True)
 async def merge_branch(branch: str, context: InfrahubContext, proposed_change_id: str | None = None) -> None:
     """Merge the branch into the default branch.
 
@@ -704,9 +704,13 @@ async def _do_merge_branch(
     await orchestrator.merge(context=context, proposed_change_id=proposed_change_id)
 
 
-@flow(name="branch-delete", flow_run_name="Delete branch {branch}")
+@flow(name="branch-delete", flow_run_name="Delete branch {branch}", persist_result=True)
 async def delete_branch(
-    branch: str, context: InfrahubContext, delete_from_git: bool = False, proposed_change_id: str | None = None
+    branch: str,
+    branch_id: str,
+    context: InfrahubContext,
+    delete_from_git: bool = False,
+    proposed_change_id: str | None = None,
 ) -> None:
     # No branch tag: deleting the branch purges its settled runs, and a caller can still be waiting on this one.
     await add_tags(nodes=[proposed_change_id] if proposed_change_id else None)
@@ -716,6 +720,11 @@ async def delete_branch(
     async with database.start_session() as db:
         # ignore_deleting=False so that a delete which failed part way through can be run again:
         obj = await Branch.get_by_name(db=db, name=str(branch), ignore_deleting=False)
+        if str(obj.uuid) != branch_id:
+            raise BranchNotFoundError(
+                identifier=branch,
+                message=f"Branch: {branch} was already deleted, and another branch now has the same name.",
+            )
 
         component_registry = get_component_registry()
         diff_repository = await component_registry.get_component(DiffRepository, db=db, branch=obj)
@@ -729,6 +738,7 @@ async def delete_branch(
                 log=log,
             ),
             diff_freezer=diff_repository,
+            lock_registry=lock.registry,
             event_service=event_service,
             workflow=workflow,
             log=log,
@@ -767,7 +777,7 @@ async def validate_branch(branch: str) -> State:
         return Completed(message="branch is valid")
 
 
-@flow(name="create-branch", flow_run_name="Create branch {model.name}")
+@flow(name="create-branch", flow_run_name="Create branch {model.name}", persist_result=True)
 async def create_branch(model: BranchCreateModel, context: InfrahubContext) -> None:
     await add_tags(branches=[model.name])
 

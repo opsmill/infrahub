@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Protocol
 
 from infrahub.core.constants import SYSTEM_USER_ID
+from infrahub.core.timestamp import current_timestamp
 from infrahub.events.branch_action import BranchDeletedEvent
 from infrahub.events.models import EventMeta
 from infrahub.exceptions import ValidationError
@@ -12,6 +13,7 @@ if TYPE_CHECKING:
     from infrahub.context import InfrahubContext
     from infrahub.core.branch.data_deleter import BranchDataDeleterInterface, BranchDeleteResult, LoggerInterface
     from infrahub.core.branch.models import Branch
+    from infrahub.lock import InfrahubLockRegistry
     from infrahub.services.adapters.event import InfrahubEventService
     from infrahub.services.adapters.workflow import InfrahubWorkflow
 
@@ -33,6 +35,7 @@ class BranchDeleteOrchestrator:
         self,
         data_deleter: BranchDataDeleterInterface,
         diff_freezer: DiffFreezerInterface,
+        lock_registry: InfrahubLockRegistry,
         event_service: InfrahubEventService,
         workflow: InfrahubWorkflow,
         log: LoggerInterface,
@@ -41,6 +44,7 @@ class BranchDeleteOrchestrator:
     ) -> None:
         self.data_deleter = data_deleter
         self.diff_freezer = diff_freezer
+        self.lock_registry = lock_registry
         self.event_service = event_service
         self.workflow = workflow
         self.log = log
@@ -66,14 +70,26 @@ class BranchDeleteOrchestrator:
         if branch.is_global:
             raise ValidationError(f"Unable to delete {branch.name} this is an internal branch.")
 
-        # Freezing has to precede the deletion, which takes away the branch name they are found by.
-        await self.diff_freezer.freeze_diffs_for_branch(branch_name=branch.name)
+        # A concurrent delete that outlived this one would remove the data of a new branch with the same name.
+        # The work that follows stays under the lock, because a failed release raises and a retry finds no branch.
+        async with self.lock_registry.get(name=branch.name, namespace="branch_delete", local=False):
+            # Diffs are found by branch name, so they belong to this branch only until its deletion frees the name.
+            if await self.data_deleter.branch_exists(branch=branch):
+                await self.diff_freezer.freeze_diffs_for_branch(branch_name=branch.name)
+            return await self._delete_and_submit_follow_ups(
+                branch=branch, context=context, delete_from_git=delete_from_git, proposed_change_id=proposed_change_id
+            )
 
+    async def _delete_and_submit_follow_ups(
+        self, branch: Branch, context: InfrahubContext, delete_from_git: bool, proposed_change_id: str | None
+    ) -> BranchDeleteResult:
         result = await self.data_deleter.delete(branch=branch, user_id=context.account.account_id or SYSTEM_USER_ID)
 
         if result.branch_deleted:
             await self.workflow.submit_workflow(
-                workflow=BRANCH_CANCEL_PROPOSED_CHANGES, context=context, parameters={"branch_name": branch.name}
+                workflow=BRANCH_CANCEL_PROPOSED_CHANGES,
+                context=context,
+                parameters={"branch_name": branch.name, "created_before": current_timestamp()},
             )
             await self.event_service.send(
                 event=BranchDeletedEvent(
