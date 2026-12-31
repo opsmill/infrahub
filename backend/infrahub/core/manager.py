@@ -1161,6 +1161,23 @@ class NodeManager:
         return node
 
     @staticmethod
+    def _add_attributes_of_computed_fields(
+        nodes: Iterable[NodeToProcess], fields: dict[str, Any] | None
+    ) -> dict[str, Any] | None:
+        """Add to `fields` the attributes that the requested computed fields of these nodes need."""
+        if not fields:
+            return fields
+        nodes_by_kind = {node.schema.kind: node for node in nodes if node.schema is not None}
+        attributes_of_computed_fields = {
+            attribute_name: {"value": None}
+            for node in nodes_by_kind.values()
+            for field_name, attribute_names in identify_node_class(node=node).ATTRIBUTES_OF_COMPUTED_FIELDS.items()
+            if field_name in fields
+            for attribute_name in attribute_names
+        }
+        return attributes_of_computed_fields | fields
+
+    @staticmethod
     def _pool_tracked_attribute_names(
         schemas: Iterable[NodeSchema | ProfileSchema | TemplateSchema], fields: dict | None
     ) -> frozenset[str]:
@@ -1225,11 +1242,13 @@ class NodeManager:
                 schemas=[node.schema for node in nodes_info_by_id.values() if node.schema is not None], fields=fields
             )
 
+        fields_to_read = cls._add_attributes_of_computed_fields(nodes=nodes_info_by_id.values(), fields=fields)
+
         async def build_attribute_query(group_values: bool = False) -> NodeListGetAttributeQuery:
             return await NodeListGetAttributeQuery.init(
                 db=db,
                 ids=list(nodes_info_by_id.keys()),
-                fields=fields,
+                fields=fields_to_read,
                 branch=branch,
                 include_metadata=attribute_metadata_options,
                 tracking_pool_attribute_names=tracking_pool_attribute_names,
@@ -1239,7 +1258,7 @@ class NodeManager:
             )
 
         use_grouped_attributes = grouped_attribute_read_policy is not None and grouped_attribute_read_policy.applies(
-            fields=fields, nodes=nodes_info_by_id.values(), include_metadata=include_metadata
+            fields=fields_to_read, nodes=nodes_info_by_id.values(), include_metadata=include_metadata
         )
 
         query = await build_attribute_query(group_values=use_grouped_attributes)
