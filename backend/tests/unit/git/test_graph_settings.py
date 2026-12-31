@@ -1,9 +1,11 @@
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
 import pytest
 from infrahub_sdk.exceptions import BranchNotFoundError, NodeNotFoundError
 from infrahub_sdk.exceptions import Error as SdkError
+from infrahub_sdk.node.ownership import MetadataNode, Ownership
 from infrahub_sdk.protocols import CoreRepository
 from infrahub_sdk.protocols_base import Dropdown, String
 
@@ -25,6 +27,12 @@ class StubAttribute:
     updated_at: str | None = None
     is_protected: bool | None = None
     is_loaded: bool = True
+    ownership: Ownership | None = None
+    sources: tuple[MetadataNode, ...] | None = None
+
+    def set_owners(self, owners: Sequence[Any] | None) -> None: ...
+
+    def set_sources(self, sources: Sequence[Any]) -> None: ...
 
 
 class StubString(StubAttribute, String): ...
