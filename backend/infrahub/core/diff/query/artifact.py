@@ -57,12 +57,14 @@ CALL (source_artifact) {
         OPTIONAL MATCH (source_artifact)-[rrel1:IS_RELATED]-(rel_node:Relationship)-[rrel2:IS_RELATED]-(target_node:Node)
         WHERE rel_node.name = $target_rel_identifier
         AND all(r IN [rrel1, rrel2] WHERE ( %(source_branch_filter)s ))
-        RETURN
-            target_node,
-            (rrel1.status = "active" AND rrel2.status = "active") AS target_is_active,
-            $source_branch_name IN [rrel1.branch, rrel2.branch] AS target_on_source_branch
+        WITH target_node, rrel1, rrel2
         ORDER BY rrel1.branch_level DESC, rrel2.branch_level DESC, rrel1.from DESC, rrel2.from DESC, rrel1.status ASC, rrel2.status ASC
-        LIMIT 1
+        WITH head(collect([
+            target_node,
+            rrel1.status = "active" AND rrel2.status = "active",
+            $source_branch_name IN [rrel1.branch, rrel2.branch]
+        ])) AS latest
+        RETURN latest[0] AS target_node, latest[1] AS target_is_active, latest[2] AS target_on_source_branch
     }
     // -----------------------
     // get the artifact's definition node
@@ -71,12 +73,14 @@ CALL (source_artifact) {
         OPTIONAL MATCH (source_artifact)-[rrel1:IS_RELATED]-(rel_node:Relationship)-[rrel2:IS_RELATED]-(definition_node:Node)
         WHERE rel_node.name = $definition_rel_identifier
         AND all(r IN [rrel1, rrel2] WHERE ( %(source_branch_filter)s ))
-        RETURN
-            definition_node,
-            (rrel1.status = "active" AND rrel2.status = "active") AS definition_is_active,
-            $source_branch_name IN [rrel1.branch, rrel2.branch] AS definition_on_source_branch
+        WITH definition_node, rrel1, rrel2
         ORDER BY rrel1.branch_level DESC, rrel2.branch_level DESC, rrel1.from DESC, rrel2.from DESC, rrel1.status ASC, rrel2.status ASC
-        LIMIT 1
+        WITH head(collect([
+            definition_node,
+            rrel1.status = "active" AND rrel2.status = "active",
+            $source_branch_name IN [rrel1.branch, rrel2.branch]
+        ])) AS latest
+        RETURN latest[0] AS definition_node, latest[1] AS definition_is_active, latest[2] AS definition_on_source_branch
     }
     // -----------------------
     // get the artifact's checksum
@@ -85,13 +89,15 @@ CALL (source_artifact) {
         OPTIONAL MATCH (source_artifact)-[attr_rel:HAS_ATTRIBUTE]->(attr:Attribute)-[value_rel:HAS_VALUE]->(attr_val:AttributeValue)
         WHERE attr.name = "checksum"
         AND all(r IN [attr_rel, value_rel] WHERE ( %(source_branch_filter)s ))
-        RETURN
-            attr_val.value AS checksum,
-            (attr_rel.status = "active" AND value_rel.status = "active") AS checksum_is_active,
-            $source_branch_name IN [attr_rel.branch, value_rel.branch] AS checksum_on_source_branch
+        WITH attr_val, attr_rel, value_rel
         ORDER BY value_rel.branch_level DESC, attr_rel.branch_level DESC, value_rel.from DESC, attr_rel.from DESC,
             value_rel.status ASC, attr_rel.status ASC
-        LIMIT 1
+        WITH head(collect([
+            attr_val.value,
+            attr_rel.status = "active" AND value_rel.status = "active",
+            $source_branch_name IN [attr_rel.branch, value_rel.branch]
+        ])) AS latest
+        RETURN latest[0] AS checksum, latest[1] AS checksum_is_active, latest[2] AS checksum_on_source_branch
     }
     // -----------------------
     // get the artifact's storage_id
@@ -100,13 +106,15 @@ CALL (source_artifact) {
         OPTIONAL MATCH (source_artifact)-[attr_rel:HAS_ATTRIBUTE]->(attr:Attribute)-[value_rel:HAS_VALUE]->(attr_val:AttributeValue)
         WHERE attr.name = "storage_id"
         AND all(r IN [attr_rel, value_rel] WHERE ( %(source_branch_filter)s ))
-        RETURN
-            attr_val.value AS storage_id,
-            (attr_rel.status = "active" AND value_rel.status = "active") AS storage_id_is_active,
-            $source_branch_name IN [attr_rel.branch, value_rel.branch] AS storage_id_on_source_branch
+        WITH attr_val, attr_rel, value_rel
         ORDER BY value_rel.branch_level DESC, attr_rel.branch_level DESC, value_rel.from DESC, attr_rel.from DESC,
             value_rel.status ASC, attr_rel.status ASC
-        LIMIT 1
+        WITH head(collect([
+            attr_val.value,
+            attr_rel.status = "active" AND value_rel.status = "active",
+            $source_branch_name IN [attr_rel.branch, value_rel.branch]
+        ])) AS latest
+        RETURN latest[0] AS storage_id, latest[1] AS storage_id_is_active, latest[2] AS storage_id_on_source_branch
     }
     WITH target_node, target_is_active, target_on_source_branch,
         definition_node, definition_is_active, definition_on_source_branch,
@@ -147,12 +155,14 @@ CALL (target_node, definition_node){
             r IN relationships(path)
             WHERE r.branch = $target_branch_name
         )
-        RETURN
-            target_artifact,
-            (trel1.status = "active" AND trel2.status = "active" AND drel1.status = "active" AND drel2.status = "active") AS artifact_is_active
+        WITH target_artifact, trel1, trel2, drel1, drel2
         ORDER BY trel1.from DESC, trel2.from DESC, drel1.from DESC, drel2.from DESC,
             trel1.status ASC, trel2.status ASC, drel1.status ASC, drel2.status ASC
-        LIMIT 1
+        WITH head(collect([
+            target_artifact,
+            trel1.status = "active" AND trel2.status = "active" AND drel1.status = "active" AND drel2.status = "active"
+        ])) AS latest
+        RETURN latest[0] AS target_artifact, latest[1] AS artifact_is_active
     }
     WITH CASE
         WHEN artifact_is_active = TRUE THEN target_artifact
@@ -166,9 +176,12 @@ CALL (target_node, definition_node){
         WHERE attr.name = "checksum"
         AND attr_rel.branch = $target_branch_name
         AND value_rel.branch = $target_branch_name
-        RETURN attr_val.value AS checksum, (attr_rel.status = "active" AND value_rel.status = "active") AS checksum_is_active
+        WITH attr_val, attr_rel, value_rel
         ORDER BY value_rel.from DESC, attr_rel.from DESC, value_rel.status ASC, attr_rel.status ASC
-        LIMIT 1
+        WITH head(collect([
+            attr_val.value, attr_rel.status = "active" AND value_rel.status = "active"
+        ])) AS latest
+        RETURN latest[0] AS checksum, latest[1] AS checksum_is_active
     }
     // -----------------------
     // get the artifact's storage_id on target branch
@@ -178,9 +191,12 @@ CALL (target_node, definition_node){
         WHERE attr.name = "storage_id"
         AND attr_rel.branch = $target_branch_name
         AND value_rel.branch = $target_branch_name
-        RETURN attr_val.value AS storage_id, (attr_rel.status = "active" AND value_rel.status = "active") AS storage_id_is_active
+        WITH attr_val, attr_rel, value_rel
         ORDER BY value_rel.from DESC, attr_rel.from DESC, value_rel.status ASC, attr_rel.status ASC
-        LIMIT 1
+        WITH head(collect([
+            attr_val.value, attr_rel.status = "active" AND value_rel.status = "active"
+        ])) AS latest
+        RETURN latest[0] AS storage_id, latest[1] AS storage_id_is_active
     }
     RETURN target_artifact,
     CASE

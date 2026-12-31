@@ -1,0 +1,1 @@
+Fixed upgrades that could leave a relationship without its protected flag, and the rebase of a branch after an upgrade that could leave display labels and human-friendly IDs incomplete or outdated, on Neo4j Enterprise 2025.10.1 and 2026.05.0. Data that an earlier upgrade or rebase left in this state is not repaired.

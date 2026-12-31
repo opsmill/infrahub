@@ -50,9 +50,7 @@ CALL (rel, branch) {
     OPTIONAL MATCH (rel)-[e:IS_RELATED {status: "active", branch: branch}]-()
     // ignore schema kind/inheritance migration edges
     WHERE NOT exists((rel)-[:IS_RELATED {status: "deleted", branch: branch, from: e.from}]-())
-    RETURN e AS earliest_from_edge
-    ORDER BY e.from ASC
-    LIMIT 1
+    RETURN min([e.from, e])[1] AS earliest_from_edge
 }
 
 // --------------
@@ -62,9 +60,8 @@ CALL (rel, branch) {
     OPTIONAL MATCH (rel)-[e:IS_RELATED {status: "active", branch: branch}]-()
     // ignore schema kind/inheritance migration edges
     WHERE NOT exists((rel)-[:IS_RELATED {status: "active", branch: branch, from: e.to}]-())
-    RETURN e.to AS latest_to_time
-    ORDER BY e.to DESC
-    LIMIT 1
+    // in a list, NULL ranks above every time, so an edge that is still open wins
+    RETURN max([e.to])[0] AS latest_to_time
 }
 
 // --------------
@@ -74,9 +71,7 @@ CALL (rel, branch) {
     OPTIONAL MATCH (rel)-[deleted_e:IS_RELATED {status: "deleted", branch: branch}]-()
     // ignore schema kind/inheritance migration edges
     WHERE NOT exists((rel)-[:IS_RELATED {status: "active", branch: branch, from: deleted_e.from}]-())
-    RETURN deleted_e AS latest_deleted_edge
-    ORDER BY deleted_e.from DESC
-    LIMIT 1
+    RETURN max([deleted_e.from, deleted_e])[1] AS latest_deleted_edge
 }
 
 // --------------

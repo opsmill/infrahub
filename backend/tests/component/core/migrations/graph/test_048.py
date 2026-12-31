@@ -6,6 +6,7 @@ from infrahub.core.migrations.shared import MigrationInput
 from infrahub.core.utils import delete_all_nodes
 from infrahub.database import InfrahubDatabase
 from infrahub.database.validation import verify_graph
+from tests.helpers.planner_statistics import refresh_planner_statistics
 
 
 class TestMigration048:
@@ -555,3 +556,41 @@ RETURN visible_edges, protected_edges
         assert protected_by_branch["main"]["from"] == multi_branch_relationship_dict["main_branch"]["from_time"]
         assert protected_by_branch["branch_a"]["status"] == "deleted"
         assert protected_by_branch["branch_a"]["from"] == multi_branch_relationship_dict["user_branch"]["from_time"]
+
+
+async def test_migration_048_restores_the_properties_of_many_relationships(db: InfrahubDatabase) -> None:
+    # Neo4j reads the relationships in batches of 128, and these fill more than one.
+    relationship_count = 400
+    await delete_all_nodes(db=db)
+    await db.execute_query(
+        query="""
+CREATE (source:Node {uuid: "source"}), (peer:Node {uuid: "peer"})
+CREATE (deleted_rel:Relationship {uuid: "deleted_on_a_branch"})
+CREATE (source)-[:IS_RELATED $deleted]->(deleted_rel)-[:IS_RELATED $deleted]->(peer)
+WITH source, peer
+UNWIND range(1, $relationship_count) AS index
+CREATE (source)-[:IS_RELATED $active]->(:Relationship {uuid: "active_" + index})-[:IS_RELATED $active]->(peer)
+        """,
+        params={
+            "relationship_count": relationship_count,
+            "active": {"status": "active", "branch": "main", "branch_level": 1, "from": "2025-01-02T00:00:00Z"},
+            "deleted": {"status": "deleted", "branch": "branch_a", "branch_level": 2, "from": "2025-01-03T00:00:00Z"},
+        },
+    )
+    await refresh_planner_statistics(db=db)
+
+    execution_result = await Migration048.init().execute(migration_input=MigrationInput(db=db))
+    assert not execution_result.errors
+
+    results = await db.execute_query(
+        query="""
+MATCH (:Relationship)-[edge:IS_VISIBLE|IS_PROTECTED]->(:Boolean)
+RETURN type(edge) AS edge_type, edge.status AS status, count(*) AS edge_count
+        """
+    )
+    assert {(row["edge_type"], row["status"]): row["edge_count"] for row in results} == {
+        ("IS_VISIBLE", "active"): relationship_count,
+        ("IS_VISIBLE", "deleted"): 1,
+        ("IS_PROTECTED", "active"): relationship_count,
+        ("IS_PROTECTED", "deleted"): 1,
+    }
