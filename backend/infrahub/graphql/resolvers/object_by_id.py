@@ -43,6 +43,7 @@ class ObjectByIdResolver:
             at=at,
             branch=branch,
             include_metadata=build_metadata_query_options(node_fields=fields),
+            raise_on_too_many_peers=False,
         )
         key = (loader_class, query_params)
         if key not in self._data_loader_instances:

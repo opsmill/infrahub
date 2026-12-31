@@ -378,7 +378,7 @@ class TestPageWithAPeerThatCannotBeRead:
         """Create four racks, of which `rack1` leads to a node that cannot be read, on main and on the returned branch.
 
         On the branch, `rack1` is at a site that main deleted. On main, `twice` has two active sites after a merge, and
-        `rack1` has `twice` as its neighbor, as its spare, and as the source of its neighbor.
+        `rack1` has `twice` as its neighbor, as its spare, and as the source of its neighbor and of its name.
         """
         main = default_branch_scope_class
         registry.schema.register_schema(schema=RACK_WITH_NEIGHBORS_SCHEMA, branch=main.name)
@@ -395,11 +395,15 @@ class TestPageWithAPeerThatCannotBeRead:
             ("rack1", "paris", "twice"),
         ):
             racks[name] = await Node.init(db=db, schema=RACK_KIND, branch=main)
-            peers: dict[str, Any] = {}
+            fields: dict[str, Any] = {"name": name}
             if other_rack:
                 other_id = racks[other_rack].id
-                peers = {"neighbor": {"id": other_id, "_relation__source": other_id}, "spares": [other_id]}
-            await racks[name].new(db=db, name=name, site=sites[site] if site else None, **peers)
+                fields = {
+                    "name": {"value": name, "source": other_id},
+                    "neighbor": {"id": other_id, "_relation__source": other_id},
+                    "spares": [other_id],
+                }
+            await racks[name].new(db=db, site=sites[site] if site else None, **fields)
             await racks[name].save(db=db)
 
         rebased_branch = await create_branch(branch_name="rebased", db=db)
@@ -444,35 +448,52 @@ class TestPageWithAPeerThatCannotBeRead:
         assert result.errors is not None
         assert len(result.errors) == 1
 
-    async def test_the_other_sources_of_the_page_are_returned(
+    async def test_a_source_with_two_active_sites_is_returned_without_a_site(
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, rebased_branch: Branch
     ) -> None:
-        result = await _execute_with_errors(
+        data = await _execute(
             db=db,
             branch=default_branch_scope_class,
             query="""
             query {
                 TestRack(name__values: ["rack1", "rack2"]) {
-                    edges {
-                        node {
-                            name { value }
-                            neighbor {
-                                properties { source { ... on TestRack { site { node { name { value } } } } } }
-                            }
-                        }
-                    }
+                    edges { node { name { value } neighbor { properties { source { ...rack } } } } }
                 }
             }
+            fragment rack on TestRack { name { value } site { node { name { value } } } }
             """,
         )
 
-        assert result.data
         assert {
             edge["node"]["name"]["value"]: edge["node"]["neighbor"]["properties"]["source"]
-            for edge in result.data["TestRack"]["edges"]
-        } == {"rack1": None, "rack2": {"site": {"node": {"name": {"value": "paris"}}}}}
-        assert result.errors is not None
-        assert len(result.errors) == 1
+            for edge in data["TestRack"]["edges"]
+        } == {
+            "rack1": {"name": {"value": "twice"}, "site": {"node": None}},
+            "rack2": {"name": {"value": "rack3"}, "site": {"node": {"name": {"value": "paris"}}}},
+        }
+
+    async def test_a_source_of_an_attribute_with_two_active_sites_is_returned_without_a_site(
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, rebased_branch: Branch
+    ) -> None:
+        data = await _execute(
+            db=db,
+            branch=default_branch_scope_class,
+            query="""
+            query {
+                TestRack(name__values: ["rack1", "rack2"]) {
+                    edges { node { name { value source { ...rack } } } }
+                }
+            }
+            fragment rack on TestRack { name { value } site { node { name { value } } } }
+            """,
+        )
+
+        assert {
+            edge["node"]["name"]["value"]: edge["node"]["name"]["source"] for edge in data["TestRack"]["edges"]
+        } == {
+            "rack1": {"name": {"value": "twice"}, "site": {"node": None}},
+            "rack2": {"name": {"value": "rack3"}, "site": {"node": {"name": {"value": "paris"}}}},
+        }
 
 
 DELETED_PEER_SELECTIONS = [
