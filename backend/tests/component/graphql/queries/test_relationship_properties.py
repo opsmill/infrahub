@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import reduce
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -507,35 +508,41 @@ class TestPageWithAPeerThatCannotBeRead:
         assert [rack["name"]["value"] for rack in racks if rack] == ["rack2"]
         assert racks.count(None) == len(RACKS_THAT_LEAD_TO_TWICE)
 
-    async def test_the_other_sources_of_the_page_are_returned(
-        self, db: InfrahubDatabase, default_branch_scope_class: Branch, rebased_branch: Branch
+    @pytest.mark.parametrize(
+        ("selection", "path_to_source"),
+        [
+            pytest.param(
+                "name { value } neighbor { properties { source { ...rack } } }",
+                ("neighbor", "properties", "source"),
+                id="source_of_a_relationship",
+            ),
+            pytest.param("name { value source { ...rack } }", ("name", "source"), id="source_of_an_attribute"),
+        ],
+    )
+    async def test_a_source_with_two_active_sites_is_returned_without_a_site(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        rebased_branch: Branch,
+        selection: str,
+        path_to_source: tuple[str, ...],
     ) -> None:
-        result = await _execute_with_errors(
+        data = await _execute(
             db=db,
             branch=default_branch_scope_class,
-            query="""
-            query {
-                TestRack(name__values: ["rack1", "rack2"]) {
-                    edges {
-                        node {
-                            name { value }
-                            neighbor {
-                                properties { source { ... on TestRack { site { node { name { value } } } } } }
-                            }
-                        }
-                    }
-                }
-            }
+            query=f"""
+            query {{ TestRack(name__values: ["rack1", "rack2"]) {{ edges {{ node {{ {selection} }} }} }} }}
+            fragment rack on TestRack {{ name {{ value }} site {{ node {{ name {{ value }} }} }} }}
             """,
         )
 
-        assert result.data
+        racks = [edge["node"] for edge in data["TestRack"]["edges"]]
         assert {
-            edge["node"]["name"]["value"]: edge["node"]["neighbor"]["properties"]["source"]
-            for edge in result.data["TestRack"]["edges"]
-        } == {"rack1": None, "rack2": {"site": {"node": {"name": {"value": "paris"}}}}}
-        assert result.errors is not None
-        assert len(result.errors) == 1
+            rack["name"]["value"]: reduce(lambda value, field: value[field], path_to_source, rack) for rack in racks
+        } == {
+            "rack1": {"name": {"value": "twice"}, "site": {"node": None}},
+            "rack2": {"name": {"value": "rack3"}, "site": {"node": {"name": {"value": "paris"}}}},
+        }
 
 
 DELETED_PEER_SELECTIONS = [

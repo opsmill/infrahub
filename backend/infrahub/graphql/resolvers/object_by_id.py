@@ -44,6 +44,7 @@ class ObjectByIdResolver:
             at=at,
             branch=branch,
             include_metadata=build_metadata_query_options(node_fields=fields),
+            raise_on_too_many_peers=False,
             attributes_if_valid=attributes_if_valid,
         )
         key = (loader_class, query_params)

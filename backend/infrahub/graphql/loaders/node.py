@@ -28,6 +28,7 @@ class GetManyParams:
     include_metadata: MetadataQueryOptions = field(default_factory=MetadataQueryOptions)
     prefetch_relationships: bool = False
     branch_agnostic: bool = False
+    raise_on_too_many_peers: bool = True
     attributes_if_valid: frozenset[str] = frozenset()
 
     def __hash__(self) -> int:
@@ -44,6 +45,7 @@ class GetManyParams:
                 str(hash(self.include_metadata)),
                 str(self.prefetch_relationships),
                 str(self.branch_agnostic),
+                str(self.raise_on_too_many_peers),
                 str(hash(self.attributes_if_valid)),
             ]
         )
@@ -76,6 +78,7 @@ class NodeDataLoader(ErrorIsolatingDataLoader[Node | None]):
                 prefetch_relationships=self.query_params.prefetch_relationships,
                 branch_agnostic=self.query_params.branch_agnostic,
                 grouped_attribute_read_policy=self.grouped_attribute_read_policy,
+                raise_on_too_many_peers=self.query_params.raise_on_too_many_peers,
                 attributes_if_valid=self.query_params.attributes_if_valid,
             )
         return [nodes_by_id.get(node_id, None) for node_id in keys]
