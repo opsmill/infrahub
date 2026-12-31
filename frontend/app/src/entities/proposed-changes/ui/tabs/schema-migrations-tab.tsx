@@ -1,5 +1,5 @@
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
-import { getProposedChangeDetailsUrl } from "@/entities/proposed-changes/ui/routing/proposed-change-urls";
+import { useProposedChangeUrls } from "@/entities/proposed-changes/ui/routing/proposed-change-urls";
 import { ProposedChangeTab } from "@/entities/proposed-changes/ui/tabs/proposed-change-tab";
 import { useGetSchemaChangeToMergeCount } from "@/entities/schema-changes/ui/queries/get-schema-changes.query";
 
@@ -12,11 +12,13 @@ function SchemaMigrationsTabWithCount({
   sourceBranch,
   proposedChangeId,
 }: SchemaMigrationsTabProps) {
+  const proposedChangeUrls = useProposedChangeUrls();
+
   const { isPending, data: count } = useGetSchemaChangeToMergeCount({ branchName: sourceBranch });
 
   return (
     <ProposedChangeTab
-      to={getProposedChangeDetailsUrl(proposedChangeId, "schema-migrations")}
+      to={proposedChangeUrls.details(proposedChangeId, "schema-migrations")}
       label="Schema Migrations"
       count={count}
       isCountLoading={isPending}
@@ -25,13 +27,15 @@ function SchemaMigrationsTabWithCount({
 }
 
 export function SchemaMigrationsTab(props: SchemaMigrationsTabProps) {
+  const proposedChangeUrls = useProposedChangeUrls();
+
   const { isAuthenticated } = useAuth();
 
   // Only an authenticated user can read the schema changes, so the tab counts them for no one else.
   if (!isAuthenticated) {
     return (
       <ProposedChangeTab
-        to={getProposedChangeDetailsUrl(props.proposedChangeId, "schema-migrations")}
+        to={proposedChangeUrls.details(props.proposedChangeId, "schema-migrations")}
         label="Schema Migrations"
       />
     );

@@ -3,12 +3,13 @@ import { Navigate, useParams } from "react-router";
 import ErrorScreen from "@/shared/components/errors/error-screen";
 import { useCurrentFormContext } from "@/shared/components/form/utils/form-context";
 
-import { constructPathForIpam } from "@/entities/ipam/ip-namespaces/ui/routing/ipam-urls";
+import { useIpamHref } from "@/entities/ipam/ip-namespaces/ui/routing/ipam-urls";
 import { IP_PREFIX_GENERIC } from "@/entities/ipam/ip-prefixes/domain/model/ip-prefix";
 import type { NodeAttribute } from "@/entities/nodes/object/domain/model/node";
 import { isOfKind } from "@/entities/schema/domain/rules/is-of-kind";
 
 const IpamDetailsIndexPage = () => {
+  const ipamHref = useIpamHref();
   const { objectKind, objectId } = useParams();
   const { parentSchema, parentData } = useCurrentFormContext();
 
@@ -24,15 +25,15 @@ const IpamDetailsIndexPage = () => {
     const memberType = (parentData.member_type as NodeAttribute)?.value;
 
     if (memberType === "prefix") {
-      return <Navigate to={constructPathForIpam("children")} replace />;
+      return <Navigate to={ipamHref("children")} replace />;
     }
 
     if (memberType === "address") {
-      return <Navigate to={constructPathForIpam("ip_addresses")} replace />;
+      return <Navigate to={ipamHref("ip_addresses")} replace />;
     }
   }
 
-  return <Navigate to={constructPathForIpam("details")} replace />;
+  return <Navigate to={ipamHref("details")} replace />;
 };
 
 export const Component = IpamDetailsIndexPage;

@@ -5,7 +5,7 @@ import { renderHook } from "vitest-browser-react";
 
 import { waitFor } from "@/shared/utils/common";
 
-import { BranchContext } from "@/entities/branches/ui/branches-provider";
+import { CurrentBranchProvider } from "@/entities/branches/ui/current-branch-provider";
 import type { RepositoryActivity } from "@/entities/repository/domain/model/repository-activity";
 import { getRepositoryActivity } from "@/entities/repository/domain/use-cases/get-repository-activity";
 import { useRefreshAfterRepositoryRun } from "@/entities/repository/ui/hooks/use-refresh-after-repository-run";
@@ -55,7 +55,7 @@ const renderRefresh = async (firstAnswer: RepositoryActivity) => {
       QueryClientProvider,
       { client: queryClient },
       React.createElement(
-        BranchContext,
+        CurrentBranchProvider,
         { value: { currentBranch: BRANCH, setCurrentBranch: () => {} } },
         children
       )

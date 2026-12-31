@@ -4,14 +4,21 @@ import { toast } from "react-toastify";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 import { Link } from "@/shared/components/ui/link";
 
-import { getTaskDetailsUrl } from "@/entities/tasks/ui/routing/task-urls";
+import { useTaskUrls } from "@/entities/tasks/ui/routing/task-urls";
 
-export function toastTaskStarted(startedMessage: string, taskId?: string) {
-  const message = taskId ? (
+export function useToastTaskStarted() {
+  const taskUrls = useTaskUrls();
+  return (startedMessage: string, taskId?: string) => {
+    showTaskStartedToast(startedMessage, taskId ? taskUrls.details(taskId) : undefined);
+  };
+}
+
+export function showTaskStartedToast(startedMessage: string, taskUrl?: string) {
+  const message = taskUrl ? (
     <>
       {startedMessage}
       <br />
-      <Link to={getTaskDetailsUrl(taskId)} className="inline-flex items-center gap-1 underline">
+      <Link to={taskUrl} className="inline-flex items-center gap-1 underline">
         View task <ArrowUpRightIcon className="size-3.5" />
       </Link>
     </>

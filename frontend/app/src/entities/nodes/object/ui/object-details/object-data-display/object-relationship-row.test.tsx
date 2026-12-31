@@ -4,7 +4,7 @@ import { userEvent } from "vitest/browser";
 import { BranchStatus } from "@/shared/api/graphql/generated/types";
 import { store } from "@/shared/stores";
 
-import { BranchContext } from "@/entities/branches/ui/branches-provider";
+import { CurrentBranchProvider } from "@/entities/branches/ui/current-branch-provider";
 import type {
   NodeCore,
   NodeObjectWithMetadata,
@@ -68,7 +68,7 @@ const renderRow = ({
   branchStatus?: BranchStatus;
 }) =>
   render(
-    <BranchContext
+    <CurrentBranchProvider
       value={{
         currentBranch: generateBranch({ status: branchStatus }),
         setCurrentBranch: () => {},
@@ -79,7 +79,7 @@ const renderRow = ({
         relationshipSchema={relationshipSchema}
         relationshipData={relationshipData}
       />
-    </BranchContext>
+    </CurrentBranchProvider>
   );
 
 const termNames = (component: Awaited<ReturnType<typeof render>>) =>
@@ -145,7 +145,9 @@ describe("ObjectRelationshipRow", () => {
       await expect.element(component.getByText("Site", { exact: true })).toBeVisible();
       const link = component.getByRole("link", { name: "atl1" });
       await expect.element(link).toBeVisible();
-      await expect.element(link).toHaveAttribute("href", "/objects/TestPeer/node-123");
+      await expect
+        .element(link)
+        .toHaveAttribute("href", "/objects/TestPeer/node-123?branch=test-branch");
     });
 
     it("shows a dash and the owners of a relationship without peer", async () => {
@@ -197,7 +199,7 @@ describe("ObjectRelationshipRow", () => {
       await expect.element(popover.getByRole("button", { name: "NetOps" })).toBeVisible();
       await expect
         .element(popover.getByRole("link", { name: "infrahub-demo" }))
-        .toHaveAttribute("href", "/objects/CoreRepository/repo-1");
+        .toHaveAttribute("href", "/objects/CoreRepository/repo-1?branch=test-branch");
       await expect.element(popover.getByText("Updated at")).not.toBeInTheDocument();
       await expect.element(popover.getByText("Update time")).not.toBeInTheDocument();
     });
@@ -217,10 +219,10 @@ describe("ObjectRelationshipRow", () => {
       await expect.element(component.getByText("Inherited from")).toBeVisible();
       await expect
         .element(component.getByRole("link", { name: "Edge devices" }))
-        .toHaveAttribute("href", "/objects/ProfileTestDevice/profile-1");
+        .toHaveAttribute("href", "/objects/ProfileTestDevice/profile-1?branch=test-branch");
       await expect
         .element(component.getByRole("link", { name: "NetOps" }))
-        .toHaveAttribute("href", "/objects/CoreAccountGroup/group-netops");
+        .toHaveAttribute("href", "/objects/CoreAccountGroup/group-netops?branch=test-branch");
     });
 
     it.each<{ case: string; edit: PermissionDecisionData | null; isEnabled: boolean }>([
@@ -394,11 +396,15 @@ describe("ObjectRelationshipRow", () => {
 
       const linkOne = component.getByRole("link", { name: "Tag One" });
       await expect.element(linkOne).toBeVisible();
-      await expect.element(linkOne).toHaveAttribute("href", "/objects/TestPeer/tag-1");
+      await expect
+        .element(linkOne)
+        .toHaveAttribute("href", "/objects/TestPeer/tag-1?branch=test-branch");
 
       const linkTwo = component.getByRole("link", { name: "Tag Two" });
       await expect.element(linkTwo).toBeVisible();
-      await expect.element(linkTwo).toHaveAttribute("href", "/objects/TestPeer/tag-2");
+      await expect
+        .element(linkTwo)
+        .toHaveAttribute("href", "/objects/TestPeer/tag-2?branch=test-branch");
     });
 
     it("has one metadata button for the whole relationship, and no lock icon beside a peer", async () => {

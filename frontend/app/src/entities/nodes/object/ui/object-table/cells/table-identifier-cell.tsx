@@ -1,11 +1,11 @@
 import { Checkbox, LinkButton, Tooltip } from "@infrahub/ui";
 import type { PressEvent } from "react-aria-components";
 
-import type { overrideQueryParams } from "@/shared/api/rest/fetch";
+import type { AppHrefOptions } from "@/shared/routing/use-app-href";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { StickyLeftCell } from "@/entities/nodes/object/ui/object-table/cells/style";
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 
 export interface TableIdentifierCellProps {
   objectKind: string;
@@ -18,7 +18,7 @@ export interface TableIdentifierCellProps {
   tooltipLabel?: string;
   isSelected?: boolean;
   onClickCheckbox?: (e: PressEvent) => void;
-  overrideParams?: overrideQueryParams[];
+  hrefOptions?: AppHrefOptions;
 }
 
 export function TableIdentifierCell({
@@ -28,8 +28,10 @@ export function TableIdentifierCell({
   tooltipLabel,
   isSelected,
   onClickCheckbox,
-  overrideParams,
+  hrefOptions,
 }: TableIdentifierCellProps) {
+  const objectUrls = useObjectUrls();
+
   const { isAuthenticated } = useAuth();
 
   return (
@@ -44,7 +46,7 @@ export function TableIdentifierCell({
         <LinkButton
           variant="ghost"
           size="sm"
-          href={getObjectDetailsUrl(objectKind, objectId, overrideParams)}
+          href={objectUrls.details(objectKind, objectId, hrefOptions)}
           className="-mx-1 min-w-0 shrink rounded-xl px-2 text-accent hover:underline"
         >
           {/* The button is a flex container, where `text-overflow` has no effect, so

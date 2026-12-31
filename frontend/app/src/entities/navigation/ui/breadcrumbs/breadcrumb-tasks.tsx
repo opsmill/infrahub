@@ -1,11 +1,12 @@
 import { BreadcrumbItem, Breadcrumbs } from "@infrahub/ui";
 
-import { constructPath } from "@/shared/api/rest/fetch";
+import { useTaskUrls } from "@/entities/tasks/ui/routing/task-urls";
 
 export function BreadcrumbTasks() {
+  const taskUrls = useTaskUrls();
   return (
     <Breadcrumbs data-testid="breadcrumb-tasks">
-      <BreadcrumbItem href={constructPath("/tasks")}>Tasks</BreadcrumbItem>
+      <BreadcrumbItem href={taskUrls.list()}>Tasks</BreadcrumbItem>
     </Breadcrumbs>
   );
 }

@@ -1,6 +1,5 @@
 import { Link } from "react-router";
 
-import { constructPath } from "@/shared/api/rest/fetch";
 import {
   Sidebar,
   SidebarContent,
@@ -11,6 +10,7 @@ import {
 } from "@/shared/components/layout/sidebar";
 import { InfrahubLogo } from "@/shared/components/ui/infrahub-logo";
 import { focusVisibleStyle } from "@/shared/components/ui/style";
+import { useAppHref } from "@/shared/routing/use-app-href";
 import { classNames } from "@/shared/utils/common";
 
 import { SidebarMenu } from "@/entities/navigation/ui/sidebar/sidebar-menu";
@@ -39,11 +39,12 @@ export function AppSidebar() {
 }
 
 function AppSidebarHeader() {
+  const href = useAppHref();
   return (
     // biome-ignore lint/nursery/noTailwindArbitraryValue: no-utility: a transition property list is not a design value; the timing (duration-200 ease-linear) is already tokenised
     <div className="relative h-8 transition-[height] duration-200 ease-linear group-data-[state=collapsed]:h-17.5">
       <Link
-        to={constructPath("/")}
+        to={href("/")}
         aria-label="Infrahub home"
         className={classNames(
           focusVisibleStyle,

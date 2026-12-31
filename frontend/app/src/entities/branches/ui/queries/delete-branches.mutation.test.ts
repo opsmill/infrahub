@@ -30,17 +30,18 @@ import {
 import { hasTaskFailed } from "@/entities/tasks/domain/use-cases/has-task-failed";
 import { isTaskFinished } from "@/entities/tasks/domain/use-cases/is-task-finished";
 import { isTaskFinishedQueryOptions } from "@/entities/tasks/ui/queries/is-task-finished.query";
-import { toastTaskStarted } from "@/entities/tasks/ui/toast-task-started";
+import { showTaskStartedToast } from "@/entities/tasks/ui/toast-task-started";
 
 import { generateBranch } from "../../../../../tests/fake/branch";
+import { deferred } from "../../../../../tests/helpers/deferred";
 
-const { leaveDeletedBranch } = vi.hoisted(() => ({ leaveDeletedBranch: vi.fn() }));
+const { onBranchesDeleted } = vi.hoisted(() => ({ onBranchesDeleted: vi.fn() }));
 
 vi.mock("react-toastify", { spy: true });
 vi.mock("@/entities/branches/api/get-branches-from-api");
 vi.mock("@/entities/branches/domain/use-cases/delete-branches");
 vi.mock("@/entities/branches/ui/hooks/use-navigate-after-branch-removal", () => ({
-  useNavigateAfterBranchRemoval: () => ({ leaveDeletedBranch }),
+  useNavigateAfterBranchRemoval: () => ({ onBranchesDeleted }),
 }));
 vi.mock("@/entities/tasks/domain/use-cases/has-task-failed");
 vi.mock("@/entities/tasks/domain/use-cases/is-task-finished");
@@ -268,6 +269,24 @@ describe("useDeleteBranchesMutation", () => {
       ]);
   });
 
+  test("ignores a deletion accepted after the session cache was cleared", async () => {
+    const response = deferred<Awaited<ReturnType<typeof deleteBranches>>>();
+    vi.mocked(deleteBranches).mockReturnValue(response.promise);
+    const { result } = await renderHook(() => useDeleteBranchesMutation(), { wrapper });
+    const pending = result.current.mutateAsync({ branches: [listedBranch("feature-1")] });
+    await expect.poll(() => deleteBranches).toHaveBeenCalledOnce();
+    clearSessionCache(queryClient);
+    response.resolve({
+      accepted: [{ id: "id-of-feature-1", name: "feature-1", taskId: "previous-task" }],
+      refused: [],
+    });
+    await pending;
+    expect(onBranchesDeleted).not.toHaveBeenCalled();
+    expect(showTaskStartedToast).not.toHaveBeenCalled();
+    expect(isTaskFinished).not.toHaveBeenCalled();
+    expect(listedNames()).toEqual(["feature-1", "feature-2"]);
+  });
+
   test("shows no result to the next user when the session ends during the deletion", async () => {
     // GIVEN
     vi.mocked(isTaskFinished).mockResolvedValue(false);
@@ -329,7 +348,7 @@ describe("useDeleteBranchesMutation", () => {
       refused: [{ name: "feature-2", reason: "Deletion refused" }],
     });
     const listedWhenLeaving: string[][] = [];
-    leaveDeletedBranch.mockImplementation(async () => {
+    onBranchesDeleted.mockImplementation(async () => {
       await Promise.resolve();
       listedWhenLeaving.push(listedNames());
     });
@@ -341,7 +360,7 @@ describe("useDeleteBranchesMutation", () => {
     });
 
     // THEN
-    expect(leaveDeletedBranch).toHaveBeenCalledExactlyOnceWith("feature-1");
+    expect(onBranchesDeleted).toHaveBeenCalledExactlyOnceWith(["feature-1"], expect.any(Function));
     expect(listedWhenLeaving).toEqual([["feature-1", "feature-2"]]);
     expect(listedNames()).toEqual(["feature-2"]);
     expect(toastedMessages()).toEqual(["Failed to delete branch: feature-2. Deletion refused"]);
@@ -370,7 +389,7 @@ describe("useDeleteBranchesMutation", () => {
 
     // THEN
     await expect.poll(listedNames).toEqual(["feature-1"]);
-    expect(toastTaskStarted).not.toHaveBeenCalled();
+    expect(showTaskStartedToast).not.toHaveBeenCalled();
     expect(toastedMessages()).toEqual([
       "Deletion of 2 branches started. Open the task list to view the tasks.",
       "Failed to delete branch: feature-1. The deletion started but did not finish. Open the task list for details.",
@@ -440,7 +459,7 @@ describe("useDeleteBranchesMutation", () => {
       [{ queryKey: branchesQueryKeys.lists() }],
       [{ queryKey: branchesQueryKeys.counts() }],
     ]);
-    expect(leaveDeletedBranch).not.toHaveBeenCalled();
+    expect(onBranchesDeleted).not.toHaveBeenCalled();
     expect(listedNames()).toEqual(["feature-1", "feature-2"]);
   });
 

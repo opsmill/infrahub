@@ -9,7 +9,7 @@ import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branc
 import { PendingMergeList } from "@/entities/repository/ui/pending-merge-list";
 import { useAbandonRepositoryPushMutation } from "@/entities/repository/ui/queries/abandon-repository-push.mutation";
 import { useGetRepositoryPushState } from "@/entities/repository/ui/queries/get-repository-push-state.query";
-import { toastTaskStarted } from "@/entities/tasks/ui/toast-task-started";
+import { useToastTaskStarted } from "@/entities/tasks/ui/toast-task-started";
 
 interface AbandonRepositoryPushModalProps {
   repositoryId: string;
@@ -22,6 +22,8 @@ export function AbandonRepositoryPushModal({
   isOpen,
   onOpenChange,
 }: AbandonRepositoryPushModalProps) {
+  const toastTaskStarted = useToastTaskStarted();
+
   const { data: pushState } = useGetRepositoryPushState({ repositoryId });
   const defaultBranch = useDefaultBranch();
   const pendingMerges = pushState?.pendingMerges ?? [];

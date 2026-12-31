@@ -87,7 +87,7 @@ For the Cancel and submit buttons of a form that can scroll, use `FormActions` f
 | Tab item (active styling, optional scroll-on-active) | `LinkTab` | `shared/components/ui/link.tsx` |
 | Whole tab-bar pattern (parent layout + Outlet + LinkTab) | See [route-architecture.md](../../guidelines/frontend/route-architecture.md) | — |
 
-`LinkTab` derives active state from the URL via `useMatch({ path: to, end: true })`; styling, focus ring, and the optional `scrollIntoViewOnActive` flag live inside the component. Wrap the row of `LinkTab`s in `<nav aria-label="Tabs">` for accessibility and E2E selector stability.
+`LinkTab` matches the pathname from `useResolvedPath(to)` so query parameters and fragments do not affect its active state. It owns styling, the focus ring and the optional `scrollIntoViewOnActive` flag. Wrap the row of `LinkTab`s in `<nav aria-label="Tabs">` for accessibility and E2E selector stability.
 
 When you wrap `LinkTab` for a feature (e.g. `ProposedChangeTab`), keep the prop name `to` — matching react-router's `NavLink`/`Link`. Don't rename to `href` (that's the rendered DOM attribute, not a prop).
 
@@ -105,13 +105,9 @@ Each hook throws if used outside its parent route's `<Outlet>`, so misuse fails 
 
 ### URL helpers
 
-| Family | Helper | Location |
-|---|---|---|
-| Generic objects (incl. IPAM, resource manager) | `getObjectDetailsUrl(kind, id?, overrideParams?, tabSegment?)` | `entities/nodes/object/ui/routing/object-urls.ts` |
-| Branches | `getBranchDetailsUrl(branchName, tab?, overrideParams?)` | `entities/branches/ui/routing/branch-urls.ts` |
-| Proposed changes | `getProposedChangeDetailsUrl(id, tab?, overrideParams?)` | `entities/proposed-changes/ui/routing/proposed-change-urls.ts` |
-
-The `tab` argument on each helper is a string-literal union (e.g. `BranchDetailsTab = "data" | "files" | …`) so callers can't pass an unknown tab.
+Use `useObjectUrls`, `useBranchUrls` or `useProposedChangeUrls` from the entity’s
+`ui/routing/` directory. See [URL and path construction](../../guidelines/frontend/url-construction.md)
+for the shared behavior and examples.
 
 ### Diff rows
 
@@ -174,7 +170,8 @@ Use these parts for a definition that runs on the members of its target group, s
 | Choose members of a target group and submit their IDs | `TargetGroupMemberSelectionForm` — searches the group's members, shows the chosen ones as removable badges, and keeps the submit button, named by `submitLabel`, disabled until a member is chosen | `entities/groups/ui/target-group-member-selection-form.tsx` |
 | Section of a node's Actions menu that lists the definitions targeting the node | `RunForNodeMenuSection` — `isLoadFailed` and `loadFailedLabel` are required. It renders nothing when `isAllowed` is false. When `isLoadFailed` is true, it shows one disabled item with `loadFailedLabel`, such as "Could not load checks", and the tooltip "Open the menu again to retry." Otherwise it renders nothing when there is no definition, and one `renderItem` result per definition | `entities/groups/ui/run-for-node-menu-section.tsx` |
 | "Run {definition}" item in a node's Actions menu | `RunForNodeMenuItem` — when the node is a member of the target group, shows the tooltip "Runs {definition} for {node} only, not for every member of {group}" on hover and on keyboard focus. Otherwise it is disabled with the tooltip "{node} is not a member of the target group {group}". It reads its pending state from the mutation cache with `mutationKey`, so it stays disabled when the menu opens again during the run: give the mutation a key that names the definition, the node and the branch | `entities/groups/ui/run-for-node-menu-item.tsx` |
-| Notifications of a run started for one node | `getRunForNodeMutationCallbacks` — returns `onSuccess` and `onError` to pass to the mutation hook, not to `mutate`, because choosing the item unmounts it before the request returns. `onSuccess` calls `showRunForNodeStartedAlert`, which shows the message with a "View task" link; `onError` calls `showRunNotStartedAlert`, which shows "Could not start {run}: {reason}" | `entities/groups/ui/run-for-node-menu-item.tsx`, `entities/definition-runs/ui/run-started-alert.tsx`, `entities/definition-runs/ui/run-not-started-alert.tsx` |
+| Notifications of a run started for one node | Call `useRunForNodeMutationCallbacks` during render. Pass its callbacks to the mutation hook because choosing the item unmounts it before the request returns. The success callback uses the function returned by `useShowRunForNodeStartedAlert` to show a "View task" link. The error callback calls `showRunNotStartedAlert` with the reason. | `entities/groups/ui/run-for-node-menu-item.tsx`, `entities/definition-runs/ui/run-started-alert.tsx`, `entities/definition-runs/ui/run-not-started-alert.tsx` |
+| Related object in task details or a task table | `TaskRelatedNodeLink` uses the row’s `useSourceObjectUrls` for the link and label branch. The label uses the task’s update time. | `entities/tasks/ui/task-related-node-link.tsx` |
 | Notification that a run started from a definition's page | `useShowDefinitionRunStartedAlert` — returns a function that takes the message and the task ID and shows the message with a "View task details" link. On an object's page the link opens the task in the Tasks tab of that object; elsewhere it opens the task's page. Call the hook in the button, because the notification renders outside the page's route | `entities/definition-runs/ui/run-started-alert.tsx` |
 | Disabled Run button with the reason in a tooltip | `DisabledRunButton` — stays focusable so the tooltip that shows `reason` opens on hover and on keyboard focus. `TargetGroupRunButton` renders it when it has a `disabledReason`; render it directly for a definition without a target group | `entities/definition-runs/ui/disabled-run-button.tsx` |
 | Content of a Run button: a play icon and "Run" | `RunButtonLabel` — `children` replaces "Run"; `isPending` hides the icon while the button shows its pending spinner | `entities/definition-runs/ui/run-button-label.tsx` |
@@ -263,7 +260,7 @@ build on `cmdk` 1.1.1:
 | Label of an attribute or relationship | `useFieldLabel` | `entities/schema/ui/hooks/use-field-label.ts` |
 | Page title | `useTitle` (registers the page title; a single `DocumentTitle` owner in `entities/preferences/ui/document-title.tsx` writes `document.title` as `<instance label> · <page title>` when a label is set, otherwise `<page title>`; with no page title registered, `Infrahub` stands in for the page title) | `shared/hooks/useTitle.ts` |
 | Branch context | `useCurrentBranch` | (entity hook) |
-| Date context | `useAtomValue(datetimeAtom)` | `shared/stores/` |
+| Date context | `useTimeFrameDate()` | `shared/routing/time-frame-provider.tsx` |
 
 ### Domain helpers (cross-entity reuse)
 

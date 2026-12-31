@@ -1,7 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useAtomValue } from "jotai";
 
-import { datetimeAtom } from "@/shared/stores/time.atom";
+import { useTimeFrameDate } from "@/shared/routing/time-frame-provider";
 
 import { checkArtifactEncryption } from "@/entities/artifacts/domain/use-cases/check-artifact-encryption";
 import { artifactsQueryKeys } from "@/entities/artifacts/ui/queries/artifacts.query-keys";
@@ -12,7 +11,7 @@ import { objectQueryKeys } from "@/entities/nodes/object/ui/queries/object.query
 export function useCheckArtifactEncryption(artifactId: string) {
   const queryClient = useQueryClient();
   const { currentBranch } = useCurrentBranch();
-  const timeMachineDate = useAtomValue(datetimeAtom);
+  const timeMachineDate = useTimeFrameDate();
   const { isAuthenticated } = useAuth();
 
   return useQuery({

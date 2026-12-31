@@ -7,7 +7,7 @@ import { store } from "@/shared/stores";
 
 import { AuthContext, type AuthContextType } from "@/entities/authentication/ui/auth-provider";
 import type { BranchListItem } from "@/entities/branches/domain/model/branch";
-import { BranchContext } from "@/entities/branches/ui/branches-provider";
+import { CurrentBranchProvider } from "@/entities/branches/ui/current-branch-provider";
 import { getNodeGeneratorDefinitions } from "@/entities/generators/domain/use-cases/get-node-generator-definitions";
 import { runGenerator } from "@/entities/generators/domain/use-cases/run-generator";
 import { useGetNodeGeneratorDefinitions } from "@/entities/generators/ui/queries/get-node-generator-definitions.query";
@@ -82,14 +82,14 @@ const generatorsMenu = ({
   branch?: BranchListItem;
   loadedMarker?: React.ReactNode;
 } = {}) => (
-  <BranchContext value={{ currentBranch: branch, setCurrentBranch: () => {} }}>
+  <CurrentBranchProvider value={{ currentBranch: branch, setCurrentBranch: () => {} }}>
     <AuthContext value={auth}>
       <Menu aria-label="Node actions">
         <NodeGeneratorsMenuSection node={fabric} />
       </Menu>
       {loadedMarker}
     </AuthContext>
-  </BranchContext>
+  </CurrentBranchProvider>
 );
 
 const renderSection = (options: Parameters<typeof generatorsMenu>[0] = {}) =>

@@ -1,8 +1,7 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
-import { useAtomValue } from "jotai";
 
 import type { ContextParams } from "@/shared/api/types";
-import { datetimeAtom } from "@/shared/stores/time.atom";
+import { useTimeFrameDate } from "@/shared/routing/time-frame-provider";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
@@ -38,7 +37,7 @@ export function getObjectPermissionsBySubKindQueryOptions({
 export function useGetObjectPermissionsBySubKind(kind: string) {
   const auth = useAuth();
   const { currentBranch } = useCurrentBranch();
-  const timeMachineDate = useAtomValue(datetimeAtom);
+  const timeMachineDate = useTimeFrameDate();
 
   return useQuery(
     getObjectPermissionsBySubKindQueryOptions({

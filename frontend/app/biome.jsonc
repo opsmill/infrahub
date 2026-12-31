@@ -2,6 +2,39 @@
   "$schema": "../node_modules/@biomejs/biome/configuration_schema.json",
   // Shared formatter, assist and lint configuration lives in ../biome.jsonc.
   "extends": "//",
+  "plugins": [
+    {
+      "path": "./no-raw-app-url.grit",
+      "resolutionKind": "config",
+      "includes": ["src/**/*.{ts,tsx}", "!src/**/*.test.{ts,tsx}"]
+    }
+  ],
+  "overrides": [
+    {
+      "includes": [
+        "src/**/routing/*-urls.ts",
+        "src/**/routing/*-urls.tsx",
+        "src/shared/routing/use-app-href.ts",
+        "src/shared/routing/build-href.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "window": "Use reactive routing state or pass the destination explicitly.",
+                  "location": "Use reactive routing state or pass the destination explicitly.",
+                  "document": "Use reactive routing state or pass the destination explicitly."
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
   "files": {
     "includes": [
       "!coverage",

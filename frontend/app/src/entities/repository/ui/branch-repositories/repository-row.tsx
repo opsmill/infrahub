@@ -4,8 +4,7 @@ import { AlertTriangleIcon, FolderGitIcon } from "lucide-react";
 import { Row } from "@/shared/components/container";
 import { Link } from "@/shared/components/ui/link";
 
-import { getBranchQsp } from "@/entities/branches/ui/routing/branch-urls";
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import type { BranchRepository } from "@/entities/repository/domain/model/branch-repository";
 import { isRepositoryUnreachable } from "@/entities/repository/domain/rules/repository-failures";
 import { GitStatePill } from "@/entities/repository/ui/branch-repositories/git-state-pill";
@@ -16,6 +15,8 @@ interface RepositoryRowProps {
 }
 
 export function RepositoryRow({ repository, branchName }: RepositoryRowProps) {
+  const objectUrls = useObjectUrls();
+
   const { id, kind, name, isReadOnly, commit, syncStatus, operationalStatus } = repository;
   const unreachableLabel = isRepositoryUnreachable(repository)
     ? operationalStatus.label || operationalStatus.value
@@ -27,7 +28,7 @@ export function RepositoryRow({ repository, branchName }: RepositoryRowProps) {
         <Row className="min-w-0 gap-1.5">
           <FolderGitIcon className="size-3.5 shrink-0 text-foreground-muted" aria-hidden />
           <Link
-            to={getObjectDetailsUrl(kind, id, [getBranchQsp(branchName)])}
+            to={objectUrls.details(kind, id, { branch: branchName })}
             title={name}
             className="truncate"
           >

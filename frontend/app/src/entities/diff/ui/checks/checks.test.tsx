@@ -33,6 +33,7 @@ import {
   generateUserCheck,
   generateValidatorDetails,
 } from "../../../../../tests/fake/check";
+import { deferred } from "../../../../../tests/helpers/deferred";
 import { CHECKS_POLL_INTERVAL_MS, RUN_START_WINDOW_MS } from "../queries/get-validators.query";
 import { useWatchPreMergeRun } from "../queries/pre-merge-run";
 import { Checks } from "./checks";
@@ -1636,4 +1637,30 @@ describe("pre-merge schema checks", () => {
       .element(component.getByText("Git conflicts blocked pre-merge schema checks"))
       .toBeVisible();
   });
+});
+
+test("the tasks link follows changes to the working branch before and after the checks start", async () => {
+  const initialUrl = window.location.href;
+  const path = "/proposed-changes/" + PROPOSED_CHANGE_ID;
+  try {
+    window.history.replaceState(null, "", path + "/checks?branch=old");
+    const pending = deferred<Awaited<ReturnType<typeof runCheckFromApi>>>();
+    vi.mocked(runCheckFromApi).mockReturnValueOnce(pending.promise);
+    givenValidators([]);
+    const component = await renderChecks();
+    await component.getByRole("button", { name: "Run all checks again" }).click();
+    await expect.poll(sentRequests).toHaveLength(1);
+    window.history.replaceState(null, "", path + "/checks?branch=new");
+    pending.resolve({ data: { CoreProposedChangeRunCheck: { ok: true } } });
+    const link = component.getByRole("link", { name: "View the tasks" });
+    await expect.element(link).toHaveAttribute("href", path + "/tasks?branch=new");
+    window.history.replaceState(null, "", path + "/checks?branch=last&at=2026-01-01&filter=a");
+    await expect.element(link).toHaveAttribute("href", path + "/tasks?branch=last&at=2026-01-01");
+    await link.click();
+    expect(window.location.pathname + window.location.search).toBe(
+      path + "/tasks?branch=last&at=2026-01-01"
+    );
+  } finally {
+    window.history.replaceState(null, "", initialUrl);
+  }
 });

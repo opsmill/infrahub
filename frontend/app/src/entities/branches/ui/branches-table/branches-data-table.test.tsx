@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { COLUMN_MAX_WIDTH, WIDE_COLUMN_MAX_WIDTH } from "@/shared/components/table/style";
+import { store } from "@/shared/stores";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { toBranchTableRows } from "@/entities/branches/ui/branches-table/branch-table-row";
 import { BranchesDataTable } from "@/entities/branches/ui/branches-table/branches-data-table";
 import { getBranchTableColumns } from "@/entities/branches/ui/branches-table/get-branch-table-columns";
+import { deletingBranchIdsState } from "@/entities/branches/ui/stores/listed-branches.atom";
 import { useObjectsCount } from "@/entities/nodes/object/ui/queries/get-objects-count.query";
 import { useGetProposedChanges } from "@/entities/proposed-changes/ui/queries/get-proposed-changes.query";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
@@ -93,5 +95,68 @@ describe("BranchesDataTable", () => {
     expect(templateOf(reversed.getByTestId("reversed").element())).toBe(
       [...tracks].reverse().join(" ")
     );
+  });
+
+  test("keeps the active branch after the toolbar reports a failed deletion", async () => {
+    const initialUrl = window.location.href;
+    try {
+      window.history.replaceState(null, "", "/branches?branch=feature");
+      vi.stubGlobal("fetch", async () => Response.json({ data: { BranchDelete: { ok: false } } }));
+      const component = await render(
+        <BranchesDataTable
+          columns={getBranchTableColumns()}
+          data={toBranchTableRows([main, feature], {})}
+        />
+      );
+      await component.getByRole("checkbox", { name: "Select feature" }).click({ force: true });
+      await component.getByRole("toolbar").getByRole("button", { name: "Delete" }).click();
+      await component.getByTestId("modal-delete-confirm").click();
+
+      await expect.element(component.getByText("Failed to delete branch: feature")).toBeVisible();
+      expect(window.location.search).toBe("?branch=feature");
+    } finally {
+      vi.unstubAllGlobals();
+      window.history.replaceState(null, "", initialUrl);
+    }
+  });
+
+  test("reports the failed branch and its reason once after a partial deletion", async () => {
+    const initialUrl = window.location.href;
+    const initialDeleting = store.get(deletingBranchIdsState);
+    try {
+      window.history.replaceState(null, "", "/branches?branch=feature");
+      vi.stubGlobal(
+        "fetch",
+        vi
+          .fn()
+          .mockResolvedValueOnce(Response.json({ errors: [{ message: "Merge in progress" }] }))
+          .mockResolvedValueOnce(Response.json({ data: { BranchDelete: { ok: true } } }))
+      );
+      const component = await render(
+        <BranchesDataTable
+          columns={getBranchTableColumns()}
+          data={toBranchTableRows(
+            [main, feature, generateBranch({ name: "other", sync_with_git: false })],
+            {}
+          )}
+        />
+      );
+      await component.getByRole("checkbox", { name: "Select feature" }).click({ force: true });
+      await component.getByRole("checkbox", { name: "Select other" }).click({ force: true });
+      await component.getByRole("toolbar").getByRole("button", { name: "Delete" }).click();
+      await component.getByTestId("modal-delete-confirm").click();
+
+      await expect
+        .element(component.getByText("Failed to delete branch: feature. Merge in progress"))
+        .toBeVisible();
+      expect(component.getByText(/Failed to delete branch/).elements()).toHaveLength(1);
+      await expect.element(component.getByText(/Deletion of branch other started/)).toBeVisible();
+      expect(document.querySelectorAll(".Toastify__toast")).toHaveLength(2);
+      expect(window.location.search).toBe("?branch=feature");
+    } finally {
+      store.set(deletingBranchIdsState, initialDeleting);
+      vi.unstubAllGlobals();
+      window.history.replaceState(null, "", initialUrl);
+    }
   });
 });

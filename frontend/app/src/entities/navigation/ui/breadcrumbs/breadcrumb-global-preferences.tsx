@@ -1,13 +1,12 @@
 import { BreadcrumbItem, Breadcrumbs } from "@infrahub/ui";
 
-import { constructPath } from "@/shared/api/rest/fetch";
+import { useAppHref } from "@/shared/routing/use-app-href";
 
 export function BreadcrumbGlobalPreferences() {
+  const href = useAppHref();
   return (
     <Breadcrumbs data-testid="breadcrumb-global-preferences">
-      <BreadcrumbItem href={constructPath("/global-preferences")}>
-        Global preferences
-      </BreadcrumbItem>
+      <BreadcrumbItem href={href("/global-preferences")}>Global preferences</BreadcrumbItem>
     </Breadcrumbs>
   );
 }

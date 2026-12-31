@@ -1,11 +1,12 @@
 import { BreadcrumbItem, Breadcrumbs } from "@infrahub/ui";
 
-import { constructPath } from "@/shared/api/rest/fetch";
+import { useAppHref } from "@/shared/routing/use-app-href";
 
 export function BreadcrumbSchemaViewer() {
+  const href = useAppHref();
   return (
     <Breadcrumbs data-testid="breadcrumb-schema">
-      <BreadcrumbItem href={constructPath("/schema")}>Schema</BreadcrumbItem>
+      <BreadcrumbItem href={href("/schema")}>Schema</BreadcrumbItem>
     </Breadcrumbs>
   );
 }

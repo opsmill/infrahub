@@ -6,7 +6,7 @@ import { cleanup } from "vitest-browser-react";
 import { store } from "@/shared/stores";
 
 import { AuthContext, type AuthContextType } from "@/entities/authentication/ui/auth-provider";
-import { BranchContext } from "@/entities/branches/ui/branches-provider";
+import { CurrentBranchProvider } from "@/entities/branches/ui/current-branch-provider";
 import { runGenerator } from "@/entities/generators/domain/use-cases/run-generator";
 import { getObjectsCount } from "@/entities/nodes/object/domain/use-cases/get-objects-count";
 import type { RelationshipNode } from "@/entities/nodes/relationships/domain/model/relationships";
@@ -59,7 +59,7 @@ const renderButton = ({
   window.history.replaceState(null, "", DEFINITION_PATH);
 
   return render(
-    <BranchContext value={{ currentBranch: branch, setCurrentBranch: () => {} }}>
+    <CurrentBranchProvider value={{ currentBranch: branch, setCurrentBranch: () => {} }}>
       <AuthContext value={auth}>
         <Routes>
           <Route
@@ -68,7 +68,7 @@ const renderButton = ({
           />
         </Routes>
       </AuthContext>
-    </BranchContext>
+    </CurrentBranchProvider>
   );
 };
 

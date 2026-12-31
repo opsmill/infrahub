@@ -4,7 +4,6 @@ import {
   type TransportRequest,
   type TransportResponse,
 } from "@graphiql/toolkit";
-import { useAtomValue } from "jotai";
 
 import { PRIORITY_HEADER, resolvePriority } from "@/shared/api/priority";
 import { retryingFetch } from "@/shared/api/rate-limit/retrying-fetch";
@@ -19,8 +18,8 @@ import {
   generatePaginatedQueries,
   mergeResults,
 } from "@/shared/libs/graphiql/parallel-query-utils";
+import { useTimeFrameDate } from "@/shared/routing/time-frame-provider";
 import { store } from "@/shared/stores";
-import { datetimeAtom } from "@/shared/stores/time.atom";
 import { waitFor } from "@/shared/utils/common";
 
 import { getAccessToken } from "@/entities/authentication/api/token-storage";
@@ -55,7 +54,7 @@ export const sandboxFetch: typeof fetch = async (input, init) => {
 // Parallel-mode settings are read at send time, so changing them keeps the transport and GraphiQL does not re-run introspection.
 export function useGraphiqlTransport(): Transport {
   const { currentBranch } = useCurrentBranch();
-  const waybackMachineDate = useAtomValue(datetimeAtom);
+  const waybackMachineDate = useTimeFrameDate();
   const baseTransport = createTransport({
     url: CONFIG.GRAPHQL_URL(currentBranch.name, waybackMachineDate),
     fetch: sandboxFetch,

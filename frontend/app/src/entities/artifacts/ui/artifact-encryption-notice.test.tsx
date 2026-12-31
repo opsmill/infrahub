@@ -9,9 +9,6 @@ vi.mock("@/entities/artifacts/ui/queries/check-artifact-encryption.query", () =>
   useCheckArtifactEncryption: vi.fn(),
 }));
 
-import { store } from "@/shared/stores";
-import { datetimeAtom } from "@/shared/stores/time.atom";
-
 import type { ArtifactObject } from "@/entities/artifacts/domain/model/artifact";
 import { ArtifactEncryptionNotice } from "@/entities/artifacts/ui/artifact-encryption-notice";
 import { useCheckArtifactEncryption } from "@/entities/artifacts/ui/queries/check-artifact-encryption.query";
@@ -33,15 +30,16 @@ describe("ArtifactEncryptionNotice", () => {
     vi.mocked(useCheckArtifactEncryption).mockReturnValue(check(undefined));
   });
 
+  const initialUrl = window.location.href;
   afterEach(() => {
-    store.set(datetimeAtom, null);
+    window.history.replaceState(null, "", initialUrl);
   });
 
   test("shows the value stored at a past date, not a check result of the current file", async () => {
     // GIVEN
     vi.mocked(useGetAppInfo).mockReturnValue(appInfo(true));
     vi.mocked(useCheckArtifactEncryption).mockReturnValue(check({ encryption: "encrypted" }));
-    store.set(datetimeAtom, new Date("2026-01-01T00:00:00Z"));
+    window.history.replaceState(null, "", "/?at=2026-01-01T00:00:00Z");
 
     // WHEN
     const component = await render(<ArtifactEncryptionNotice artifact={artifact("plaintext")} />);
@@ -58,7 +56,7 @@ describe("ArtifactEncryptionNotice", () => {
     vi.mocked(useCheckArtifactEncryption).mockReturnValue(
       check({ encryption: "unreadable", reason: "unknown_key" })
     );
-    store.set(datetimeAtom, new Date("2026-01-01T00:00:00Z"));
+    window.history.replaceState(null, "", "/?at=2026-01-01T00:00:00Z");
 
     // WHEN
     const component = await render(<ArtifactEncryptionNotice artifact={artifact("unreadable")} />);

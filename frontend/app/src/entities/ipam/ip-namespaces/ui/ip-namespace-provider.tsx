@@ -1,18 +1,18 @@
 import { CornerDownLeftIcon } from "lucide-react";
 import { useQueryState } from "nuqs";
 import React from "react";
-import { Link, matchPath, useNavigate, useParams } from "react-router";
+import { Link, useMatch, useNavigate, useParams } from "react-router";
 
-import { constructPath } from "@/shared/api/rest/fetch";
 import { Col } from "@/shared/components/container";
 import ErrorScreen from "@/shared/components/errors/error-screen";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 import { QSP } from "@/shared/config/qsp";
+import { useAppHref } from "@/shared/routing/use-app-href";
 
 import { IP_ADDRESS_GENERIC } from "@/entities/ipam/ip-addresses/domain/model/ip-address";
 import type { IpNamespace } from "@/entities/ipam/ip-namespaces/domain/use-cases/get-ip-namespace-list";
 import { useGetIpNamespace } from "@/entities/ipam/ip-namespaces/ui/queries/get-ip-namespace.query";
-import { constructPathForIpam } from "@/entities/ipam/ip-namespaces/ui/routing/ipam-urls";
+import { useIpamUrls } from "@/entities/ipam/ip-namespaces/ui/routing/ipam-urls";
 import type { NodeObject } from "@/entities/nodes/object/domain/model/node";
 import { isOfKind } from "@/entities/schema/domain/rules/is-of-kind";
 import { getSchema } from "@/entities/schema/domain/use-cases/get-schema";
@@ -25,8 +25,11 @@ type IpNamespaceContext = {
 export const IpNamespaceContext = React.createContext<IpNamespaceContext | null>(null);
 
 export function IpNamespaceProvider({ children }: { children: React.ReactNode }) {
+  const href = useAppHref();
   const { objectKind } = useParams();
   const navigate = useNavigate();
+  const ipamUrls = useIpamUrls();
+  const isAddressList = useMatch("/ipam/ip_addresses");
   const [namespaceQSP] = useQueryState(QSP.IPAM_NAMESPACE);
 
   const {
@@ -46,7 +49,7 @@ export function IpNamespaceProvider({ children }: { children: React.ReactNode })
           <Col className="items-center">
             <span>{error?.message ?? `IP Namespace ${namespaceQSP ?? "default"} not found.`}</span>
             <Link
-              to={constructPath("/ipam")}
+              to={href("/ipam")}
               className="inline-flex items-center gap-2 text-active hover:underline"
             >
               Go to default IP namespace <CornerDownLeftIcon className="size-4" />
@@ -62,23 +65,20 @@ export function IpNamespaceProvider({ children }: { children: React.ReactNode })
       value={{
         currentIpNamespace,
         setCurrentIpNamespace: (newIpNamespace) => {
-          const newIpNamespaceId = newIpNamespace.default?.value ? null : newIpNamespace.id;
-
           const isViewingIpAddress = objectKind
             ? (() => {
                 const { schema } = getSchema(objectKind);
                 return !!schema && isOfKind(IP_ADDRESS_GENERIC, schema);
               })()
-            : !!matchPath("/ipam/ip_addresses", window.location.pathname);
+            : !!isAddressList;
 
           const basePath = isViewingIpAddress ? "/ipam/ip_addresses" : "/ipam";
 
           navigate(
-            constructPathForIpam(basePath, [
-              newIpNamespaceId
-                ? { name: QSP.IPAM_NAMESPACE, value: newIpNamespaceId }
-                : { name: QSP.IPAM_NAMESPACE, exclude: true },
-            ])
+            ipamUrls.namespace(
+              { id: newIpNamespace.id, isDefault: !!newIpNamespace.default?.value },
+              basePath
+            )
           );
         },
       }}

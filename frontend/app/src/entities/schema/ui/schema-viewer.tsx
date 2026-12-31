@@ -6,6 +6,7 @@ import { TabList, Tabs } from "react-aria-components";
 import { Icon } from "@/shared/components/display/icon";
 import { Badge } from "@/shared/components/ui/badge";
 import { QSP } from "@/shared/config/qsp";
+import { useAppHref } from "@/shared/routing/use-app-href";
 import { classNames } from "@/shared/utils/common";
 
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
@@ -73,6 +74,8 @@ export const SchemaViewer = ({
   defaultTab?: "properties" | "attributes" | "relationships";
   targetField?: string;
 }) => {
+  const appHref = useAppHref();
+
   return (
     <section
       style={style}
@@ -93,7 +96,7 @@ export const SchemaViewer = ({
           {schema.kind && (
             <Tooltip message="View in graph">
               <LinkButton
-                href={`/schema/graph?${QSP.HIGHLIGHT}=${encodeURIComponent(schema.kind)}`}
+                href={appHref("/schema/graph", { query: { [QSP.HIGHLIGHT]: schema.kind } })}
                 size="xs"
                 shape="circle"
                 variant="outline"

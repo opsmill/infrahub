@@ -20,7 +20,7 @@ import { FormLabel } from "@/shared/components/ui/form";
 import type { LabelProps } from "@/shared/components/ui/label";
 import { classNames } from "@/shared/utils/common";
 
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import { NUMBER_POOL_KIND } from "@/entities/resource-manager/domain/model/pool";
 
 export const InputUniqueTips = ({ className }: { className?: string }) => (
@@ -73,13 +73,15 @@ export const LabelFormField = ({
 const SOURCE_BADGE_STYLE = "ml-auto h-5 max-w-40 shrink-0 whitespace-nowrap py-0";
 
 const ProfileSourceBadge = ({ source }: { source: ProfileSource }) => {
+  const objectUrls = useObjectUrls();
+
   return (
     <Tooltip
       message={
         <div className="max-w-60" data-testid="source-profile-tooltip">
           <p>This value is set by a profile:</p>
           <Link
-            to={getObjectDetailsUrl(source.kind!, source.id)}
+            to={objectUrls.details(source.kind!, source.id)}
             className="inline-flex items-center gap-1 underline"
           >
             {source?.label} <Icon icon="mdi:open-in-new" />
@@ -99,6 +101,8 @@ const ProfileSourceBadge = ({ source }: { source: ProfileSource }) => {
 };
 
 const PoolSourceBadge = ({ source }: { source: PoolSource }) => {
+  const objectUrls = useObjectUrls();
+
   return (
     <Tooltip
       message={
@@ -109,7 +113,7 @@ const PoolSourceBadge = ({ source }: { source: PoolSource }) => {
               : "This value is allocated from the pool:"}
           </p>
           <Link
-            to={getObjectDetailsUrl(source.kind, source.id)}
+            to={objectUrls.details(source.kind, source.id)}
             className="inline-flex items-center gap-1 underline"
           >
             {source?.label} <Icon icon="mdi:open-in-new" />
@@ -129,13 +133,15 @@ const PoolSourceBadge = ({ source }: { source: PoolSource }) => {
 };
 
 const TemplateSourceBadge = ({ source }: { source: TemplateSource }) => {
+  const objectUrls = useObjectUrls();
+
   return (
     <Tooltip
       message={
         <div className="max-w-60">
           <p>This value is from the following template:</p>
           <Link
-            to={getObjectDetailsUrl(source.kind!, source.id)}
+            to={objectUrls.details(source.kind!, source.id)}
             className="inline-flex items-center gap-1 underline"
           >
             {source?.label} <Icon icon="mdi:open-in-new" />

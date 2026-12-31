@@ -1,15 +1,14 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createStore, Provider } from "jotai";
 import type React from "react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { renderHook } from "vitest-browser-react";
 
-import { datetimeAtom } from "@/shared/stores/time.atom";
+import { TimeFrameContext } from "@/shared/routing/time-frame-provider";
 
 import { checkArtifactEncryption } from "@/entities/artifacts/domain/use-cases/check-artifact-encryption";
 import { useCheckArtifactEncryption } from "@/entities/artifacts/ui/queries/check-artifact-encryption.query";
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
-import { BranchContext } from "@/entities/branches/ui/branches-provider";
+import { CurrentBranchProvider } from "@/entities/branches/ui/current-branch-provider";
 
 import { generateBranch } from "../../../../../tests/fake/branch";
 
@@ -19,19 +18,16 @@ vi.mock("@/entities/authentication/ui/auth-provider");
 const branch = generateBranch();
 
 const wrapperAt = (date: Date | null) => {
-  const store = createStore();
-  store.set(datetimeAtom, date);
-
   return ({ children }: { children: React.ReactNode }) => (
-    <Provider store={store}>
+    <TimeFrameContext value={date ? { date, value: date.toISOString() } : null}>
       <QueryClientProvider
         client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
       >
-        <BranchContext value={{ currentBranch: branch, setCurrentBranch: () => {} }}>
+        <CurrentBranchProvider value={{ currentBranch: branch, setCurrentBranch: () => {} }}>
           {children}
-        </BranchContext>
+        </CurrentBranchProvider>
       </QueryClientProvider>
-    </Provider>
+    </TimeFrameContext>
   );
 };
 

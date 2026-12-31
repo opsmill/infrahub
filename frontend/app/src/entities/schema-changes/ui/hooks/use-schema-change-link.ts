@@ -1,12 +1,12 @@
 import { useLocation, useMatch } from "react-router";
 
-import { constructPath } from "@/shared/api/rest/fetch";
+import { useAppHref } from "@/shared/routing/use-app-href";
 
 import { useBranchQueryParam } from "@/entities/schema-changes/ui/hooks/use-branch-query-param";
 import {
-  getSchemaChangeUrl,
   SCHEMA_CHANGE_URL_KEY,
   STAGED_SCHEMA_PATH,
+  useSchemaMigrationUrls,
 } from "@/entities/schema-changes/ui/routing/schema-migrations-urls";
 import { useSchemaChangesBranchName } from "@/entities/schema-changes/ui/schema-changes-branch";
 
@@ -15,6 +15,9 @@ import { useSchemaChangesBranchName } from "@/entities/schema-changes/ui/schema-
  * open, or else on the Schema Migrations page of its branch.
  */
 export function useSchemaChangeLink(schemaChangeId: string, branchName: string): string {
+  const appHref = useAppHref();
+  const schemaMigrationUrls = useSchemaMigrationUrls();
+
   const { pathname } = useLocation();
   const viewBranchName = useSchemaChangesBranchName();
   const branchParam = useBranchQueryParam(branchName);
@@ -22,7 +25,7 @@ export function useSchemaChangeLink(schemaChangeId: string, branchName: string):
   const onStagedPage = useMatch(STAGED_SCHEMA_PATH);
 
   if (!onStagedPage && branchName === viewBranchName) {
-    return constructPath(pathname, [{ name: SCHEMA_CHANGE_URL_KEY, value: schemaChangeId }]);
+    return appHref(pathname, { query: { [SCHEMA_CHANGE_URL_KEY]: schemaChangeId } });
   }
-  return getSchemaChangeUrl(schemaChangeId, branchParam);
+  return schemaMigrationUrls.details(schemaChangeId, branchParam);
 }

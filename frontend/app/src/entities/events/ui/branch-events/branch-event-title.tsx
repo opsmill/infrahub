@@ -8,26 +8,29 @@ import type {
 } from "@/shared/api/graphql/generated/types";
 import { Link } from "@/shared/components/ui/link";
 
-import { getBranchDetailsUrl } from "@/entities/branches/ui/routing/branch-urls";
+import { useBranchUrls } from "@/entities/branches/ui/routing/branch-urls";
 import { EventAccountLabel } from "@/entities/events/ui/event-account-label";
 
-export const BRANCH_EVENTS_MAPPING: Record<string, (props: any) => ReactNode> = {
-  "infrahub.branch.created": (props: BranchCreatedEvent) => (
+export const BRANCH_EVENTS_MAPPING: Record<
+  string,
+  (props: any, branchUrls: ReturnType<typeof useBranchUrls>) => ReactNode
+> = {
+  "infrahub.branch.created": (props: BranchCreatedEvent, branchUrls) => (
     <div className="flex min-w-0 items-center gap-1 text-foreground-muted">
       <span className="whitespace-nowrap">created the branch</span>
       <Link
-        to={getBranchDetailsUrl(props.created_branch)}
+        to={branchUrls.details(props.created_branch)}
         className="min-w-0 truncate text-foreground"
       >
         {props.created_branch ?? "-"}
       </Link>
     </div>
   ),
-  "infrahub.branch.rebased": (props: BranchRebasedEvent) => (
+  "infrahub.branch.rebased": (props: BranchRebasedEvent, branchUrls) => (
     <div className="flex min-w-0 items-center gap-1 text-foreground-muted">
       <span className="whitespace-nowrap">rebased the branch</span>
       <Link
-        to={getBranchDetailsUrl(props.rebased_branch)}
+        to={branchUrls.details(props.rebased_branch)}
         className="min-w-0 truncate text-foreground"
       >
         {props.rebased_branch ?? "-"}
@@ -49,6 +52,7 @@ export const BRANCH_EVENTS_MAPPING: Record<string, (props: any) => ReactNode> = 
 };
 
 export const BranchEventTitle = (props: any) => {
+  const branchUrls = useBranchUrls();
   const { event, account_id, occurred_at } = props;
 
   return (
@@ -61,7 +65,7 @@ export const BranchEventTitle = (props: any) => {
         "-"
       )}
 
-      {BRANCH_EVENTS_MAPPING[event] && BRANCH_EVENTS_MAPPING[event](props)}
+      {BRANCH_EVENTS_MAPPING[event] && BRANCH_EVENTS_MAPPING[event](props, branchUrls)}
     </div>
   );
 };

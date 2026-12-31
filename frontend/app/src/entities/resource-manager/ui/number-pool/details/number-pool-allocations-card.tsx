@@ -6,7 +6,7 @@ import type {
 } from "@/entities/resource-manager/domain/model/number-pool";
 import { NumberPoolAllocationsTable } from "@/entities/resource-manager/ui/number-pool/details/number-pool-allocations-table";
 import { PoolItemNotFound } from "@/entities/resource-manager/ui/pool/pool-item-not-found";
-import { getNumberPoolRangeUrl } from "@/entities/resource-manager/ui/routing/number-pool-urls";
+import { useNumberPoolUrls } from "@/entities/resource-manager/ui/routing/number-pool-urls";
 
 export interface NumberPoolAllocationsCardProps {
   poolId: string;
@@ -21,6 +21,7 @@ function AllocationsCardContent({
   selectedRangeId,
   ...tableProps
 }: NumberPoolAllocationsCardProps) {
+  const poolUrls = useNumberPoolUrls();
   if (selectedRangeId === null) {
     return <NumberPoolAllocationsTable key="all" {...tableProps} selectedRange={null} />;
   }
@@ -31,7 +32,7 @@ function AllocationsCardContent({
       <PoolItemNotFound
         title="Range not found"
         description="The link points to a range this pool does not have. The range may have been deleted, or it may belong to another pool."
-        href={getNumberPoolRangeUrl(tableProps.poolId)}
+        href={poolUrls.range(tableProps.poolId)}
         linkLabel="View all ranges"
       />
     );

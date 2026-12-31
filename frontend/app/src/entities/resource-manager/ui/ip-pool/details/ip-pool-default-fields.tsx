@@ -2,7 +2,7 @@ import type React from "react";
 
 import { Link } from "@/shared/components/ui/link";
 
-import { getIpamNamespaceUrl } from "@/entities/ipam/ip-namespaces/ui/routing/ipam-urls";
+import { useIpamUrls } from "@/entities/ipam/ip-namespaces/ui/routing/ipam-urls";
 import {
   IP_POOL_MEMBER_TYPE_ADDRESS,
   IP_POOL_MEMBER_TYPE_PREFIX,
@@ -118,11 +118,12 @@ export interface IpPoolDefaultFieldsProps {
 }
 
 export function IpPoolDefaultFields({ pool }: IpPoolDefaultFieldsProps) {
+  const ipamUrls = useIpamUrls();
   return (
     <IpPoolFieldList>
       <IpPoolField label="Namespace">
         <Link
-          to={getIpamNamespaceUrl(pool.ip_namespace)}
+          to={ipamUrls.namespace(pool.ip_namespace)}
           title={pool.ip_namespace.display_label}
           className="rounded-md text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring-halo"
         >

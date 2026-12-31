@@ -1,7 +1,6 @@
 import { Button, Tooltip } from "@infrahub/ui";
 import { useNavigate } from "react-router";
 
-import { constructPath } from "@/shared/api/rest/fetch";
 import { Row } from "@/shared/components/container";
 import { Icon } from "@/shared/components/display/icon";
 
@@ -10,6 +9,7 @@ import { FilterSearchInput } from "@/entities/nodes/object/ui/filters/filter-sea
 import { ObjectItemsHeader } from "@/entities/nodes/object/ui/object-items-header";
 import { SortPicker } from "@/entities/nodes/sort/ui/sort-picker";
 import type { Permission } from "@/entities/permission/domain/model/permission";
+import { useProposedChangeUrls } from "@/entities/proposed-changes/ui/routing/proposed-change-urls";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 
 export interface ProposedChangesManagerToolbarProps {
@@ -21,6 +21,8 @@ export function ProposedChangesManagerToolbar({
   schema,
   permission,
 }: ProposedChangesManagerToolbarProps) {
+  const proposedChangeUrls = useProposedChangeUrls();
+
   const navigate = useNavigate();
 
   return (
@@ -42,7 +44,7 @@ export function ProposedChangesManagerToolbar({
           <Button
             size="sm"
             isDisabledAndFocusable={!permission.create.isAllowed}
-            onPress={() => navigate(constructPath("/proposed-changes/new"))}
+            onPress={() => navigate(proposedChangeUrls.create())}
             data-testid="add-proposed-changes-button"
             className="ml-auto"
           >

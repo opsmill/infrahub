@@ -6,18 +6,20 @@ import { Link } from "@/shared/components/ui/link";
 
 import type { NodeCore } from "@/entities/nodes/object/domain/model/node";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 
 interface BadgeProps {
   node: NodeCore;
 }
 
 export function ProfileBadge({ node }: BadgeProps) {
+  const objectUrls = useObjectUrls();
+
   const label = getNodeLabel(node);
 
   return (
     <Link
-      to={getObjectDetailsUrl(node.__typename, node.id)}
+      to={objectUrls.details(node.__typename, node.id)}
       title={label}
       className="max-w-full min-w-0"
     >
@@ -30,11 +32,13 @@ export function ProfileBadge({ node }: BadgeProps) {
 }
 
 export function TemplateBadge({ node }: BadgeProps) {
+  const objectUrls = useObjectUrls();
+
   const label = getNodeLabel(node);
 
   return (
     <Link
-      to={getObjectDetailsUrl(node.__typename, node.id)}
+      to={objectUrls.details(node.__typename, node.id)}
       title={label}
       className="max-w-full min-w-0"
     >

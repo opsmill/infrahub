@@ -1,44 +1,22 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import { constructPath } from "@/shared/api/rest/fetch";
+import { renderUrlHook } from "../../../../../tests/components/render-url-hook";
+import { useBranchUrls } from "./branch-urls";
 
-import { getBranchQsp } from "./branch-urls";
-
-const withBranch = (path: string, branchName: string) =>
-  constructPath(path, [getBranchQsp(branchName)]);
-
-describe("getBranchQsp", () => {
-  let initialUrl: string;
-
-  beforeEach(() => {
-    initialUrl = window.location.href;
+describe("useBranchUrls", () => {
+  it("encodes the viewed branch independently of the working branch", async () => {
+    const urls = await renderUrlHook(useBranchUrls, { branch: "work" });
+    expect(urls.details("feature/a", "data")).toBe("/branches/feature%2Fa/data?branch=work");
   });
-
-  afterEach(() => {
-    window.history.replaceState(null, "", initialUrl);
-  });
-
-  it("links to the page's branch when the selector is on another branch", () => {
-    // GIVEN
-    window.history.replaceState(null, "", "/branches/feature?branch=main");
-
-    // WHEN
-    const url = withBranch("/objects/CoreRepository/123", "feature");
-
-    // THEN
-    expect(url).toBe("/objects/CoreRepository/123?branch=feature");
-  });
-
-  it("keeps the time-travel parameter", () => {
-    // GIVEN
-    window.history.replaceState(null, "", "/branches/feature?branch=main&at=2026-01-01T00:00:00Z");
-
-    // WHEN
-    const url = new URL(withBranch("/tasks", "feature"), window.location.origin);
-
-    // THEN
-    expect(url.pathname).toBe("/tasks");
+  it("targets a specific branch while keeping the time-machine date", async () => {
+    const at = new Date("2026-01-01T00:00:00Z");
+    const urls = await renderUrlHook(useBranchUrls, { branch: "work", at });
+    const url = new URL(
+      urls.details("feature", undefined, { branch: "feature" }),
+      window.location.origin
+    );
+    expect(url.pathname).toBe("/branches/feature");
     expect(url.searchParams.get("branch")).toBe("feature");
-    expect(url.searchParams.get("at")).toBe("2026-01-01T00:00:00Z");
+    expect(url.searchParams.get("at")).toBe(at.toISOString());
   });
 });

@@ -1,4 +1,3 @@
-import { useNavigate } from "react-router";
 import { toast } from "react-toastify";
 
 import type { FormFieldValue } from "@/shared/components/form/type";
@@ -6,6 +5,7 @@ import { getFormFieldsFromSchema } from "@/shared/components/form/utils/getFormF
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 import { Form, FormActions, FormSubmit } from "@/shared/components/ui/form";
+import { usePrepareRedirect } from "@/shared/routing/navigation";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import type {
@@ -17,7 +17,7 @@ import { ConvertFormField } from "@/entities/nodes/convert/ui/convert-form-field
 import { useConvertObjectMutation } from "@/entities/nodes/convert/ui/queries/convert-object.mutation";
 import { useGetObjectConvertFieldsMapping } from "@/entities/nodes/convert/ui/queries/get-object-convert-fields-mapping.query";
 import type { NodeObject } from "@/entities/nodes/object/domain/model/node";
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 
 export default function ConvertFormWrapper({
@@ -56,7 +56,9 @@ export interface ConvertFormProps {
 }
 
 function ConvertForm({ mappings, sourceObject, sourceSchema, targetSchema }: ConvertFormProps) {
-  const navigate = useNavigate();
+  const objectUrls = useObjectUrls();
+
+  const prepareRedirect = usePrepareRedirect();
   const { currentBranch } = useCurrentBranch();
   const { mutateAsync: convertObject } = useConvertObjectMutation();
 
@@ -72,6 +74,7 @@ function ConvertForm({ mappings, sourceObject, sourceSchema, targetSchema }: Con
   }) => {
     const fieldsMapping = getFieldsMappingPayload(fields, formData);
 
+    const redirect = prepareRedirect();
     await convertObject(
       {
         nodeId: sourceObject.id,
@@ -86,9 +89,7 @@ function ConvertForm({ mappings, sourceObject, sourceSchema, targetSchema }: Con
               message={`Successfully converted ${sourceSchema.label} to ${targetSchema.label}`}
             />
           );
-          const path = getObjectDetailsUrl(targetSchema.kind!, result.id);
-
-          navigate(path);
+          redirect(objectUrls.details(targetSchema.kind!, result.id));
         },
         onError: (error) => {
           console.error("Error during object conversion: ", error);

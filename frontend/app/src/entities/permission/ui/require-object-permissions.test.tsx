@@ -1,14 +1,14 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { BranchContext } from "@/entities/branches/ui/branches-provider";
+import { CurrentBranchProvider } from "@/entities/branches/ui/current-branch-provider";
 import { objectQueryKeys } from "@/entities/nodes/object/ui/queries/object.query-keys";
 import { getFieldDecision } from "@/entities/permission/domain/rules/get-field-decision";
 import { getPermission } from "@/entities/permission/domain/rules/get-permission";
 import { getObjectPermissions } from "@/entities/permission/domain/use-cases/get-object-permissions";
 import { hasGlobalPermission } from "@/entities/permission/domain/use-cases/has-global-permission";
 
-import { render } from "../../../../tests/components/render";
+import { renderOnWorkingBranch as render } from "../../../../tests/components/render";
 import { generateBranch } from "../../../../tests/fake/branch";
 import { generateNodePermissionData, generatePermission } from "../../../../tests/fake/permission";
 import { RequireObjectPermissions } from "./require-object-permissions";
@@ -52,7 +52,7 @@ describe("RequireObjectPermissions", () => {
         })
       );
       const component = await render(
-        <BranchContext
+        <CurrentBranchProvider
           value={{
             currentBranch: generateBranch({ is_default: true }),
             setCurrentBranch: () => {},
@@ -76,7 +76,7 @@ describe("RequireObjectPermissions", () => {
               </>
             )}
           </RequireObjectPermissions>
-        </BranchContext>
+        </CurrentBranchProvider>
       );
       expect(component.getByRole("button", { name: "Create" }).query()).toBeNull();
       resolveGrant(allowed);
@@ -106,13 +106,13 @@ describe("RequireObjectPermissions", () => {
       ])
     );
     const component = await render(
-      <BranchContext
+      <CurrentBranchProvider
         value={{ currentBranch: generateBranch({ is_default: true }), setCurrentBranch: () => {} }}
       >
         <RequireObjectPermissions objectKind="CoreReadOnlyRepository" objectId="repo-1">
           {({ permission }) => <p>{permission.update.message}</p>}
         </RequireObjectPermissions>
-      </BranchContext>
+      </CurrentBranchProvider>
     );
     await expect
       .element(component.getByText("You don't have permission to update this object."))
@@ -123,7 +123,7 @@ describe("RequireObjectPermissions", () => {
     vi.mocked(hasGlobalPermission).mockResolvedValue(true);
     vi.mocked(getObjectPermissions).mockResolvedValue(generatePermission());
     const component = await render(
-      <BranchContext
+      <CurrentBranchProvider
         value={{
           currentBranch: generateBranch({ is_default: true }),
           mergeProtection: "MERGING",
@@ -133,7 +133,7 @@ describe("RequireObjectPermissions", () => {
         <RequireObjectPermissions objectKind="TestDevice">
           {({ permission }) => <p>{permission.update.message}</p>}
         </RequireObjectPermissions>
-      </BranchContext>
+      </CurrentBranchProvider>
     );
     await expect
       .element(component.getByText("Cannot edit objects while the branch is merging."))

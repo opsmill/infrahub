@@ -24,7 +24,7 @@ import type { CheckItem } from "@/entities/diff/domain/use-cases/get-validator-d
 import type { ValidatorItem } from "@/entities/diff/domain/use-cases/get-validators";
 import type { RunCheckParams } from "@/entities/diff/domain/use-cases/run-check";
 import { useRunCheckMutation } from "@/entities/diff/ui/queries/run-check.mutation";
-import { getProposedChangeDetailsUrl } from "@/entities/proposed-changes/ui/routing/proposed-change-urls";
+import { useProposedChangeUrls } from "@/entities/proposed-changes/ui/routing/proposed-change-urls";
 
 import type { ScopeAction } from "./checks-actions";
 import {
@@ -62,6 +62,19 @@ const runOfType = (checkType: CheckType): RunEntry => ({
   scope: { checkTypes: [checkType], checkCount: 0, failedOnly: false },
 });
 
+interface ProposedChangeTasksLinkProps {
+  id: string;
+}
+
+function ProposedChangeTasksLink({ id }: ProposedChangeTasksLinkProps) {
+  const urls = useProposedChangeUrls();
+  return (
+    <Link to={urls.details(id, "tasks")} className="underline">
+      View the tasks
+    </Link>
+  );
+}
+
 function toastRunResult(message: string, proposedChangeId: string, failures: string[]) {
   const hasFailures = failures.length > 0;
   toast(
@@ -71,13 +84,7 @@ function toastRunResult(message: string, proposedChangeId: string, failures: str
         <>
           {message && (
             <>
-              {message}{" "}
-              <Link
-                to={getProposedChangeDetailsUrl(proposedChangeId, "tasks")}
-                className="underline"
-              >
-                View the tasks
-              </Link>
+              {message} <ProposedChangeTasksLink id={proposedChangeId} />
             </>
           )}
           {hasFailures && <div>Could not start checks. {failures.join(" ")}</div>}

@@ -15,22 +15,23 @@ import {
 import { ChevronsUpDownIcon } from "lucide-react";
 import { Link, useParams } from "react-router";
 
-import { constructPath } from "@/shared/api/rest/fetch";
 import { Col, Row } from "@/shared/components/container";
+import { useAppHref } from "@/shared/routing/use-app-href";
 
 import { BreadcrumbObjectDetails } from "@/entities/navigation/ui/breadcrumbs/breadcrumb-object-details";
 import { RESOURCE_GENERIC_KIND } from "@/entities/resource-manager/domain/model/pool";
 import { useGetIpPoolUtilization } from "@/entities/resource-manager/ui/queries/get-ip-pool-utilization.query";
-import { getIpPoolResourceUrl } from "@/entities/resource-manager/ui/routing/ip-pool-urls";
+import { useIpPoolUrls } from "@/entities/resource-manager/ui/routing/ip-pool-urls";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
 export function BreadcrumbResourceManager() {
+  const href = useAppHref();
   const { resourcePoolId, resourceId } = useParams();
   const { schema } = useSchema(RESOURCE_GENERIC_KIND, { throwIfNotFound: true });
 
   return (
     <Breadcrumbs data-testid="breadcrumb-resource-manager">
-      <BreadcrumbItem href={constructPath("/resource-manager")}>Resource manager</BreadcrumbItem>
+      <BreadcrumbItem href={href("/resource-manager")}>Resource manager</BreadcrumbItem>
       {resourcePoolId && (
         <BreadcrumbObjectDetails
           objectSchema={schema}
@@ -52,6 +53,7 @@ function ResourceSelector({
   resourceId: string;
   resourcePoolId: string;
 }) {
+  const poolUrls = useIpPoolUrls();
   // selecting a resource prefix must reuse the cached usage rather than request it again
   const { data, isPending, error } = useGetIpPoolUtilization(resourcePoolId, {
     refetchOnMount: false,
@@ -76,7 +78,7 @@ function ResourceSelector({
           <div className="truncate text-xs leading-3.5 text-foreground-muted">Resources</div>
 
           <Link
-            to={getIpPoolResourceUrl(resourcePoolId, resourceId)}
+            to={poolUrls.resource(resourcePoolId, resourceId)}
             className="truncate text-sm leading-4 font-medium hover:underline"
           >
             {currentResource.display_label}
@@ -96,7 +98,7 @@ function ResourceSelector({
                     {(resource) => (
                       <ListBoxItem
                         textValue={resource.display_label}
-                        href={getIpPoolResourceUrl(resourcePoolId, resource.id)}
+                        href={poolUrls.resource(resourcePoolId, resource.id)}
                       >
                         <span className="truncate" title={resource.display_label}>
                           {resource.display_label}

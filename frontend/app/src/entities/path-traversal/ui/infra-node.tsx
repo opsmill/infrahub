@@ -2,7 +2,7 @@ import { Handle, type NodeProps, Position } from "@xyflow/react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 
 import { getKindColor } from "./get-kind-color";
 
@@ -17,6 +17,8 @@ export type InfraNodeData = {
 };
 
 export function InfraNode({ data }: NodeProps) {
+  const objectUrls = useObjectUrls();
+
   // React Flow's NodeProps uses a generic Record<string, unknown> for data.
   // The `as` assertion is the standard xyflow pattern since NodeProps.data
   // cannot be narrowed via type guards at the component boundary.
@@ -31,7 +33,7 @@ export function InfraNode({ data }: NodeProps) {
   const sourcePosition = direction === "TB" ? Position.Bottom : Position.Right;
 
   function handleClick() {
-    const url = getObjectDetailsUrl(nodeData.kind, nodeData.nodeId);
+    const url = objectUrls.details(nodeData.kind, nodeData.nodeId);
     navigate(url);
   }
 

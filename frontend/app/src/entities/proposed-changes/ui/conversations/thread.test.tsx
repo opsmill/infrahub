@@ -1,3 +1,4 @@
+import { Route, Routes } from "react-router";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { store } from "@/shared/stores";
@@ -78,7 +79,14 @@ describe("Thread", () => {
     window.history.replaceState(null, "", "/proposed-changes/18a3c089-085a-ac67-38d1-c5139dd74202");
 
     // WHEN
-    const component = await render(<Thread thread={objectThread} displayContext />);
+    const component = await render(
+      <Routes>
+        <Route
+          path="/proposed-changes/:proposedChangeId"
+          element={<Thread thread={objectThread} displayContext />}
+        />
+      </Routes>
+    );
 
     // THEN
     await expect

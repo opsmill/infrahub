@@ -6,7 +6,7 @@ import { Badge } from "@/shared/components/ui/badge";
 import { LinkTab } from "@/shared/components/ui/link";
 import { Pulse } from "@/shared/components/ui/pulse";
 
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import { REPOSITORY_COMMITS_TAB } from "@/entities/repository/domain/model/repository";
 import { isReadOnlyRepositoryKind } from "@/entities/repository/domain/rules/is-read-only-repository";
 import { useIsRebaseOnly } from "@/entities/repository/ui/hooks/use-is-rebase-only";
@@ -35,6 +35,8 @@ export function RepositoryCommitsTab({
   objectId,
   internalStatus,
 }: RepositoryCommitsTabProps) {
+  const objectUrls = useObjectUrls();
+
   const rebaseOnly = useIsRebaseOnly({ repositoryKind: objectKind, internalStatus });
   const isReadOnly = isReadOnlyRepositoryKind(objectKind);
   const {
@@ -48,7 +50,7 @@ export function RepositoryCommitsTab({
         firstPage ? getCommitsTabBadge(firstPage, { rebaseOnly, isReadOnly }) : null,
     }
   );
-  const to = getObjectDetailsUrl(objectKind, objectId, undefined, REPOSITORY_COMMITS_TAB);
+  const to = objectUrls.details(objectKind, objectId, { tab: REPOSITORY_COMMITS_TAB });
 
   return (
     <Tooltip message={badge?.tooltip}>

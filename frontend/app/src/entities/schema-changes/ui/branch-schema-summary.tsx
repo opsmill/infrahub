@@ -1,7 +1,7 @@
 import { LayersIcon } from "lucide-react";
 
-import { constructPath } from "@/shared/api/rest/fetch";
 import { Link } from "@/shared/components/ui/link";
+import { useAppHref } from "@/shared/routing/use-app-href";
 import { classNames } from "@/shared/utils/common";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
@@ -10,7 +10,7 @@ import {
   BranchAttributeValue,
 } from "@/entities/branches/ui/branch-details/branch-attributes";
 import { useDefaultBranch } from "@/entities/branches/ui/hooks/use-default-branch";
-import { getBranchDetailsUrl } from "@/entities/branches/ui/routing/branch-urls";
+import { useBranchUrls } from "@/entities/branches/ui/routing/branch-urls";
 import { formatSchemaChangeVersion } from "@/entities/schema-changes/domain/rules/schema-change-history";
 import { getStagedState } from "@/entities/schema-changes/domain/rules/staged-schema-change";
 import { useBranchQueryParam } from "@/entities/schema-changes/ui/hooks/use-branch-query-param";
@@ -18,8 +18,8 @@ import { useCanManageStagedSchema } from "@/entities/schema-changes/ui/hooks/use
 import { useGetBranchSchemaVersion } from "@/entities/schema-changes/ui/queries/get-branch-schema-version.query";
 import { useGetStagedSchemaChange } from "@/entities/schema-changes/ui/queries/get-staged-schema-change.query";
 import {
-  getStagedSchemaUrl,
   SCHEMA_MIGRATIONS_PATH,
+  useSchemaMigrationUrls,
 } from "@/entities/schema-changes/ui/routing/schema-migrations-urls";
 import {
   STAGED_STATE_LOOK,
@@ -29,13 +29,16 @@ import { getStagedStateTitle } from "@/entities/schema-changes/ui/staged-schema-
 
 /** The Schema Migrations tab of the branch, or the Schema Migrations page for the default branch, which has no tabs. */
 function useSchemaMigrationsUrl(branchName: string): string {
+  const appHref = useAppHref();
+  const branchUrls = useBranchUrls();
+
   const defaultBranch = useDefaultBranch();
   const branchParam = useBranchQueryParam(branchName);
 
   if (branchName === defaultBranch?.name) {
-    return constructPath(SCHEMA_MIGRATIONS_PATH, [branchParam]);
+    return appHref(SCHEMA_MIGRATIONS_PATH, { branch: branchParam });
   }
-  return getBranchDetailsUrl(branchName, "schema-migrations");
+  return branchUrls.details(branchName, "schema-migrations");
 }
 
 function SchemaVersionLine({ branchName }: { branchName: string }) {
@@ -62,9 +65,11 @@ function SchemaVersionLine({ branchName }: { branchName: string }) {
 
 /** The staged schema of the branch and where it stands, for a user who can manage it, as the banner shows it. */
 function StagedSchemaLine({ branchName }: { branchName: string }) {
+  const schemaMigrationUrls = useSchemaMigrationUrls();
+
   const { canManage } = useCanManageStagedSchema(branchName);
   const { data: staged, error } = useGetStagedSchemaChange({ branchName }, { enabled: canManage });
-  const url = getStagedSchemaUrl(useBranchQueryParam(branchName));
+  const url = schemaMigrationUrls.staged(useBranchQueryParam(branchName));
 
   if (!canManage) return null;
   if (error)

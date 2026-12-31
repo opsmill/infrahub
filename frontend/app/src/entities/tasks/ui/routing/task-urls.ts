@@ -1,7 +1,13 @@
-import { constructPath } from "@/shared/api/rest/fetch";
-import { QSP } from "@/shared/config/qsp";
+import { useAtomValue } from "jotai";
+import React from "react";
+import { resolvePath } from "react-router";
 
-import { getBranchQsp } from "@/entities/branches/ui/routing/branch-urls";
+import { QSP } from "@/shared/config/qsp";
+import { SelectionNavigationContext } from "@/shared/routing/navigation";
+import { type AppHrefOptions, useAppHref } from "@/shared/routing/use-app-href";
+
+import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
+import { defaultBranchNameAtom } from "@/entities/branches/ui/stores/listed-branches.atom";
 import {
   EXPECTED_START_AFTER_FILTER,
   EXPECTED_START_BEFORE_FILTER,
@@ -10,45 +16,55 @@ import {
   WORKFLOW_TYPE_INTERNAL,
 } from "@/entities/tasks/domain/model/task";
 
-export function getTaskDetailsUrl(taskId: string): string {
-  return constructPath(`/tasks/${taskId}`);
+type TaskFilter = { name: string; value: string };
+
+export const TASK_LIST_PATH = "/tasks";
+
+export function getTaskPath(id: string, listPath = TASK_LIST_PATH) {
+  return resolvePath(id, listPath).pathname;
 }
 
-export function getTasksPageUrl(
-  branchName: string,
-  filters: { name: string; value: string }[]
-): string {
-  return constructPath("/tasks", [
-    getBranchQsp(branchName),
-    {
-      name: QSP.FILTER,
-      value: JSON.stringify([{ name: "branch__value", value: branchName }, ...filters]),
+export function useTaskUrls() {
+  const href = useAppHref();
+  const list = (options?: AppHrefOptions) => href(TASK_LIST_PATH, options);
+  return {
+    list,
+    details: (id: string, listPath?: string) => href(getTaskPath(id, listPath)),
+    scheduled: () => href(`${TASK_LIST_PATH}/scheduled`),
+    scheduledRuns(workflowName: string, since: string, until: string) {
+      return list({
+        query: {
+          [QSP.FILTER]: JSON.stringify([
+            { name: WORKFLOW_FILTER, value: workflowName },
+            { name: WORKFLOW_TYPE_FILTER, value: WORKFLOW_TYPE_INTERNAL },
+            { name: EXPECTED_START_AFTER_FILTER, value: since },
+            { name: EXPECTED_START_BEFORE_FILTER, value: until },
+          ]),
+        },
+      });
     },
-  ]);
+  };
 }
 
-export function getTasksListUrl(): string {
-  return constructPath("/tasks");
-}
+export function useBranchTaskUrls(viewedBranch?: string) {
+  const { list } = useTaskUrls();
+  const { currentBranch } = useCurrentBranch();
+  const defaultName = useAtomValue(defaultBranchNameAtom);
+  const selected = React.use(SelectionNavigationContext)?.edits?.[QSP.BRANCH];
+  const branchName =
+    viewedBranch ?? (selected === null ? defaultName : (selected ?? currentBranch.name));
 
-export function getScheduledWorkflowsUrl(): string {
-  return constructPath("/tasks/scheduled");
-}
-
-export function getScheduledWorkflowRunsUrl(
-  workflowName: string,
-  since: string,
-  until: string
-): string {
-  return constructPath("/tasks", [
-    {
-      name: QSP.FILTER,
-      value: JSON.stringify([
-        { name: WORKFLOW_FILTER, value: workflowName },
-        { name: WORKFLOW_TYPE_FILTER, value: WORKFLOW_TYPE_INTERNAL },
-        { name: EXPECTED_START_AFTER_FILTER, value: since },
-        { name: EXPECTED_START_BEFORE_FILTER, value: until },
-      ]),
+  return {
+    branchName,
+    list(filters: TaskFilter[] = []) {
+      return list({
+        branch: viewedBranch && viewedBranch === defaultName ? null : viewedBranch,
+        query: {
+          [QSP.FILTER]: branchName
+            ? JSON.stringify([{ name: "branch__value", value: branchName }, ...filters])
+            : undefined,
+        },
+      });
     },
-  ]);
+  };
 }

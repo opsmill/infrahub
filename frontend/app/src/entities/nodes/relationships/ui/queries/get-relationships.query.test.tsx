@@ -3,7 +3,7 @@ import type React from "react";
 import { describe, expect, test, vi } from "vitest";
 import { renderHook } from "vitest-browser-react";
 
-import { BranchContext } from "@/entities/branches/ui/branches-provider";
+import { CurrentBranchProvider } from "@/entities/branches/ui/current-branch-provider";
 import { useObjectsCount } from "@/entities/nodes/object/ui/queries/get-objects-count.query";
 import { getRelationships } from "@/entities/nodes/relationships/domain/use-cases/get-relationships";
 import { useRelationships } from "@/entities/nodes/relationships/ui/queries/get-relationships.query";
@@ -15,9 +15,9 @@ vi.mock("@/entities/nodes/object/ui/queries/get-objects-count.query");
 
 const wrapper = ({ children }: { children: React.ReactNode }) => (
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-    <BranchContext value={{ currentBranch: generateBranch(), setCurrentBranch: () => {} }}>
+    <CurrentBranchProvider value={{ currentBranch: generateBranch(), setCurrentBranch: () => {} }}>
       {children}
-    </BranchContext>
+    </CurrentBranchProvider>
   </QueryClientProvider>
 );
 

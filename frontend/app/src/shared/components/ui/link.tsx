@@ -5,6 +5,7 @@ import {
   type NavLinkProps,
   Link as RouterLink,
   useMatch,
+  useResolvedPath,
 } from "react-router";
 
 import { classNames } from "@/shared/utils/common";
@@ -40,7 +41,8 @@ export function LinkTab({
   ...props
 }: LinkTabProps) {
   const ref = useRef<HTMLAnchorElement>(null);
-  const isActive = !!useMatch({ path: to, end: true });
+  const { pathname } = useResolvedPath(to);
+  const isActive = !!useMatch({ path: pathname, end: true });
 
   useEffect(() => {
     if (isActive && scrollIntoViewOnActive) {

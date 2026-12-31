@@ -13,7 +13,7 @@ import { pluralize } from "@/shared/utils/string";
 import { GROUP_MEMBERS_RELATIONSHIP, type GroupData } from "@/entities/groups/domain/model/group";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
 import { objectQueryKeys } from "@/entities/nodes/object/ui/queries/object.query-keys";
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import { useRemoveRelationships } from "@/entities/nodes/relationships/ui/queries/remove-relationships.mutation";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
@@ -43,13 +43,15 @@ interface ObjectGroupItemProps {
 }
 
 function ObjectGroupItem({ objectId, group }: ObjectGroupItemProps) {
+  const objectUrls = useObjectUrls();
+
   const { schema: groupSchema } = useSchema(group.__typename);
 
   return (
     <Row className="relative justify-between gap-4 rounded-md border border-border-strong bg-background p-2">
       <div className="space-y-1 overflow-hidden">
         <Link
-          to={getObjectDetailsUrl(group.__typename, group.id)}
+          to={objectUrls.details(group.__typename, group.id)}
           className="block truncate font-semibold hover:underline"
         >
           {getNodeLabel(group)}
@@ -57,18 +59,13 @@ function ObjectGroupItem({ objectId, group }: ObjectGroupItemProps) {
 
         <Row>
           <Link
-            to={getObjectDetailsUrl(
-              group.__typename,
-              group.id,
-              undefined,
-              GROUP_MEMBERS_RELATIONSHIP
-            )}
+            to={objectUrls.details(group.__typename, group.id, { tab: GROUP_MEMBERS_RELATIONSHIP })}
             className="text-sm font-light hover:underline"
           >
             {pluralize(group.members.count, "member")}
           </Link>
 
-          <Link to={getObjectDetailsUrl(group.__typename)}>
+          <Link to={objectUrls.details(group.__typename)}>
             <Badge variant="blue" className="hover:underline">
               {groupSchema?.label}
             </Badge>

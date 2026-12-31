@@ -1,11 +1,14 @@
-import { constructPath } from "@/shared/api/rest/fetch";
-import { QSP } from "@/shared/config/qsp";
+import { useIpamHref } from "@/entities/ipam/ip-namespaces/ui/routing/ipam-urls";
 
-const IP_POOL_PRESERVED_QSP = [QSP.IPAM_NAMESPACE, QSP.KIND];
+export function useIpPoolUrls() {
+  const href = useIpamHref();
 
-export function getIpPoolResourceUrl(poolId: string, resourceId?: string) {
-  const path = resourceId
-    ? `/resource-manager/${poolId}/resources/${resourceId}`
-    : `/resource-manager/${poolId}`;
-  return constructPath(path, undefined, IP_POOL_PRESERVED_QSP);
+  return {
+    resource: (poolId: string, resourceId?: string) =>
+      href(
+        resourceId
+          ? `/resource-manager/${poolId}/resources/${resourceId}`
+          : `/resource-manager/${poolId}`
+      ),
+  };
 }

@@ -7,7 +7,7 @@ import { store } from "@/shared/stores";
 
 import { AuthContext, type AuthContextType } from "@/entities/authentication/ui/auth-provider";
 import type { BranchListItem } from "@/entities/branches/domain/model/branch";
-import { BranchContext } from "@/entities/branches/ui/branches-provider";
+import { CurrentBranchProvider } from "@/entities/branches/ui/current-branch-provider";
 import { getCheckDefinitionsTargetingNodeFromApi } from "@/entities/checks/api/get-check-definitions-targeting-node-from-api";
 import { CHECK_INSTANCE_KIND } from "@/entities/checks/domain/model/check-definition";
 import { getNodeCheckDefinitions } from "@/entities/checks/domain/use-cases/get-node-check-definitions";
@@ -113,14 +113,14 @@ const checksMenu = ({
   branch?: BranchListItem;
   loadedMarker?: React.ReactNode;
 } = {}) => (
-  <BranchContext value={{ currentBranch: branch, setCurrentBranch: () => {} }}>
+  <CurrentBranchProvider value={{ currentBranch: branch, setCurrentBranch: () => {} }}>
     <AuthContext value={auth}>
       <Menu aria-label="Node actions">
         <NodeChecksMenuSection node={router} />
       </Menu>
       {loadedMarker}
     </AuthContext>
-  </BranchContext>
+  </CurrentBranchProvider>
 );
 
 const renderSection = (options: Parameters<typeof checksMenu>[0] = {}) =>
@@ -449,7 +449,9 @@ describe("NodeChecksMenuSection", () => {
 
       // WHEN
       const component = await render(
-        <BranchContext value={{ currentBranch: generateBranch(), setCurrentBranch: () => {} }}>
+        <CurrentBranchProvider
+          value={{ currentBranch: generateBranch(), setCurrentBranch: () => {} }}
+        >
           <AuthContext value={signedIn}>
             <Menu aria-label="Node actions">
               <NodeGeneratorsMenuSection
@@ -460,7 +462,7 @@ describe("NodeChecksMenuSection", () => {
               />
             </Menu>
           </AuthContext>
-        </BranchContext>
+        </CurrentBranchProvider>
       );
 
       // THEN
@@ -483,7 +485,9 @@ describe("NodeChecksMenuSection", () => {
 
       // WHEN
       const component = await render(
-        <BranchContext value={{ currentBranch: generateBranch(), setCurrentBranch: () => {} }}>
+        <CurrentBranchProvider
+          value={{ currentBranch: generateBranch(), setCurrentBranch: () => {} }}
+        >
           <AuthContext value={signedIn}>
             <Menu aria-label="Node actions">
               <NodeGeneratorsMenuSection
@@ -493,7 +497,7 @@ describe("NodeChecksMenuSection", () => {
             </Menu>
             <CheckInstancePermissionsLoadedMarker />
           </AuthContext>
-        </BranchContext>
+        </CurrentBranchProvider>
       );
 
       // THEN

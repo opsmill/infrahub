@@ -1,4 +1,3 @@
-import { constructPath } from "@/shared/api/rest/fetch";
 import { Row } from "@/shared/components/container";
 import { Icon } from "@/shared/components/display/icon";
 
@@ -10,6 +9,7 @@ import {
   TASK_STATE_PENDING,
   TASK_STATE_RUNNING,
 } from "@/entities/tasks/domain/model/task";
+import { useTaskUrls } from "@/entities/tasks/ui/routing/task-urls";
 import {
   TaskHomepageColumn,
   TaskHomepageColumnHeader,
@@ -21,6 +21,7 @@ interface TasksWidgetProps {
 }
 
 export const TasksWidget = ({ className }: TasksWidgetProps) => {
+  const taskUrls = useTaskUrls();
   return (
     <HomeCard className={className}>
       <HomeCard.Title>
@@ -28,7 +29,7 @@ export const TasksWidget = ({ className }: TasksWidgetProps) => {
           <Icon icon={"mdi:shield-check"} /> Tasks overview
         </Row>
 
-        <HomeCard.Link to={constructPath("/tasks")}>
+        <HomeCard.Link to={taskUrls.list()}>
           View all <Icon icon={"mdi:chevron-right"} />
         </HomeCard.Link>
       </HomeCard.Title>

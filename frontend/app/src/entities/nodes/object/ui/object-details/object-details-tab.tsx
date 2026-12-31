@@ -1,7 +1,7 @@
 import { Icon } from "@/shared/components/display/icon";
 import { Badge } from "@/shared/components/ui/badge";
 
-import { constructPathForIpam } from "@/entities/ipam/ip-namespaces/ui/routing/ipam-urls";
+import { useIpamHref } from "@/entities/ipam/ip-namespaces/ui/routing/ipam-urls";
 import { RelationshipMetadataTab } from "@/entities/nodes/object/ui/metadata/relationship-metadata-tab";
 import { useGetRelationshipCount } from "@/entities/nodes/relationships/ui/queries/get-relationship-count.query";
 import type { RelationshipSchema } from "@/entities/schema/domain/model/schema";
@@ -22,6 +22,8 @@ export function ObjectDetailsTab({
   relationship,
   to,
 }: ObjectDetailsTabProps) {
+  const ipamHref = useIpamHref();
+
   const { data: relationshipCount } = useGetRelationshipCount({
     objectKind: parentKind,
     objectId: parentId,
@@ -35,7 +37,7 @@ export function ObjectDetailsTab({
       objectKind={parentKind}
       objectId={parentId}
       relationshipSchema={relationship}
-      to={to ?? constructPathForIpam(relationship.name)}
+      to={to ?? ipamHref(relationship.name)}
       label={label}
       badge={
         <Badge variant="blue" className="rounded-full font-normal">

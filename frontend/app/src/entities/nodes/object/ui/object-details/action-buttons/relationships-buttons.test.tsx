@@ -8,7 +8,7 @@ import { getPermission } from "@/entities/permission/domain/rules/get-permission
 import { getObjectPermissions } from "@/entities/permission/domain/use-cases/get-object-permissions";
 import { genericSchemasAtom, nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
-import { render } from "../../../../../../../tests/components/render";
+import { renderOnWorkingBranch as render } from "../../../../../../../tests/components/render";
 import { initPointerTracking } from "../../../../../../../tests/components/utils";
 import {
   generateNodePermissionData,

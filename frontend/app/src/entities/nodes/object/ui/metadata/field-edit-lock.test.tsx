@@ -3,7 +3,7 @@ import { userEvent } from "vitest/browser";
 
 import { BranchStatus } from "@/shared/api/graphql/generated/types";
 
-import { BranchContext } from "@/entities/branches/ui/branches-provider";
+import { CurrentBranchProvider } from "@/entities/branches/ui/current-branch-provider";
 import type { FieldPermissions } from "@/entities/nodes/object/domain/model/node";
 import type { PermissionDecisionData } from "@/entities/permission/domain/model/permission";
 
@@ -27,7 +27,7 @@ const renderLock = ({
   branchStatus = BranchStatus.OPEN,
 }: RenderLockParams) =>
   render(
-    <BranchContext
+    <CurrentBranchProvider
       value={{
         currentBranch: generateBranch({ is_default: isDefaultBranch, status: branchStatus }),
         setCurrentBranch: () => {},
@@ -42,7 +42,7 @@ const renderLock = ({
         })}
         fieldData={generateNodeAttributeWithMetadata({ permissions })}
       />
-    </BranchContext>
+    </CurrentBranchProvider>
   );
 
 const LOCK_NAME = "Why can't I edit Description?";

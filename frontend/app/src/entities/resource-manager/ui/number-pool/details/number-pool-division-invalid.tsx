@@ -10,7 +10,7 @@ import {
   useAllocationScopeFields,
 } from "@/entities/resource-manager/ui/hooks/use-allocation-scope-fields";
 import type { NumberPoolDivisionInvalidCause } from "@/entities/resource-manager/ui/hooks/use-number-pool-division";
-import { getNumberPoolDivisionsUrl } from "@/entities/resource-manager/ui/routing/number-pool-urls";
+import { useNumberPoolUrls } from "@/entities/resource-manager/ui/routing/number-pool-urls";
 
 const fieldList = new Intl.ListFormat("en", { style: "long", type: "conjunction" });
 
@@ -30,6 +30,7 @@ export interface NumberPoolDivisionInvalidProps {
 }
 
 export function NumberPoolDivisionInvalid({ pool, cause }: NumberPoolDivisionInvalidProps) {
+  const poolUrls = useNumberPoolUrls();
   const fields = useAllocationScopeFields(pool);
 
   return (
@@ -44,7 +45,7 @@ export function NumberPoolDivisionInvalid({ pool, cause }: NumberPoolDivisionInv
             {describeCause(cause, fields)}
           </p>
         </Col>
-        <LinkButton variant="outline" size="sm" href={getNumberPoolDivisionsUrl(pool.id)}>
+        <LinkButton variant="outline" size="sm" href={poolUrls.divisions(pool.id)}>
           View all allocation scopes
         </LinkButton>
       </Col>

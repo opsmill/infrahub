@@ -3,11 +3,14 @@ import { Provider } from "jotai";
 import { NuqsAdapter } from "nuqs/adapters/react-router/v7";
 import type React from "react";
 import { BrowserRouter } from "react-router";
-import { Slide, ToastContainer } from "react-toastify";
 import { render as renderFromVitest } from "vitest-browser-react";
 
-import { BranchContext } from "../../src/entities/branches/ui/branches-provider";
+import { AppToastContainer } from "../../src/app/app-toast-container";
+import { CurrentBranchProvider } from "../../src/entities/branches/ui/current-branch-provider";
+import { SourceBranchesProvider } from "../../src/entities/branches/ui/queries/source-branch.query";
 import { ConfigContext } from "../../src/entities/config/ui/config-provider";
+import { IpamUrlProvider } from "../../src/entities/ipam/ip-namespaces/ui/routing/ipam-urls";
+import { TimeFrameProvider } from "../../src/shared/routing/time-frame-provider";
 import { store } from "../../src/shared/stores";
 import { generateBranch } from "../fake/branch";
 import { generateConfig } from "../fake/config";
@@ -16,7 +19,8 @@ import "/src/app/styles/index.css";
 import "react-toastify/dist/ReactToastify.css";
 
 export const render = (component: React.ReactElement, options = {}) => {
-  const currentBranch = generateBranch();
+  const branch = new URLSearchParams(window.location.search).get("branch");
+  const currentBranch = generateBranch(branch ? { name: branch } : { is_default: true });
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: {
@@ -35,18 +39,15 @@ export const render = (component: React.ReactElement, options = {}) => {
           <Provider store={store}>
             <QueryClientProvider client={queryClient}>
               <BrowserRouter>
-                <ToastContainer
-                  hideProgressBar={true}
-                  transition={Slide}
-                  autoClose={5000}
-                  closeOnClick={false}
-                  newestOnTop
-                  position="bottom-right"
-                />
+                <AppToastContainer />
                 <ConfigContext value={generateConfig()}>
-                  <BranchContext value={{ currentBranch, setCurrentBranch: () => {} }}>
-                    {children}
-                  </BranchContext>
+                  <SourceBranchesProvider>
+                    <CurrentBranchProvider value={{ currentBranch, setCurrentBranch: () => {} }}>
+                      <TimeFrameProvider>
+                        <IpamUrlProvider>{children}</IpamUrlProvider>
+                      </TimeFrameProvider>
+                    </CurrentBranchProvider>
+                  </SourceBranchesProvider>
                 </ConfigContext>
               </BrowserRouter>
             </QueryClientProvider>
@@ -57,3 +58,14 @@ export const render = (component: React.ReactElement, options = {}) => {
     ...options,
   });
 };
+
+export function renderOnWorkingBranch(
+  component: React.ReactElement,
+  currentBranch = generateBranch()
+) {
+  return render(
+    <CurrentBranchProvider value={{ currentBranch, setCurrentBranch: () => {} }}>
+      {component}
+    </CurrentBranchProvider>
+  );
+}

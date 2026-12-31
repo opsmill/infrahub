@@ -51,12 +51,14 @@ const respondWith = (result: Record<string, unknown>) => {
 };
 
 describe("TaskItems", () => {
+  const originalUrl = window.location.href;
+
   afterEach(async () => {
     await cleanup();
     vi.resetAllMocks();
     store.set(branchesState, []);
     store.set(deletingBranchIdsState, []);
-    window.history.replaceState(null, "", window.location.pathname);
+    window.history.replaceState(null, "", originalUrl);
   });
 
   test("shows a readable workflow label for a check run", async () => {
@@ -182,6 +184,23 @@ describe("TaskItems", () => {
       .element(component.getByRole("link", { name: "Clean up deadlocks" }))
       .toHaveAttribute("href", "/tasks/task-1");
   });
+
+  test.each(["/objects/InfraDevice/id/tasks", "/proposed-changes/id/tasks"])(
+    "keeps task links within %s and drops list filters",
+    async (listPath) => {
+      // GIVEN
+      window.history.replaceState(null, "", `${listPath}/?branch=work&filters=[]`);
+      respondWith({ data: { pages: [[generateTaskListRow()]] } });
+
+      // WHEN
+      const component = await render(<TaskItems relatedNodeId="id" />);
+
+      // THEN
+      await expect
+        .element(component.getByRole("link", { name: "Clean up deadlocks" }))
+        .toHaveAttribute("href", `${listPath}/task-1?branch=work`);
+    }
+  );
 
   test("says on hover of its icon that internal runs are hidden while no type is set", async () => {
     // GIVEN

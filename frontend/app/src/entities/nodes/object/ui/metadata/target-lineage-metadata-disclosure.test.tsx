@@ -4,7 +4,6 @@ import type { Locator } from "vitest/browser";
 import { store } from "@/shared/stores";
 
 import type { LineageMetadataNodes } from "@/entities/nodes/object/domain/model/node-metadata";
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
 import { nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
 import { render } from "../../../../../../tests/components/render";
@@ -183,13 +182,13 @@ describe("TargetLineageMetadataDisclosure", () => {
       // THEN
       await expect
         .element(component.getByRole("link", { name: "NetOps" }))
-        .toHaveAttribute("href", getObjectDetailsUrl("CoreAccountGroup", "group-netops"));
+        .toHaveAttribute("href", "/objects/CoreAccountGroup/group-netops");
       await expect
         .element(component.getByRole("link", { name: "Security" }))
-        .toHaveAttribute("href", getObjectDetailsUrl("CoreAccountGroup", "group-security"));
+        .toHaveAttribute("href", "/objects/CoreAccountGroup/group-security");
       await expect
         .element(component.getByRole("link", { name: "edge-configuration" }))
-        .toHaveAttribute("href", getObjectDetailsUrl("CoreRepository", "repository-edge"));
+        .toHaveAttribute("href", "/objects/CoreRepository/repository-edge");
     });
 
     it("names each column after the count of what is given", async () => {

@@ -45,7 +45,7 @@ export const BranchDetails = ({ branchName, schemaRow }: BranchDetailsProps) => 
           <BranchRepositoriesCard branchName={branch.name} syncWithGit={!!branch.sync_with_git} />
 
           <Row className="flex-wrap">
-            <BranchMergeButton branch={branch} />
+            <BranchMergeButton key={branch.id} branch={branch} />
             <BranchProposeChangeButton branch={branch} />
             <BranchRebaseButton branch={branch} />
             <BranchValidateButton branch={branch} />

@@ -33,7 +33,7 @@ import {
 } from "@/entities/repository/ui/repository-commits.view";
 import { BRANCH_REBASE_WORKFLOW, TASK_ONGOING_STATES } from "@/entities/tasks/domain/model/task";
 import { isTaskFinishedQueryOptions } from "@/entities/tasks/ui/queries/is-task-finished.query";
-import { toastTaskStarted } from "@/entities/tasks/ui/toast-task-started";
+import { useToastTaskStarted } from "@/entities/tasks/ui/toast-task-started";
 
 export interface RepositoryCommitsActions {
   running: CommitLogStatusContext["running"];
@@ -59,6 +59,8 @@ export function useRepositoryCommitsActions({
   rebaseOnly,
   updatePermission,
 }: UseRepositoryCommitsActionsParams): RepositoryCommitsActions {
+  const toastTaskStarted = useToastTaskStarted();
+
   const queryClient = useQueryClient();
   const { currentBranch } = useCurrentBranch();
   const { isAuthenticated, user } = useAuth();

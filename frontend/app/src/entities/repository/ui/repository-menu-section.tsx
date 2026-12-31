@@ -20,7 +20,7 @@ import { useReimportLastCommitMutation } from "@/entities/repository/ui/queries/
 import { useRetryRepositoryPushMutation } from "@/entities/repository/ui/queries/retry-repository-push.mutation";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 import { isOfKind } from "@/entities/schema/domain/rules/is-of-kind";
-import { toastTaskStarted } from "@/entities/tasks/ui/toast-task-started";
+import { useToastTaskStarted } from "@/entities/tasks/ui/toast-task-started";
 
 interface RepositoryMenuSectionProps {
   repositoryId: string;
@@ -37,6 +37,8 @@ export function RepositoryMenuSection({
   onAbandonPush,
   permission,
 }: RepositoryMenuSectionProps) {
+  const toastTaskStarted = useToastTaskStarted();
+
   const isReadOnly = isReadOnlyRepository(objectSchema);
   const isUpdateAllowed = permission.update.isAllowed;
 
@@ -110,6 +112,8 @@ interface RepositoryPushMenuItemsProps {
 }
 
 function RepositoryPushMenuItems({ repositoryId, onAbandonPush }: RepositoryPushMenuItemsProps) {
+  const toastTaskStarted = useToastTaskStarted();
+
   const { data: state, isPending, isError } = useGetRepositoryPushState({ repositoryId });
   const permissions = usePendingPushPermissions();
   // Until the state loads, nothing is known to be pending.

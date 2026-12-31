@@ -1,8 +1,8 @@
 import { MenuItem, MenuSeparator } from "@infrahub/ui";
 import { FileKeyIcon } from "lucide-react";
 
-import { constructPath } from "@/shared/api/rest/fetch";
 import { Badge } from "@/shared/components/ui/badge";
+import { useAppHref } from "@/shared/routing/use-app-href";
 
 import { useLicenseWithClock } from "@/entities/license/ui/hooks/use-license";
 import {
@@ -12,6 +12,7 @@ import {
 
 /** The account menu entry that opens the license page, in a group of its own. */
 export function LicenseStatusMenuItem() {
+  const href = useAppHref();
   const { license, clock } = useLicenseWithClock();
   const badge = license === null ? null : licenseStatusBadge(license, clock);
 
@@ -19,7 +20,7 @@ export function LicenseStatusMenuItem() {
     <>
       <MenuSeparator />
 
-      <MenuItem href={constructPath("/license")} textValue={LICENSE_STATUS_TEXT.menuEntry}>
+      <MenuItem href={href("/license")} textValue={LICENSE_STATUS_TEXT.menuEntry}>
         <FileKeyIcon /> {LICENSE_STATUS_TEXT.menuEntry}
         {badge && (
           <Badge variant={badge.tone === "danger" ? "red" : "warning"} className="ml-auto">

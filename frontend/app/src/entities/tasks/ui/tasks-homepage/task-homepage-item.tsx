@@ -7,11 +7,11 @@ import { focusVisibleStyle } from "@/shared/components/ui/style";
 import { classNames } from "@/shared/utils/common";
 
 import { NodeLabel } from "@/entities/nodes/object/ui/node-label";
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import { getSchemaIcon } from "@/entities/schema/domain/rules/get-schema-icon";
 import { getSchema } from "@/entities/schema/domain/use-cases/get-schema";
 import type { TaskHomepageNode } from "@/entities/tasks/domain/use-cases/get-tasks-homepage";
-import { getTaskDetailsUrl } from "@/entities/tasks/ui/routing/task-urls";
+import { useTaskUrls } from "@/entities/tasks/ui/routing/task-urls";
 
 export const TaskHomepageItem = ({
   id,
@@ -20,6 +20,9 @@ export const TaskHomepageItem = ({
   updated_at,
   related_nodes,
 }: TaskHomepageNode) => {
+  const taskUrls = useTaskUrls();
+  const objectUrls = useObjectUrls();
+
   return (
     <Card className="w-full gap-1.5 rounded-md p-2 text-xs">
       <Link
@@ -28,7 +31,7 @@ export const TaskHomepageItem = ({
           "line-clamp-2 font-semibold transition-colors",
           "hover:text-accent"
         )}
-        to={getTaskDetailsUrl(id)}
+        to={taskUrls.details(id)}
       >
         {title}
       </Link>
@@ -49,7 +52,7 @@ export const TaskHomepageItem = ({
                   "flex items-center gap-1 rounded px-1 py-0.5 text-foreground-muted transition-colors",
                   "hover:bg-highlight hover:text-accent"
                 )}
-                to={getObjectDetailsUrl(node.kind, node.id)}
+                to={objectUrls.details(node.kind, node.id)}
               >
                 <Icon icon={icon} className="shrink-0" />
                 <NodeLabel id={node.id} kind={node.kind} branch={branch} />

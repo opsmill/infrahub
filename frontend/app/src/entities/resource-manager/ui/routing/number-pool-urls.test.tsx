@@ -1,10 +1,18 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import {
-  getNumberPoolDivisionsUrl,
-  getNumberPoolDivisionUrl,
-  getNumberPoolRangeUrl,
-} from "@/entities/resource-manager/ui/routing/number-pool-urls";
+import { render } from "../../../../../tests/components/render";
+import { useNumberPoolUrls } from "./number-pool-urls";
+
+function PoolLinks() {
+  const urls = useNumberPoolUrls();
+  return (
+    <>
+      <a href={urls.range("pool", "range")}>Range</a>
+      <a href={urls.division("pool", ["device-id", 100])}>Division</a>
+      <a href={urls.divisions("pool")}>All divisions</a>
+    </>
+  );
+}
 
 const initialUrl = window.location.href;
 
@@ -20,12 +28,15 @@ describe("number pool URLs", () => {
     window.history.replaceState({}, "", initialUrl);
   });
 
-  it("keeps the allocation scope, the branch and the allocation filters on range links", () => {
+  it("keeps the allocation scope, the branch and the allocation filters on range links", async () => {
     // GIVEN
     openUrl(`?${scopeParam}&branch=b1&allocation_source=ALLOCATED&allocation_scope_search=atl`);
 
     // WHEN
-    const url = getNumberPoolRangeUrl("pool", "range");
+    const component = await render(<PoolLinks />);
+    const url =
+      component.getByRole("link", { name: "Range", exact: true }).element().getAttribute("href") ??
+      "";
 
     // THEN
     expect(url.split("?")[0]).toBe("/resource-manager/pool/ranges/range");
@@ -36,12 +47,17 @@ describe("number pool URLs", () => {
     });
   });
 
-  it("links an allocation scope without the range, the search or the sort", () => {
+  it("links an allocation scope without the range, the search or the sort", async () => {
     // GIVEN
     openUrl("?branch=b1&allocation_scope_search=atl&allocation_scope_sort=device:asc");
 
     // WHEN
-    const url = getNumberPoolDivisionUrl("pool", ["device-id", 100]);
+    const component = await render(<PoolLinks />);
+    const url =
+      component
+        .getByRole("link", { name: "Division", exact: true })
+        .element()
+        .getAttribute("href") ?? "";
 
     // THEN
     expect(url.split("?")[0]).toBe("/resource-manager/pool");
@@ -51,12 +67,17 @@ describe("number pool URLs", () => {
     });
   });
 
-  it("links back to every allocation scope without the open one", () => {
+  it("links back to every allocation scope without the open one", async () => {
     // GIVEN
     openUrl(`?${scopeParam}&branch=b1`);
 
     // WHEN
-    const url = getNumberPoolDivisionsUrl("pool");
+    const component = await render(<PoolLinks />);
+    const url =
+      component
+        .getByRole("link", { name: "All divisions", exact: true })
+        .element()
+        .getAttribute("href") ?? "";
 
     // THEN
     expect(url).toBe("/resource-manager/pool?branch=b1");

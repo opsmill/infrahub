@@ -23,7 +23,7 @@ import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-labe
 import { FieldMetadataPopover } from "@/entities/nodes/object/ui/metadata/field-metadata-popover";
 import { RelationshipPropertiesList } from "@/entities/nodes/object/ui/metadata/relationship-properties-list";
 import { ObjectEditSheet } from "@/entities/nodes/object/ui/object-edit/object-edit-sheet";
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import { useGetProfiles } from "@/entities/nodes/profiles/ui/queries/get-profiles.query";
 import type { Permission } from "@/entities/permission/domain/model/permission";
 import { getFieldDecision } from "@/entities/permission/domain/rules/get-field-decision";
@@ -101,6 +101,8 @@ interface ProfilesListProps {
 }
 
 function ProfilesList({ objectData, objectSchema, permission }: ProfilesListProps) {
+  const objectUrls = useObjectUrls();
+
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [showAll, setShowAll] = useState(false);
 
@@ -124,7 +126,7 @@ function ProfilesList({ objectData, objectSchema, permission }: ProfilesListProp
                   "rounded-md border border-transparent p-0",
                   focusVisibleStyle
                 )}
-                to={getObjectDetailsUrl(edge.node.__typename, edge.node.id)}
+                to={objectUrls.details(edge.node.__typename, edge.node.id)}
                 onClick={(e) => e.stopPropagation()}
               >
                 <Badge variant="green" className="gap-1 font-normal hover:underline">
@@ -175,6 +177,8 @@ interface GroupsListProps {
 }
 
 function GroupsList({ objectData, objectSchema, permission }: GroupsListProps) {
+  const objectUrls = useObjectUrls();
+
   const [isManageGroupsDrawerOpen, setIsManageGroupsDrawerOpen] = useState(false);
   const [showAll, setShowAll] = useState(false);
 
@@ -203,7 +207,7 @@ function GroupsList({ objectData, objectSchema, permission }: GroupsListProps) {
                     "rounded-md border border-transparent p-0",
                     focusVisibleStyle
                   )}
-                  to={getObjectDetailsUrl(edge.node.__typename, edge.node.id)}
+                  to={objectUrls.details(edge.node.__typename, edge.node.id)}
                   onClick={(e) => e.stopPropagation()}
                 >
                   <Badge variant="blue" className="gap-1 font-normal hover:underline">

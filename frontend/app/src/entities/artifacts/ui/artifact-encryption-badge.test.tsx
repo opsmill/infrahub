@@ -12,9 +12,6 @@ vi.mock("@/entities/artifacts/api/get-artifact-file-from-api", () => ({
   getArtifactFileFromApi: vi.fn(),
 }));
 
-import { store } from "@/shared/stores";
-import { datetimeAtom } from "@/shared/stores/time.atom";
-
 import { getArtifactFileFromApi } from "@/entities/artifacts/api/get-artifact-file-from-api";
 import type { ArtifactObject } from "@/entities/artifacts/domain/model/artifact";
 import { ArtifactEncryptionBadge } from "@/entities/artifacts/ui/artifact-encryption-badge";
@@ -51,8 +48,9 @@ describe("ArtifactEncryptionBadge", () => {
     } as unknown as Awaited<ReturnType<typeof getArtifactFileFromApi>>);
   });
 
+  const initialUrl = window.location.href;
   afterEach(() => {
-    store.set(datetimeAtom, null);
+    window.history.replaceState(null, "", initialUrl);
   });
 
   test("shows the badge when the check confirms that the file is encrypted", async () => {
@@ -88,7 +86,7 @@ describe("ArtifactEncryptionBadge", () => {
     // GIVEN
     vi.mocked(useGetAppInfo).mockReturnValue(appInfo());
     vi.mocked(useCheckArtifactEncryption).mockReturnValue(check({ encryption: "encrypted" }));
-    store.set(datetimeAtom, new Date("2026-01-01T00:00:00Z"));
+    window.history.replaceState(null, "", "/?at=2026-01-01T00:00:00Z");
 
     // WHEN
     const component = await render(<ArtifactEncryptionBadge artifact={artifact("encrypted")} />);

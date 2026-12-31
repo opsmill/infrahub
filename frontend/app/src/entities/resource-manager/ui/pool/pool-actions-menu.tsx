@@ -5,22 +5,20 @@ import React from "react";
 import TasksStatusIcon from "@/assets/icons/tasks-status.svg?react";
 
 import { queryClient } from "@/shared/api/rest/client";
-import { constructPath } from "@/shared/api/rest/fetch";
 import { Icon } from "@/shared/components/display/icon";
 import { SlideOverTitle } from "@/shared/components/display/slide-over";
 import { CopyToClipboardMenuItem } from "@/shared/components/menu/copy-to-clipboard-menu-item";
+import { QSP } from "@/shared/config/qsp";
+import { useAppHref } from "@/shared/routing/use-app-href";
 
 import { GroupsManager } from "@/entities/groups/ui/groups-manager";
 import type { NodeAttribute, NodeCore } from "@/entities/nodes/object/domain/model/node";
 import ModalDeleteObject from "@/entities/nodes/object/ui/modal-delete-object";
 import ObjectEdit from "@/entities/nodes/object/ui/object-edit/object-item-edit-paginated";
 import { objectQueryKeys } from "@/entities/nodes/object/ui/queries/object.query-keys";
-import {
-  getDocumentationUrl,
-  getObjectGraphqlSandboxUrl,
-  getObjectTasksUrl,
-} from "@/entities/nodes/object/ui/routing/object-urls";
+import { getDocumentationUrl, useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import type { PermissionDecision } from "@/entities/permission/domain/model/permission";
+import { RESOURCE_GENERIC_KIND } from "@/entities/resource-manager/domain/model/pool";
 import { resourceManagerQueryKeys } from "@/entities/resource-manager/ui/queries/resource-manager.query-keys";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 
@@ -31,7 +29,6 @@ export interface PoolActionsMenuProps {
   updateDecision: PermissionDecision;
   groupsDecision: PermissionDecision;
   deleteDecision: PermissionDecision;
-  onDeleted: () => void;
 }
 
 export function PoolActionsMenu({
@@ -41,8 +38,9 @@ export function PoolActionsMenu({
   updateDecision,
   groupsDecision,
   deleteDecision,
-  onDeleted,
 }: PoolActionsMenuProps) {
+  const href = useAppHref();
+  const objectUrls = useObjectUrls();
   const [isGroupsOpen, setIsGroupsOpen] = React.useState(false);
   const [isEditOpen, setIsEditOpen] = React.useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = React.useState(false);
@@ -68,19 +66,19 @@ export function PoolActionsMenu({
             </MenuSection>
 
             <MenuSection title="Go to">
-              <MenuItem href={getObjectTasksUrl(pool.id)} textValue="Tasks">
+              <MenuItem href={objectUrls.tasks(pool.id)} textValue="Tasks">
                 <TasksStatusIcon width="12" height="12" className="ml-0.5" />
                 Tasks
               </MenuItem>
               <MenuItem
-                href={constructPath("/schema", [{ name: "kind", value: poolKind }])}
+                href={href("/schema", { query: { [QSP.KIND]: poolKind } })}
                 textValue="View schema"
               >
                 <Icon icon="mdi:code-json" />
                 View schema
               </MenuItem>
               <MenuItem
-                href={getObjectGraphqlSandboxUrl(poolKind, pool.id)}
+                href={objectUrls.graphqlSandbox(poolKind, pool.id)}
                 textValue="GraphQL sandbox"
               >
                 <Icon icon="mdi:graphql" />
@@ -167,7 +165,7 @@ export function PoolActionsMenu({
         rowToDelete={pool}
         isOpen={isDeleteOpen}
         onOpenChange={setIsDeleteOpen}
-        onDelete={onDeleted}
+        redirectTo={objectUrls.details(RESOURCE_GENERIC_KIND)}
       />
     </>
   );

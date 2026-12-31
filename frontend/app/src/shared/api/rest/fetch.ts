@@ -2,7 +2,6 @@ import { DEFAULT_PRIORITY, PRIORITY_HEADER } from "@/shared/api/priority";
 import { retryingFetch } from "@/shared/api/rate-limit/retrying-fetch";
 import { withShedWording } from "@/shared/api/rate-limit/shed-envelope";
 import { INFRAHUB_API_SERVER_URL } from "@/shared/config/config";
-import { QSP } from "@/shared/config/qsp";
 
 import { getAccessToken } from "@/entities/authentication/api/token-storage";
 
@@ -81,46 +80,3 @@ export const fetchUrl = async (url: string, payload?: RequestInit) => {
 
   return rawResponse.json();
 };
-
-const QSP_TO_INCLUDE = [QSP.BRANCH, QSP.DATETIME];
-
-export type overrideQueryParams = {
-  name: string;
-  value?: string | null;
-  exclude?: boolean;
-};
-
-// Construct link with path that contains all QSP
-export const constructPath = (
-  path: string,
-  overrideParams?: overrideQueryParams[],
-  preserveQspLib: string[] = []
-) => {
-  const currentURLSearchParams = getCurrentQsp();
-  const newURLSearchParams = new URLSearchParams();
-
-  // Remove some QSP if not needed to be forwarded
-  [...QSP_TO_INCLUDE, ...preserveQspLib].forEach((qsp) => {
-    const paramValue = currentURLSearchParams.get(qsp);
-    if (paramValue) newURLSearchParams.set(qsp, paramValue);
-  });
-
-  overrideParams?.forEach(({ name, value, exclude }) => {
-    if (exclude) {
-      newURLSearchParams.delete(name);
-    } else if (value) {
-      newURLSearchParams.set(name, value);
-    }
-  });
-
-  // Prevent having a trailing '?'
-  if (!newURLSearchParams.toString()) return path;
-
-  if (path.includes("?")) {
-    return `${path}&${newURLSearchParams.toString()}`;
-  }
-
-  return `${path}?${newURLSearchParams.toString()}`;
-};
-
-export const getCurrentQsp = () => new URL(window.location.href).searchParams;

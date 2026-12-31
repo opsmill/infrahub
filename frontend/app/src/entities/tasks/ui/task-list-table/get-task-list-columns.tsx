@@ -6,14 +6,11 @@ import { Icon } from "@/shared/components/display/icon";
 import { InlineDisplay } from "@/shared/components/display/inline-display";
 import { COLUMN_MAX_WIDTH, cellHeaderStyle, cellsStyle } from "@/shared/components/table/style";
 import { TableCell } from "@/shared/components/table/table-cell";
-import { Id } from "@/shared/components/ui/id";
-import { Link } from "@/shared/components/ui/link";
-import { QSP } from "@/shared/config/qsp";
 import { classNames } from "@/shared/utils/common";
 
 import { StickyLeftCell } from "@/entities/nodes/object/ui/object-table/cells/style";
 import { TableColumnHeader } from "@/entities/nodes/object/ui/object-table/cells/table-column-header";
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useSourceObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 import type { AttributeSchema } from "@/entities/schema/domain/model/schema";
 import { WORKFLOW_TYPE_LABELS } from "@/entities/tasks/domain/model/task";
 import { getWorkflowLabel } from "@/entities/tasks/domain/rules/get-workflow-label";
@@ -23,6 +20,7 @@ import {
   TASK_FILTER_CONDITIONS,
   type TaskFieldSchemas,
 } from "@/entities/tasks/ui/task-list-table/task-list-fields";
+import { TaskRelatedNodeLink } from "@/entities/tasks/ui/task-related-node-link";
 
 type TaskListRow = Awaited<ReturnType<typeof getTaskList>>[number];
 
@@ -173,6 +171,8 @@ function TaskColumnHeader({ columnSchema, hideColumn, isDisabled }: TaskColumnHe
 }
 
 function RelatedNodesCell({ task }: { task: TaskListRow }) {
+  const objectUrls = useSourceObjectUrls(task.related_nodes?.length ? task.branch : undefined);
+
   return (
     <TableCell role="cell">
       <InlineDisplay
@@ -182,20 +182,13 @@ function RelatedNodesCell({ task }: { task: TaskListRow }) {
           if (!item.id || !item.kind) return null;
 
           return (
-            <Link
+            <TaskRelatedNodeLink
               key={item.id}
-              to={getObjectDetailsUrl(item.kind, item.id, [
-                { name: QSP.BRANCH, value: task.branch },
-              ])}
-            >
-              <Id
-                id={item.id}
-                kind={item.kind}
-                branch={task.branch}
-                date={new Date(task.updated_at)}
-                preventCopy
-              />
-            </Link>
+              id={item.id}
+              kind={item.kind}
+              updatedAt={task.updated_at}
+              urls={objectUrls}
+            />
           );
         }}
       />

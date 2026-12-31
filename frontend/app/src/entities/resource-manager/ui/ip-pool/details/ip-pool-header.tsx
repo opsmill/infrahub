@@ -1,21 +1,16 @@
-import { useAtomValue } from "jotai";
-import { useNavigate } from "react-router";
-
 import { RefreshButton } from "@/shared/components/buttons/refresh-button";
 import { Col, Row } from "@/shared/components/container";
 import { NodeId } from "@/shared/components/display/node-id";
 import { Skeleton } from "@/shared/components/loading/skeleton";
-import { datetimeAtom } from "@/shared/stores/time.atom";
+import { useTimeFrameDate } from "@/shared/routing/time-frame-provider";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import { NodeMetadataPopover } from "@/entities/nodes/object/ui/metadata/node-metadata-popover";
 import { objectQueryKeys } from "@/entities/nodes/object/ui/queries/object.query-keys";
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
 import type { Permission } from "@/entities/permission/domain/model/permission";
 import { getFieldDecision } from "@/entities/permission/domain/rules/get-field-decision";
 import { getNodeDecision } from "@/entities/permission/domain/rules/get-node-decision";
 import type { IpPoolData } from "@/entities/resource-manager/domain/model/ip-pool";
-import { RESOURCE_GENERIC_KIND } from "@/entities/resource-manager/domain/model/pool";
 import { IpPoolDefaultFields } from "@/entities/resource-manager/ui/ip-pool/details/ip-pool-default-fields";
 import { IpPoolExtraFieldsList } from "@/entities/resource-manager/ui/ip-pool/details/ip-pool-extra-fields";
 import { PoolActionsMenu } from "@/entities/resource-manager/ui/pool/pool-actions-menu";
@@ -30,8 +25,7 @@ export interface IpPoolHeaderProps {
 
 export function IpPoolHeader({ pool, schema, permission }: IpPoolHeaderProps) {
   const { currentBranch } = useCurrentBranch();
-  const atDate = useAtomValue(datetimeAtom);
-  const navigate = useNavigate();
+  const atDate = useTimeFrameDate();
   const refreshedQueryKeys = [
     resourceManagerQueryKeys.all,
     objectQueryKeys.lists({ objectKind: pool.__typename, branchName: currentBranch.name, atDate }),
@@ -61,7 +55,6 @@ export function IpPoolHeader({ pool, schema, permission }: IpPoolHeaderProps) {
           updateDecision={getNodeDecision({ permission, action: "update" })}
           groupsDecision={getFieldDecision({ permission, fieldName: "member_of_groups" })}
           deleteDecision={getNodeDecision({ permission, action: "delete" })}
-          onDeleted={() => navigate(getObjectDetailsUrl(RESOURCE_GENERIC_KIND))}
         />
       </Row>
 

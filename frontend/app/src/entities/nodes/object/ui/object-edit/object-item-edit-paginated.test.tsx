@@ -16,7 +16,7 @@ import { getRelationships } from "@/entities/nodes/relationships/domain/use-case
 import { getNumberPools } from "@/entities/resource-manager/domain/use-cases/get-number-pools";
 import { genericSchemasAtom, nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
 
-import { render } from "../../../../../../tests/components/render";
+import { renderOnWorkingBranch as render } from "../../../../../../tests/components/render";
 import {
   generateNodeAttributeWithMetadata,
   generateRelationshipNode,

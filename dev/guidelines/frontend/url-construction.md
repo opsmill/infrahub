@@ -1,37 +1,100 @@
-# URL and Path Construction
+# URL and path construction
 
-> Part of: `dev/guidelines/frontend/`
+## Build internal links in the component
 
-Guidelines for constructing URLs and paths in the React TypeScript frontend.
+Call the entity’s URL hook once at the top of the component. Use its methods for links,
+menu items, redirects and calls to React Router’s `navigate`. A table or notification
+outside the providers can receive the finished URL as a prop. Pass each finished URL
+directly to its consumer. Resolving it again can restore a branch or time that the
+destination explicitly cleared.
 
-## Use `getObjectDetailsUrl` for Object URLs
+Biome flags root-relative path literals in `to`, `href`, `redirectTo`, `navigate()` and
+`redirect()`. Use an entity hook or `useAppHref` for dynamic paths too. Login carries the
+return location in router state, and `AppRedirect` resolves its own destination.
 
-**Always use `getObjectDetailsUrl` for constructing URLs to object detail pages:**
+```tsx
+const objectUrls = useObjectUrls();
+const branchUrls = useBranchUrls();
+const proposedChangeUrls = useProposedChangeUrls();
 
-```typescript
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
-
-// ✅ Good - handles all object types consistently
-const url = getObjectDetailsUrl(objectKind, objectId);
-const listUrl = getObjectDetailsUrl(objectKind, undefined, queryParams);
-
-// ❌ Bad - hardcoded paths, doesn't handle IPAM/proposed changes/etc
-const url = constructPath(`/objects/${kind}/${id}`);
-const url = constructPath(`/proposed-changes/${id}`);
+const members = objectUrls.details(kind, id, { tab: "members" });
+const branchData = branchUrls.details(branchName, "data");
+const overview = proposedChangeUrls.details(proposedChangeId);
 ```
 
-**Why?** `getObjectDetailsUrl` automatically handles special routing for:
-- IPAM objects (IP prefixes, addresses, namespaces) → `/ipam/*`
-- Proposed changes → `/proposed-changes/*`
-- Resource manager objects → `/resource-manager/*`
-- Generic objects → `/objects/*`
+Use `useObjectUrls` for a kind and an optional ID. It routes IPAM objects, pools and
+proposed changes to their own pages. Omit the ID for a list. A branch name in the path
+identifies the branch being viewed. The `branch` query parameter selects the working branch.
 
-**When to use `constructPath`:** Only for non-object URLs that don't represent data objects:
-- Settings pages: `/settings`, `/schema`
-- Custom application routes: `/dashboard`, `/reports`
-- Static pages: `/about`, `/help`
+For a new family, put `useXxxUrls` in the entity’s `ui/routing/<noun>-urls.ts`. Build
+destinations with `useAppHref` from `@/shared/routing/use-app-href`.
+Use a string literal union for fixed tabs. Schema-driven relationship names can vary
+at runtime. Tabs are child routes, so put the segment in the path.
 
-**Location:** `frontend/app/src/entities/nodes/object/ui/routing/object-urls.ts`
+## Choose what follows the user
+
+For a standalone application route, call `useAppHref` directly.
+
+```tsx
+const href = useAppHref();
+
+const home = href("/");
+const liveTasks = href("/tasks", { at: null });
+const onDefault = href("/schema", { branch: null });
+const onBranch = href("/schema", { branch: branchName, query: { kind } });
+```
+
+- Omit `branch` and `at` to inherit the current branch and time. The default branch
+  and live view need no query parameters. Pass `null` to clear either value.
+- A value in the destination URL takes precedence over inherited state. An explicit
+  option takes precedence over both. Pass other parameters as unencoded strings in
+  `query`. Set `branch` and `at` only through their top-level options. Filters and
+  pagination only follow the user when requested.
+- For event and task references, call `useSourceObjectUrls(sourceBranch)` and
+  use its `details` method. Branch-aware objects follow the source unless a
+  second list confirms its removal. Branch-agnostic objects stay on the working
+  branch. An explicit `branch` always wins.
+- IPAM routes use `useIpamHref` to carry the namespace and kind. Pool hooks own
+  the parameters for their views.
+- Use `taskUrls.details(id)` for a standalone task. Pass the Tasks tab pathname as
+  the second argument to keep a task or retried run inside its parent page.
+- Build a link to a specific task when the action starts. Branch deletion builds
+  it after navigation so the link omits a deleted working branch. For the shared Tasks
+  tab of a proposed change, render the link inside the notification so it follows
+  later selections.
+- If a redirect follows the current selection, render `Navigate` on success
+  while the form is mounted and `useNavigation().state` is idle.
+- For a conversion or deletion that applies to the original page, call
+  `const prepareRedirect = usePrepareRedirect()` in the component. Capture
+  `const redirect = prepareRedirect()` at submission and call `redirect(url)` on
+  success. It skips the redirect if the URL changed or a route is loading.
+  For `ModalDeleteObject`, pass the destination as `redirectTo`.
+- Call `onBranchesDeleted` from `useNavigateAfterBranchRemoval` after the server
+  accepts a deletion or a merge configured to delete its source branch. Pass only
+  accepted names. The hook checks the final location if another navigation interrupts
+  the redirect.
+- Use `useLoginReturnPath` for the login return target. It combines React Router’s
+  pathname and fragment with the current search parameters from nuqs and any
+  selection made during a pending navigation.
+- Read the historical date with `useTimeFrameDate()` in queries. The selector
+  and `TimeFrameProvider` use `useTimeFrameQuery()` to parse the same URL value.
+  Links inherit the original timestamp so they keep submillisecond precision.
+
+React Router resolves relative paths and handles history. The branch and time selectors
+use `useSelectionQuery` to update the destination if a route is already loading.
+Otherwise nuqs changes the selection with a shallow update, without a router navigation.
+Reading `window.location` during render can leave cached links stale. Use the hooks above
+to subscribe to changes. The pure `buildHref` in `shared/routing` only merges supplied
+values with a destination and preserves its fragment.
+
+Test links after switching away from a branch and back with cached data. Check both the
+rendered `href` and the result of clicking it. While a tab loads, switch branches and
+click another link. It should carry the new branch without copying the tab’s filters.
+Check the task filter after switching while a route loads. Switch before and after
+opening Login and check the return path and the next link while Login loads.
+During Back, change both the branch and time and check that Forward still works.
+After a replacement redirect, Back should skip the replaced page.
+See [route architecture](route-architecture.md) for tab bars and redirects.
 
 ## Build Links to the Server from `INFRAHUB_API_SERVER_URL`
 
@@ -48,21 +111,6 @@ these addresses, so the click requests nothing from the server.
 ```
 
 A link that opens in a new tab (`target="_blank"`) is loaded by the browser in both forms.
-
-## Tab Navigation Uses Path Segments
-
-Tabs on detail pages are nested child routes, not query string parameters. Build tab URLs as path segments:
-
-```typescript
-// ✅ Good - path-based tab navigation
-const url = getObjectDetailsUrl(objectKind, objectId, undefined, "members");
-// → /objects/CoreTag/abc123/members
-
-// ❌ Bad - QSP-based (legacy pattern, no longer supported)
-const url = constructPath(`/objects/${kind}/${id}`, [{ name: "tab", value: "members" }]);
-```
-
-`getObjectDetailsUrl(kind, id, overrideParams, tabSegment)` accepts an optional fourth argument that appends `/<tabSegment>` to the path.
 
 ## Match a location with `matchPath`
 
@@ -81,32 +129,3 @@ matchPath({ path: itemPath, end: false }, pathname) !== null;
 Pass a path with no query string or fragment, and exclude an empty path and `/` before the call:
 with `end: false` they match every page. `matchPath` ignores letter case unless the pattern sets
 `caseSensitive: true`.
-
-## One URL helper per detail-page family
-
-Each detail-page family owns a dedicated URL helper. Inline `/feature/${id}/${tab}` templates duplicated across the tab bar, summary widgets, and deep-link callsites are an antipattern — a single rename of the route segment must not require an N-file find-and-replace.
-
-| Family | Helper | Location |
-|---|---|---|
-| Generic objects (incl. IPAM, resource manager) | `getObjectDetailsUrl(kind, id, overrideParams?, tabSegment?)` | `frontend/app/src/entities/nodes/object/ui/routing/object-urls.ts` |
-| Branches | `getBranchDetailsUrl(branchName, tab?, overrideParams?)` | `frontend/app/src/entities/branches/ui/routing/branch-urls.ts` |
-| Proposed changes | `getProposedChangeDetailsUrl(id, tab?, overrideParams?)` | `frontend/app/src/entities/proposed-changes/ui/routing/proposed-change-urls.ts` |
-
-When you add a new detail-page family with tabs:
-
-1. Add `getXxxDetailsUrl(id, tab?, overrideParams?)` in the entity's `ui/routing/<noun>-urls.ts`.
-2. Use it from the tab bar AND from every external callsite (search bars, table cells, summary widgets, redirects).
-3. Define a small string-literal union for the tab argument and require it on the helper signature:
-
-```ts
-// ✅ Typed tab union prevents typos and unknown tabs
-export type BranchDetailsTab = "data" | "files" | "artifacts" | "schema";
-export function getBranchDetailsUrl(branchName: string, tab?: BranchDetailsTab, …): string
-
-// ❌ Plain string accepts anything and collides with dynamic segments like :relationshipName
-export function getObjectDetailsUrl(…, tabSegment?: string): string
-```
-
-If the underlying helper takes a generic `string` for legacy reasons (e.g. `getObjectDetailsUrl`'s `tabSegment` argument), pass it through a typed wrapper for each detail-page family rather than letting raw strings flow through.
-
-See [route-architecture.md](route-architecture.md) for the surrounding tab-bar / outlet-context pattern.

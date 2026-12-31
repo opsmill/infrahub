@@ -11,7 +11,7 @@ import type {
   TargetLineageMetadataSummary,
   TargetLineageMetadataValue,
 } from "@/entities/nodes/object/ui/metadata/target-lineage-metadata-summary";
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
 
 interface TargetPropertyLabels {
   name: string;
@@ -131,6 +131,8 @@ interface TargetPropertyNodeListProps {
 
 /** A name wraps instead of being cut off, because the columns are narrow and the names can be long; a long list scrolls. */
 function TargetPropertyNodeList({ nodes, deletedLabel }: TargetPropertyNodeListProps) {
+  const objectUrls = useObjectUrls();
+
   const deletedCount = nodes.deletedIds.length;
 
   return (
@@ -140,7 +142,7 @@ function TargetPropertyNodeList({ nodes, deletedLabel }: TargetPropertyNodeListP
           <span className="flex h-5 shrink-0 items-center">
             <NodeKindIcon node={node} />
           </span>
-          <Link to={getObjectDetailsUrl(node.__typename, node.id)} className="min-w-0 break-words">
+          <Link to={objectUrls.details(node.__typename, node.id)} className="min-w-0 break-words">
             {getNodeLabel(node)}
           </Link>
         </li>

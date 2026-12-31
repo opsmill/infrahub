@@ -1,5 +1,5 @@
 import { useGetArtifactsDiff } from "@/entities/diff/ui/queries/get-artifacts-diff.query";
-import { getProposedChangeDetailsUrl } from "@/entities/proposed-changes/ui/routing/proposed-change-urls";
+import { useProposedChangeUrls } from "@/entities/proposed-changes/ui/routing/proposed-change-urls";
 import { ProposedChangeTab } from "@/entities/proposed-changes/ui/tabs/proposed-change-tab";
 
 export interface ArtifactsTabProps {
@@ -8,6 +8,8 @@ export interface ArtifactsTabProps {
 }
 
 export function ArtifactsTab({ sourceBranch, proposedChangeId }: ArtifactsTabProps) {
+  const proposedChangeUrls = useProposedChangeUrls();
+
   const { isPending, data, error } = useGetArtifactsDiff({ branch: sourceBranch });
 
   const count =
@@ -15,7 +17,7 @@ export function ArtifactsTab({ sourceBranch, proposedChangeId }: ArtifactsTabPro
 
   return (
     <ProposedChangeTab
-      to={getProposedChangeDetailsUrl(proposedChangeId, "artifacts")}
+      to={proposedChangeUrls.details(proposedChangeId, "artifacts")}
       label="Artifacts"
       count={count}
       isCountLoading={isPending}

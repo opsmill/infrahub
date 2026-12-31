@@ -2,7 +2,10 @@ import { Button, type ButtonProps } from "@infrahub/ui";
 import { useParams } from "react-router";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
-import { CheckRunStartedMessage } from "@/entities/checks/ui/check-run-started-message";
+import {
+  CheckRunStartedMessage,
+  useCheckInstancesUrl,
+} from "@/entities/checks/ui/check-run-started-message";
 import { useCanRunCheckDefinitions } from "@/entities/checks/ui/hooks/use-can-run-check-definitions";
 import { useRunCheckDefinitionMutation } from "@/entities/checks/ui/queries/run-check-definition.mutation";
 import { DisabledRunButton } from "@/entities/definition-runs/ui/disabled-run-button";
@@ -34,6 +37,8 @@ export function CheckDefinitionRunButton({
   groupId,
   size,
 }: CheckDefinitionRunButtonProps) {
+  const checkInstancesUrl = useCheckInstancesUrl();
+
   const { objectKind } = useParams();
   const { currentBranch } = useCurrentBranch();
   const permission = useCanRunCheckDefinitions();
@@ -42,9 +47,7 @@ export function CheckDefinitionRunButton({
     onSuccess: ({ taskId }) => {
       showRunStartedAlert(
         <CheckRunStartedMessage
-          definitionId={checkDefinitionId}
-          definitionKind={objectKind}
-          branchName={currentBranch.name}
+          url={checkInstancesUrl(checkDefinitionId, currentBranch.name, objectKind)}
         >
           {`Check ${checkDefinitionLabel} started.`}
         </CheckRunStartedMessage>,
