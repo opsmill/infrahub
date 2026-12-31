@@ -241,6 +241,12 @@ peers the manager already read rather than reading them again:
   prefetched walks them without reading them back. Applying an object template leans on this: each
   level of subtemplates arrives with the read of the level above it (see
   [Object Templates](templates.md)).
+- `NodeConstraintRunner.check()` reads the peers held by id once, for the constraints, the labels and
+  the write (`Node.read_peers_not_in_hand()`). It does not read a stored peer of a relationship of
+  cardinality many, because the stored relationship already states the kind of the peer. It reads an
+  added peer with its display label only, unless the same read also covers a peer of cardinality one,
+  whose attributes a label can use. A peer named by a human-friendly id is read before that, one at a
+  time and also when it is already stored, because that read is what returns its id.
 
 ### The peers a mutation already holds
 
@@ -273,6 +279,17 @@ These mutations change one relationship of an existing node, so they refuse a ch
 | the peers do not share the parent named by `common_parent` | `RelationshipAdd` |
 | the relationship is mandatory and would be left with no peer | `RelationshipRemove` |
 | a removed peer's own side of the relationship (same identifier, mirrored direction) is mandatory with cardinality one, so the peer would be left without its peer | `RelationshipRemove` |
+
+Before the change, `_collect_current_peers()` reads the current peers that the mutation names. On a relationship that
+Profiles support, it also reads those whose source is, or was, a Profile, because a change clears the source of the
+peers that a Profile still sets (see [Profile-sourced relationships](#profile-sourced-relationships)). It reads every
+current peer in four cases:
+
+- `RelationshipAdd` on a relationship of cardinality one, which can have one peer only;
+- `RelationshipRemove` on a mandatory relationship, which must keep a peer;
+- `RelationshipRemove` on a relationship of a Profile other than `related_nodes` and `related_templates`, which must
+  keep a peer when a node requires the relationship and inherits it from the Profile;
+- a mutation that names a peer without its id, for example by a human-friendly id or from a resource pool.
 
 A peer that must keep its relationship, such as a component under a mandatory parent or a number pool range under its pool, therefore changes through a mutation on the peer itself: update its relationship to another node, or delete it.
 

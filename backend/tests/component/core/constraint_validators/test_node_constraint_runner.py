@@ -2,11 +2,17 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import pytest
+
+from infrahub.core.constants import InfrahubKind
 from infrahub.core.constraint.node.runner import NodeConstraintRunner
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
+from infrahub.core.query.node import NodeListGetAttributeQuery, NodeListGetInfoQuery
+from infrahub.core.relationship.model import PeerWithRelationshipMetadata
 from infrahub.core.timestamp import Timestamp
 from infrahub.dependencies.registry import get_component_registry
+from tests.helpers.db_query_counter import CountingInfrahubDatabase
 
 if TYPE_CHECKING:
     from infrahub.core.branch import Branch
@@ -57,3 +63,35 @@ async def test_check_reads_a_newly_set_peer_as_of_the_update_that_set_it(
     await stored_dog.save(db=db, fields=["owner"])
 
     assert await stored_dog.get_hfid(db=db) == ["Bobby", "Rocky"]
+
+
+@pytest.mark.parametrize("states_peer_kind", [False, True])
+async def test_check_of_an_updated_relationship_reads_only_the_added_peers(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    person_jack_tags_main: Node,
+    tag_blue_main: Node,
+    tag_red_main: Node,
+    tag_black_main: Node,
+    states_peer_kind: bool,
+) -> None:
+    person = await NodeManager.get_one(db=db, id=person_jack_tags_main.id, branch=default_branch, raise_on_error=True)
+    added_tag = PeerWithRelationshipMetadata(
+        peer=tag_black_main.id, peer_kind=InfrahubKind.TAG if states_peer_kind else None
+    )
+    await person.tags.update(db=db, data=[{"id": tag_blue_main.id}, {"id": tag_red_main.id}, added_tag])
+
+    counting_db = CountingInfrahubDatabase.from_db(db=db)
+    runner = await get_component_registry().get_component(NodeConstraintRunner, db=counting_db, branch=default_branch)
+    await runner.check(node=person, field_filters=["tags"])
+    await person.save(db=db, fields=["tags"])
+
+    # The person already has the blue and the red tag, and only the display label of the black one is read.
+    assert counting_db.rows_for(NodeListGetInfoQuery.name) == 1
+    assert counting_db.rows_for(NodeListGetAttributeQuery.name) == 1
+    changelog = person.node_changelog.relationships["tags"]
+    assert [(peer.peer_id, peer.peer_kind) for peer in changelog.peer_entries()] == [
+        (tag_black_main.id, InfrahubKind.TAG)
+    ]
+    stored_person = await NodeManager.get_one(db=db, id=person.id, branch=default_branch, raise_on_error=True)
+    assert set(await stored_person.tags.get_peers(db=db)) == {tag_blue_main.id, tag_red_main.id, tag_black_main.id}

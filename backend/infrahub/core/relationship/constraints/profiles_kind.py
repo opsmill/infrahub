@@ -41,15 +41,17 @@ class RelationshipProfilesKindConstraint(RelationshipManagerConstraintInterface)
             if isinstance(generic_schema, GenericSchema) and generic_schema.generate_profile:
                 allowed_profile_kinds.add(f"Profile{generic_schema.kind}")
 
-        illegal_profile_nodes: list[Node] = []
+        error_str_parts: list[str] = []
         for profile_relationship in profile_relationships:
-            peer_node = await profile_relationship.get_peer(db=self.db)
-            if peer_node.get_kind() not in allowed_profile_kinds:
-                illegal_profile_nodes.append(peer_node)
-        if not illegal_profile_nodes:
+            peer_kind = profile_relationship.get_concrete_peer_kind()
+            if peer_kind is None:
+                peer_node = await profile_relationship.get_peer(db=self.db)
+                peer_kind = peer_node.get_kind()
+            if peer_kind not in allowed_profile_kinds:
+                error_str_parts.append(f"peer {profile_relationship.get_peer_id()} is of kind {peer_kind}")
+        if not error_str_parts:
             return
 
-        error_str_parts = [f"peer {p_rel.get_id()} is of kind {p_rel.get_kind()}" for p_rel in illegal_profile_nodes]
         error_str = ", ".join(error_str_parts)
         error_str += f". only {sorted(allowed_profile_kinds)} are allowed"
         raise ValidationError({"profiles": error_str})
