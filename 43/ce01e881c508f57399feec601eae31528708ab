@@ -1,0 +1,45 @@
+backend/tests/component/core/migrations/schema/test_node_kind_update_owners.py
+  s_00812db4b09761::t_56d08098c2aec2 68-71
+backend/tests/component/templates/test_template_owners.py
+  s_00812db4b09761::t_56d08098c2aec2 143,145-146,353,355-356
+  s_00812db4b09761::t_eb8f07cda4a61f 221,222,224
+backend/infrahub/core/ownership/queries.py
+  s_00812db4b09761::t_4fd4cc021f5315 183-185,194,299-315,346,362
+backend/tests/component/core/ownership/test_live_owners.py
+  s_00812db4b09761::t_56d08098c2aec2 1-24,27,29,31-32,34-36,38-39,41-75,79-133,135-141,143-153,155-172
+  s_00812db4b09761::t_f0a7e858b4c33c 25-26,28,30,33,37,40,76-78,134,142,154
+backend/infrahub/core/ownership/resolution.py
+  s_00812db4b09761::t_4fd4cc021f5315 90-94
+backend/infrahub/core/ownership/models.py
+  s_00812db4b09761::t_4fd4cc021f5315 186-188,206
+backend/tests/unit/core/ownership/test_resolution.py
+  s_00812db4b09761::t_56d08098c2aec2 40,42-43,50,52-53,60,62-63,70,72-73,91,106-108,113-115,137,139-140,162,164-165,177,179-180,191,193-194,205,207-208,219,221-222,233,235-236,247,249-250,261,263-264,276,278-279,291,293-294,311,313-315,324-327,332-335,354,356-357,372,374-375,397,399-400,411,413-414,446,448-449
+backend/tests/component/permissions/change_check/test_change_check_calls.py
+  s_00812db4b09761::t_56d08098c2aec2 942,944-945,948,950-951
+dev/knowledge/backend/ownership.md
+  s_00812db4b09761::t_752d6b00f136d6 279-283
+backend/tests/component/core/ownership/test_profile_owners.py
+  s_00812db4b09761::t_56d08098c2aec2 523,765,767-768
+backend/tests/unit/permissions/change_check/test_collector.py
+  s_00812db4b09761::t_56d08098c2aec2 478,480-481,484,486-487
+backend/infrahub/core/ownership/repository.py
+  s_00812db4b09761::t_4fd4cc021f5315 96-101
+backend/tests/component/graphql/mutations/test_object_conversion.py
+  s_00812db4b09761::t_56d08098c2aec2 372,374-375
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "43ce01e881c508f57399feec601eae31528708ab",
+  "prompts": {},
+  "sessions": {
+    "s_00812db4b09761": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "43b4bb0b-3873-47e0-a0db-54642d0ade86",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

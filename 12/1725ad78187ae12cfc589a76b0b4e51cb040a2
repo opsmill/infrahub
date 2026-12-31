@@ -1,0 +1,19 @@
+backend/tests/unit/core/migrations/schema/test_node_kind_update.py
+  s_9197b5bb24a0dd::t_9ca82746429d65 1-115
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "121725ad78187ae12cfc589a76b0b4e51cb040a2",
+  "prompts": {},
+  "sessions": {
+    "s_9197b5bb24a0dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c137c082-0fd9-44bc-89ba-a73152cb312b",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

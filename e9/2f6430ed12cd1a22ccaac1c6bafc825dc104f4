@@ -1,0 +1,14 @@
+backend/tests/component/permissions/change_check/test_decision_before_check.py
+  h_bd00275aefc321 6,12-15,24,26-27,29-30,33,39,57-61,98-102,163-181,316-572
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e92f6430ed12cd1a22ccaac1c6bafc825dc104f4",
+  "prompts": {},
+  "humans": {
+    "h_bd00275aefc321": {
+      "author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

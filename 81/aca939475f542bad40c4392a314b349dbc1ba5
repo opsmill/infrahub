@@ -1,0 +1,19 @@
+backend/tests/component/core/merge/test_merge_migration_scope.py
+  s_c0dfdf01ae4c30::t_70ce07c9eda0a5 12-13,15,67-86,137-138,160-165,176,204-206,208-210,233-249
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "81aca939475f542bad40c4392a314b349dbc1ba5",
+  "prompts": {},
+  "sessions": {
+    "s_c0dfdf01ae4c30": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28232-6dbb-7993-b2e4-1a8783698f77",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

@@ -1,0 +1,29 @@
+changelog/+testcontainers-license-agreement.changed.md
+  s_6c95c7b98dcf6d::t_eec0f3c5a76563 1
+docs/docs/development-resources/testcontainers.mdx
+  s_6c95c7b98dcf6d::t_055b92c842bf5c 163,182
+python_testcontainers/infrahub_testcontainers/container.py
+  s_6c95c7b98dcf6d::t_c9c8b2dc3af65a 27,146,148,197-203,207-208
+python_testcontainers/infrahub_testcontainers/docker-compose-cluster.test.yml
+  s_6c95c7b98dcf6d::t_5f3b6a820dccd4 299,346
+python_testcontainers/infrahub_testcontainers/docker-compose.test.yml
+  s_6c95c7b98dcf6d::t_3c76e36c723390 228,280
+python_testcontainers/tests/test_container_license_agreement.py
+  s_6c95c7b98dcf6d::t_1c0ecf93badcc4 1-98
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cfa946b9affdc10d7fcc637e95695c5c72fe0399",
+  "prompts": {},
+  "sessions": {
+    "s_6c95c7b98dcf6d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7e52c963-26fe-4420-a7cd-46bc3283b1b1",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

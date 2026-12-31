@@ -1,0 +1,57 @@
+backend/infrahub/core/rebase/refresh_announcer.py
+  s_d3791fa7e348a3::t_f667db205598f6 7
+backend/infrahub/core/rebase/protocols.py
+  s_d3791fa7e348a3::t_f667db205598f6 1-22
+backend/infrahub/core/rebase/factory.py
+  s_d3791fa7e348a3::t_70c091576f4dad 16,44,52-53,60,63,67-74,82-83,86-89,91-96,105,115,122-123,146,209-212,214,217-223,241-258
+backend/infrahub/core/rebase/gate.py
+  s_d3791fa7e348a3::t_53d0a112f0afd2 1-6,15-26,28-30,33-72,75-83,86-93
+  s_d3791fa7e348a3::t_c74f4605c305e8 7-14,31-32,73-74,84-85,94-107
+  s_d3791fa7e348a3::t_f667db205598f6 27
+backend/infrahub/core/rebase/branch_changes_reader.py
+  s_d3791fa7e348a3::t_f667db205598f6 5
+backend/infrahub/core/rebase/stopped_rebase_scanner.py
+  s_d3791fa7e348a3::t_70c091576f4dad 8,15,30,35,42
+backend/infrahub/core/rebase/state_store.py
+  s_d3791fa7e348a3::t_f667db205598f6 22,105-110
+  s_d3791fa7e348a3::t_3a3f2ed9ff7ce8 111
+backend/tests/unit/core/rebase/test_rebase_state.py
+  s_d3791fa7e348a3::t_62681888166fc0 4,8,11,19-21,26-38,44-46,56,62,68,74,80,86,92,98,109-118,123,125,127
+backend/infrahub/core/rebase/rebase_locker.py
+  s_d3791fa7e348a3::t_f667db205598f6 11,21,35-36,39,51
+backend/infrahub/core/rebase/refusals.py
+  s_d3791fa7e348a3::t_53d0a112f0afd2 1-33
+backend/infrahub/core/rebase/orchestrator.py
+  s_d3791fa7e348a3::t_410375d8c09e52 4,11,30,32,35,58-59,65,68,70,84-91,94,96,110,248
+  s_d3791fa7e348a3::t_302300191b470f 134-135,140-142,144,147,150,152-153,155,160,164,172,203,210,215,219,221,233,240,249,256-258,261,268,272,275,278
+  s_d3791fa7e348a3::t_70c091576f4dad 252-254
+backend/tests/unit/core/rebase/helpers.py
+  s_d3791fa7e348a3::t_7282a86c9e780e 10,127,142,177-181,194-198,205-208,213-214
+backend/infrahub/core/rebase/stopped_rebase_ender.py
+  s_d3791fa7e348a3::t_f667db205598f6 8-9,13,15-16,40,42-44,47-58,62-82,89
+  s_d3791fa7e348a3::t_8b95aa8bca7346 83-84,86,88
+backend/tests/unit/core/rebase/test_orchestrator.py
+  s_d3791fa7e348a3::t_f73a9d4f4a2c85 27,231,354,361-363,433,794,797
+backend/tests/unit/core/rebase/test_gate.py
+  s_d3791fa7e348a3::t_bf7526e39cc62c 13,29-32,45,47-52,54,60,142,144,149,151,154-162,164-166
+  s_d3791fa7e348a3::t_eac16f8fcce050 136
+  s_d3791fa7e348a3::t_62681888166fc0 1-12,14-28,33-44,46,53,55-59,61-135,137-141,143,145-148,150,152-153,163
+backend/tests/unit/core/rebase/test_stopped_rebase_ender.py
+  s_d3791fa7e348a3::t_eac16f8fcce050 11-13,15,17-21,23,26,32,36,38,44-47,49-51,64-130,174-175,177,179-180,182,191-263
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0d8eb3837cd62f37a5bcf196d645581020b86b70",
+  "prompts": {},
+  "sessions": {
+    "s_d3791fa7e348a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3119d2fc-ef51-4c00-8fed-b3bdfc0b0d52",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

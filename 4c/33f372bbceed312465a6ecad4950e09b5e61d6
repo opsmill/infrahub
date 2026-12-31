@@ -1,0 +1,75 @@
+dev/knowledge/backend/schema-changes.md
+  s_71956adaaacd65::t_5dd49c1f2d2f10 167
+backend/tests/unit/core/schema_change/staging/test_staged_schema.py
+  s_71956adaaacd65::t_5dd49c1f2d2f10 29-30,33-44,53,59,77-81,195,215-223,396-436,552,572-597,627,645-651
+backend/AGENTS.md
+  s_71956adaaacd65::t_35c4cc4e2fcc79 68-69,134,139
+backend/infrahub/api/schema.py
+  s_71956adaaacd65::t_215620dd217eee 4,82,95,264-268,276-277,281-283,287,290,298-300,304,336-338,342,366-368,375
+backend/infrahub/core/schema_change/factory.py
+  s_71956adaaacd65::t_ee6a4814b2201f 553-554,557-558
+backend/infrahub/core/schema_change/impact/branch_schema_reader.py
+  s_71956adaaacd65::t_57ac87fedf43de 8-12,48,69-70,75-89
+backend/infrahub/core/schema_change/merge_application_repository.py
+  s_71956adaaacd65::t_afd259920da644 411,420-431,1004-1005,1012
+backend/infrahub/core/schema_change/protocols.py
+  s_71956adaaacd65::t_18ae5ad2e0889a 349-361
+backend/infrahub/core/schema_change/repository.py
+  s_71956adaaacd65::t_d79fd2689aee3e 903-904,907
+backend/infrahub/core/schema_change/staging/staged_schema.py
+  s_71956adaaacd65::t_58d270dcde1ee1 5,17,22,33-34,42-43,49,58-61,70-71,79,82,84-85,87,104-105,111-115,119,127-129,131-132,143-148,151
+backend/infrahub/core/schema_change/staging/staged_schema_cache.py
+  s_71956adaaacd65::t_414475a1ac5b4f 8,12-13,22-27,35-45,47,54,56,59
+backend/tests/benchmark/intensive/test_staged_schema_reads.py
+  s_71956adaaacd65::t_54bb57cc8b3bcb 47
+backend/tests/component/core/schema_change/staging/test_branch_schema_reader.py
+  s_71956adaaacd65::t_e2121f0c13d687 85-93,104
+backend/tests/component/core/schema_change/staging/test_staged_schema.py
+  s_71956adaaacd65::t_52cb50a47efea2 23-24,67-68
+backend/tests/unit/core/schema_change/helpers.py
+  s_71956adaaacd65::t_1670236fb1950f 992,997-1001,1006,1022
+backend/tests/unit/core/schema_change/staging/helpers.py
+  s_71956adaaacd65::t_1025eb80732eb7 15,625,641-647
+backend/tests/unit/core/schema_change/test_merge_application_repository.py
+  s_71956adaaacd65::t_46053601004a2f 73-89
+backend/tests/unit/core/schema_change/test_repository.py
+  s_71956adaaacd65::t_f5899dbc27d7de 3,25,82-85,91,106-111,118,131-134
+dev/guidelines/backend/checklist.md
+  s_71956adaaacd65::t_f1de8dae804539 50
+dev/knowledge/backend/schema-change-apply.md
+  s_71956adaaacd65::t_4af7c32ff8b027 114-115
+dev/knowledge/backend/schema-change-recording.md
+  s_71956adaaacd65::t_f47f916fb63d09 6-7,272-284
+dev/knowledge/backend/schema-change-staged-view.md
+  s_71956adaaacd65::t_cb9c152d6c37a5 31,55-62,66-70
+dev/knowledge/backend/schema-change-staging.md
+  s_71956adaaacd65::t_fb2af1db55dc76 138-142
+dev/knowledge/backend/write-lock-order.md
+  s_71956adaaacd65::t_e703b625c50c8a 1-73
+dev/specs/ifc-3621-stage-schema-changes/contracts/internal-interfaces.md
+  s_71956adaaacd65::t_ffa68249fa049e 243-247,257-261,561-562,583-585,590-594,601-603,608
+dev/specs/ifc-3621-stage-schema-changes/research.md
+  s_71956adaaacd65::t_147a7c3dac81c7 214-218,750-753,763-764,834
+dev/specs/ifc-3621-stage-schema-changes/tasks.md
+  s_71956adaaacd65::t_ff40b141ddee2b 342,351
+docs/docs/schema/stage-a-schema-change.mdx
+  s_71956adaaacd65::t_edc92a7ea3f604 268,276-277,292,294,302,306
+docs/docs/schema/staged-schema-changes.mdx
+  s_71956adaaacd65::t_6c0e222fff52c8 9,60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4c33f372bbceed312465a6ecad4950e09b5e61d6",
+  "prompts": {},
+  "sessions": {
+    "s_71956adaaacd65": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "069b23e9-841e-4f37-89d7-4cb34b546c0b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

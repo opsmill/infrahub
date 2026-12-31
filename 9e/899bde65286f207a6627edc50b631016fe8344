@@ -1,0 +1,200 @@
+.agents/skills/speckit-plan/SKILL.md
+  s_768c87ba8b21e9::t_b194889d66e557 9
+.specify/integrations/claude.manifest.json
+  s_768c87ba8b21e9::t_b194889d66e557 3-4,6-14
+.specify/extensions/opsmill/.specify-dev/agent-commands/claude/speckit-opsmill-prep-align/SKILL.md
+  s_768c87ba8b21e9::t_4305b7622afb37 1-71
+.specify/extensions/opsmill/.specify-dev/agent-commands/claude/speckit-opsmill-prep-realign/SKILL.md
+  s_768c87ba8b21e9::t_4305b7622afb37 1-37
+.specify/extensions/reconcile/LICENSE
+  s_768c87ba8b21e9::t_a1f02badfc92a2 1-21
+.specify/presets/.registry
+  s_768c87ba8b21e9::t_c6c5506eee975b 21,30,32,35,40,44,46,49,54,58
+  s_768c87ba8b21e9::t_4305b7622afb37 4-17,19,33,41-43,45,47-48,50-53
+.specify/workflows/workflow-registry.json
+  s_768c87ba8b21e9::t_4305b7622afb37 11-34
+.specify/extensions/opsmill/.specify-dev/agent-commands/claude/speckit-opsmill-prep-critique/SKILL.md
+  s_768c87ba8b21e9::t_4305b7622afb37 1-66
+.agents/skills/speckit-clarify/SKILL.md
+  s_768c87ba8b21e9::t_b194889d66e557 9
+.specify/extensions/.registry
+  s_768c87ba8b21e9::t_a1f02badfc92a2 107-120
+  s_768c87ba8b21e9::t_4305b7622afb37 83,85,96-101,106
+.agents/skills/speckit-checklist/SKILL.md
+  s_768c87ba8b21e9::t_b194889d66e557 9,91,137
+.agents/skills/speckit-specify/SKILL.md
+  s_768c87ba8b21e9::t_b194889d66e557 9,98,100,116
+.specify/extensions/opsmill/.specify-dev/agent-commands/claude/speckit-opsmill-prep/SKILL.md
+  s_768c87ba8b21e9::t_4305b7622afb37 1-119
+.specify/extensions.yml
+  s_768c87ba8b21e9::t_a1f02badfc92a2 6,154-163,197-208
+.agents/skills/speckit-analyze/SKILL.md
+  s_768c87ba8b21e9::t_b194889d66e557 9,61,78,110-114,126-127,160-162,170-171,178,199-204
+  s_768c87ba8b21e9::t_e132baf7cf31fb 205
+.specify/extensions/opsmill/.specify-dev/agent-commands/claude/speckit-opsmill-auto/SKILL.md
+  s_768c87ba8b21e9::t_4305b7622afb37 1-119
+.specify/extensions/reconcile/README.md
+  s_768c87ba8b21e9::t_a1f02badfc92a2 1-103
+.specify/extensions/opsmill/.specify-dev/agent-commands/claude/speckit-opsmill-retrospect/SKILL.md
+  s_768c87ba8b21e9::t_4305b7622afb37 1-183
+.agents/skills/speckit-taskstoissues/SKILL.md
+  s_768c87ba8b21e9::t_4305b7622afb37 2-4,6-8,26,31,59-165,172,177,199
+.agents/skills/speckit-git-commit/SKILL.md
+  s_768c87ba8b21e9::t_b194889d66e557 8-10
+.specify/extensions/reconcile/commands/reconcile.md
+  s_768c87ba8b21e9::t_a1f02badfc92a2 1-620
+.agents/skills/speckit-checkpoint-commit/SKILL.md
+  s_768c87ba8b21e9::t_b194889d66e557 8-10
+.agents/skills/speckit-git-feature/SKILL.md
+  s_768c87ba8b21e9::t_4305b7622afb37 8
+  s_768c87ba8b21e9::t_b194889d66e557 9-10
+.specify/scripts/bash/create-new-feature.sh
+  s_768c87ba8b21e9::t_b194889d66e557 91-92,457-461
+.agents/skills/speckit-constitution/SKILL.md
+  s_768c87ba8b21e9::t_b194889d66e557 9
+.specify/extensions/opsmill/.specify-dev/agent-commands/claude/speckit-opsmill-qa/SKILL.md
+  s_768c87ba8b21e9::t_4305b7622afb37 1-374
+.agents/skills/speckit-critique-run/SKILL.md
+  s_768c87ba8b21e9::t_b194889d66e557 9-10,31,224
+  s_768c87ba8b21e9::t_4305b7622afb37 8
+.specify/workflows/opsmill-auto/workflow.yml
+  s_768c87ba8b21e9::t_4305b7622afb37 1-50
+.specify/workflows/opsmill-implement/workflow.yml
+  s_768c87ba8b21e9::t_4305b7622afb37 1-130
+.specify/extensions/reconcile/extension.yml
+  s_768c87ba8b21e9::t_a1f02badfc92a2 1-53
+.specify/integration.json
+  s_768c87ba8b21e9::t_b194889d66e557 2
+.specify/integrations/speckit.manifest.json
+  s_768c87ba8b21e9::t_b194889d66e557 3,6-7,9,17-18
+.agents/skills/speckit-git-initialize/SKILL.md
+  s_768c87ba8b21e9::t_b194889d66e557 8-10
+.agents/skills/speckit-implement/SKILL.md
+  s_768c87ba8b21e9::t_b194889d66e557 9
+.specify/scripts/bash/common.sh
+  s_768c87ba8b21e9::t_b194889d66e557 115-118,396-402,646-650,712,725-726,750,769-772,777-778,794,801,829-830,855-856,868-869,935-945
+.specify/extensions/opsmill/.specify-dev/agent-commands/claude/speckit-opsmill-implement-report/SKILL.md
+  s_768c87ba8b21e9::t_4305b7622afb37 1-74
+.specify/extensions/opsmill/.specify-dev/agent-commands/claude/speckit-opsmill-implement-chunk/SKILL.md
+  s_768c87ba8b21e9::t_4305b7622afb37 1-73
+.specify/scripts/bash/setup-plan.sh
+  s_768c87ba8b21e9::t_b194889d66e557 54-61
+.specify/workflows/opsmill-prep/workflow.yml
+  s_768c87ba8b21e9::t_4305b7622afb37 1-219
+.specify/extensions/opsmill/.specify-dev/agent-commands/claude/speckit-opsmill-extract/SKILL.md
+  s_768c87ba8b21e9::t_4305b7622afb37 1-359
+.specify/extensions/opsmill/.specify-dev/agent-commands/claude/speckit-opsmill-summary/SKILL.md
+  s_768c87ba8b21e9::t_4305b7622afb37 1-144
+.agents/skills/speckit-reconcile-run/SKILL.md
+  s_768c87ba8b21e9::t_a1f02badfc92a2 70,127,131,133
+  s_768c87ba8b21e9::t_4305b7622afb37 1-5,9-23,25-26,29,34,36-42,44,47-52,54,56-58,60,62,64,71-74,76,84,86-88,90,92-96,98-104,108-112,114-118,120-126,129,134,142-143,148-149,151-152,154,156-157,162-166,168-174,176-179,188-189,195-199
+  s_768c87ba8b21e9::t_c6c5506eee975b 6-8,24,27-28,30-33,35,43,45-46,53,55,59,61,63,65-69,75,77-83,85,89,91,97,105-107,113,119,128,130,132,135-141,144-147,150,153,155,158-161,167,175,180-187,190-194,200-206
+.specify/extensions/opsmill/.specify-dev/agent-commands/claude/speckit-opsmill-implement-review/SKILL.md
+  s_768c87ba8b21e9::t_4305b7622afb37 1-87
+.specify/.gitignore
+  s_768c87ba8b21e9::t_0974ce32afb0b2 15-17
+.specify/scripts/bash/markdown_sections.py
+  s_768c87ba8b21e9::t_b194889d66e557 1-245
+.agents/skills/speckit-converge/SKILL.md
+  s_768c87ba8b21e9::t_b194889d66e557 8
+.agents/skills/speckit-git-validate/SKILL.md
+  s_768c87ba8b21e9::t_b194889d66e557 8-10
+.agents/skills/speckit-tasks/SKILL.md
+  s_768c87ba8b21e9::t_b194889d66e557 9,72,79,141,204-207
+.agents/skills/speckit-git-remote/SKILL.md
+  s_768c87ba8b21e9::t_b194889d66e557 8-10
+.specify/extensions/opsmill/.specify-dev/agent-commands/claude/speckit-opsmill-implement/SKILL.md
+  s_768c87ba8b21e9::t_4305b7622afb37 1-103
+.specify/extensions/reconcile/CHANGELOG.md
+  s_768c87ba8b21e9::t_a1f02badfc92a2 1-365
+.specify/init-options.json
+  s_768c87ba8b21e9::t_b194889d66e557 8
+.agents/skills/speckit-opsmill-auto/SKILL.md
+  s_768c87ba8b21e9::t_29674111f8e906 1
+.agents/skills/speckit-opsmill-extract/SKILL.md
+  s_768c87ba8b21e9::t_1b704e1d5659a7 1
+.agents/skills/speckit-opsmill-implement-chunk/SKILL.md
+  s_768c87ba8b21e9::t_55ac9a5c748058 1
+.agents/skills/speckit-opsmill-implement-report/SKILL.md
+  s_768c87ba8b21e9::t_aacb85bedb3cfb 1
+.agents/skills/speckit-opsmill-implement-review/SKILL.md
+  s_768c87ba8b21e9::t_133d088021b1a3 1
+.agents/skills/speckit-opsmill-implement/SKILL.md
+  s_768c87ba8b21e9::t_a45cf04e776f60 1
+.agents/skills/speckit-opsmill-prep-align/SKILL.md
+  s_768c87ba8b21e9::t_b0c0496b930d82 1
+.agents/skills/speckit-opsmill-prep-critique/SKILL.md
+  s_768c87ba8b21e9::t_e96b2c9557fbff 1
+.agents/skills/speckit-opsmill-prep-realign/SKILL.md
+  s_768c87ba8b21e9::t_25df10e4a313b4 1
+.agents/skills/speckit-opsmill-prep/SKILL.md
+  s_768c87ba8b21e9::t_c4d46ed2be3d4c 1
+.agents/skills/speckit-opsmill-qa/SKILL.md
+  s_768c87ba8b21e9::t_981056a2252b2a 1
+.agents/skills/speckit-opsmill-retrospect/SKILL.md
+  s_768c87ba8b21e9::t_629840b014efd8 1
+.agents/skills/speckit-opsmill-summary/SKILL.md
+  s_768c87ba8b21e9::t_49fff5708f1c69 1
+.specify/extensions/opsmill/commands/auto.md
+  s_768c87ba8b21e9::t_2b97bcf954c5a4 2,11,15,17,19,21,23-39,41-42,44-46,48,50,52,54,56,58-64,66,68-79,81,83-91,93,95,97-100,102,105-109,111
+.specify/extensions/opsmill/commands/implement-chunk.md
+  s_768c87ba8b21e9::t_2cb7f6b971d29f 1-65
+.specify/extensions/opsmill/commands/implement-report.md
+  s_768c87ba8b21e9::t_4c1a7e7c27fd24 1-66
+.specify/extensions/opsmill/commands/implement-review.md
+  s_768c87ba8b21e9::t_aed7f9501bd11e 1-79
+.specify/extensions/opsmill/commands/implement.md
+  s_768c87ba8b21e9::t_220cf94117ed54 2,11,15,17,19,21,23-25,27,29,31,33,35-37,39,41,43,45,47,49-51,53,55,57,59-63,65,67,69,71-73,75,77,79-82,84,90-91,93,95
+.specify/extensions/opsmill/commands/prep-align.md
+  s_768c87ba8b21e9::t_341b49622b16f3 1-63
+.specify/extensions/opsmill/commands/prep-critique.md
+  s_768c87ba8b21e9::t_dc9db4b6c68c5d 1-58
+.specify/extensions/opsmill/commands/prep-realign.md
+  s_768c87ba8b21e9::t_7ec304998c2974 1-29
+.specify/extensions/opsmill/commands/prep.md
+  s_768c87ba8b21e9::t_d456bc01298194 2,15,17,19,21,24,27,29,31,33-34,36-38,40,42,44,46,48,50-52,54,56,58,60-68,70,72,74,76,78-80,82,84,86-88,90,92,95-98,104-107,111
+.specify/extensions/opsmill/extension.yml
+  s_768c87ba8b21e9::t_6ee0fafb69368c 6,14,34,37-55,58
+.specify/extensions/opsmill/scripts/python/workflow_result.py
+  s_768c87ba8b21e9::t_948ec10f62c425 1-231
+.specify/presets/critique-opsmill/README.md
+  s_768c87ba8b21e9::t_20b118191542df 7
+.specify/presets/critique-opsmill/preset.yml
+  s_768c87ba8b21e9::t_168d0979233271 6,13
+.specify/presets/jira-branch/README.md
+  s_768c87ba8b21e9::t_63a83419e5239d 9
+.specify/presets/jira-branch/preset.yml
+  s_768c87ba8b21e9::t_d886753e620b1c 6,13
+.specify/presets/reconcile-opsmill/LICENSE
+  s_768c87ba8b21e9::t_c3f5ffb622cfb1 1-21
+.specify/presets/reconcile-opsmill/README.md
+  s_768c87ba8b21e9::t_8ce403f920ec19 1-36
+.specify/presets/reconcile-opsmill/commands/speckit.reconcile.run.md
+  s_768c87ba8b21e9::t_0a49b03de17584 1-200
+.specify/presets/reconcile-opsmill/preset.yml
+  s_768c87ba8b21e9::t_5a0657034897b5 1-28
+.specify/presets/taskstoissues-jira/README.md
+  s_768c87ba8b21e9::t_8d55724ba96fd6 1-47
+.specify/presets/taskstoissues-jira/commands/speckit.taskstoissues.md
+  s_768c87ba8b21e9::t_d5d1f6a1671fce 1-190
+.specify/presets/taskstoissues-jira/preset.yml
+  s_768c87ba8b21e9::t_3231bffd66a1aa 1-28
+.specify/presets/taskstoissues-jira/templates/jira.example.yml
+  s_768c87ba8b21e9::t_104afea228a1e0 1-38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9e899bde65286f207a6627edc50b631016fe8344",
+  "prompts": {},
+  "sessions": {
+    "s_768c87ba8b21e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "43b4b1f8-0665-474a-8bac-570ce4b8f6b2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

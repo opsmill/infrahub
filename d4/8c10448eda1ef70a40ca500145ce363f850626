@@ -1,0 +1,38 @@
+backend/infrahub/core/rebase/orchestrator.py
+  s_d3791fa7e348a3::t_8eef8bdfb5cb3b 12,32,85,101,135,139,141-145
+backend/infrahub/workflows/catalogue.py
+  s_d3791fa7e348a3::t_5a06ed2ee21519 302-308,794
+backend/infrahub/core/rebase/rebase_locker.py
+  s_d3791fa7e348a3::t_cc4fa87d6ba778 1-74
+backend/tests/unit/core/rebase/test_orchestrator.py
+  s_d3791fa7e348a3::t_aa34aa8cf6a063 25,286-290,293-299,301-302,312
+backend/infrahub/core/rebase/factory.py
+  s_d3791fa7e348a3::t_2e4e26159bf2eb 17,21,70-116,191,194-202
+backend/tests/component/core/rebase/test_stopped_rebase_scan.py
+  s_d3791fa7e348a3::t_3395aeebe19554 1-325
+backend/infrahub/core/rebase/stopped_rebase_scanner.py
+  s_d3791fa7e348a3::t_d1194ac68dcb12 1-62
+backend/infrahub/core/branch/tasks.py
+  s_d3791fa7e348a3::t_70b84057840c92 60-61,77,230-267
+  s_d3791fa7e348a3::t_d161e92612ca57 268-269
+backend/infrahub/tasks/merge_watcher.py
+  s_d3791fa7e348a3::t_70b84057840c92 3,6,12,16-17,21-27
+backend/infrahub/core/rebase/constants.py
+  s_d3791fa7e348a3::t_d1194ac68dcb12 1-2,14-16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d48c10448eda1ef70a40ca500145ce363f850626",
+  "prompts": {},
+  "sessions": {
+    "s_d3791fa7e348a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3119d2fc-ef51-4c00-8fed-b3bdfc0b0d52",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

@@ -1,0 +1,39 @@
+backend/infrahub/core/schema_change/history_reader.py
+  s_3faa8049e4532d::t_4d6782b3f4e89b 4-5,189-190,192-209,214-215,217-218,220-239,242-253,265-266,270-275,277-278,280-282,287,293-294,299-300,305-306,308-311,314-315,317-326,331-332,334-335,338-347,349-351,354,356-357,360,362-391,542-547,555-557,585-596,614,617-620,756-771,777-785,800-805,808-809,828-833,839-840,862-867,870,881-886,889,918-923,926,947-953,963-964,970-975,982-983,989-994,997-998,1022-1026,1049-1054,1064
+backend/infrahub/core/schema_change/merge_application_repository.py
+  s_3faa8049e4532d::t_fadf8f432a040b 537-545,562-575,1019-1030
+backend/infrahub/graphql/loaders/schema_change.py
+  s_3faa8049e4532d::t_95a95d130ec50b 15,43,47,63-66,82-85,101,132,161,180,199,215,220-230,266,292,295-296,301-304,311-312,320-323,333-336,341-344,352,354,361-364,371-374
+backend/infrahub/graphql/queries/schema_change.py
+  s_3faa8049e4532d::t_a2079ee5cb55f4 77,83,85
+backend/infrahub/graphql/resolvers/schema_change.py
+  s_3faa8049e4532d::t_66347dcf455507 40,44,338,341,343,567-575,578,594-596,608,624-626,743,760-761,771,787-789,810,824-825,832,848-850,856,874-876,903-906,971,988-989,1002,1023-1025
+backend/tests/component/graphql/queries/test_schema_change_before_merge_result.py
+  s_a9b45310cbd496::t_1670cceb412df0 370-473
+backend/tests/helpers/db_query_counter.py
+  s_3faa8049e4532d::t_2100902c74718f 18-22,28-30,47,57-60,64,80-83
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a9d6d254d3b6a63f71df8d2012a9281dabc2b81d",
+  "prompts": {},
+  "sessions": {
+    "s_3faa8049e4532d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2849b-04d7-7ab3-ae84-7c5249c42e9f",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_a9b45310cbd496": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2849f-5299-7441-bd79-03ae585311ac",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

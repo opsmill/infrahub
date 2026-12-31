@@ -1,0 +1,51 @@
+backend/infrahub/core/merge/builder.py
+  s_0f3723c4de5b21::t_2197c68c7a82a1 46,54,56,67,108,111,118,124-132,136-137,148,156,159-160,181-184,186-189,222,257
+backend/tests/component/core/diff/test_coordinator_lock.py
+  s_0f3723c4de5b21::t_2197c68c7a82a1 25,121
+backend/tests/unit/core/merge/test_schema_gate.py
+  s_0f3723c4de5b21::t_ca214e76a2fdb8 231,240,499,519
+  s_0f3723c4de5b21::t_2197c68c7a82a1 15-16,30,80,110,232-236,239,439,491-498,500-518,520-529,594,623,647,689,834-839,855,865,1023,1068
+backend/tests/unit/core/merge/helpers.py
+  s_0f3723c4de5b21::t_2197c68c7a82a1 15,65,202,204,328-354
+  s_0f3723c4de5b21::t_5cb95680b6a12b 355-356
+backend/infrahub/core/merge/conflict_gate.py
+  s_0f3723c4de5b21::t_2197c68c7a82a1 16,27,35,38,49,60,65
+backend/tests/unit/core/merge/test_schema_step_applier.py
+  s_0f3723c4de5b21::t_2197c68c7a82a1 288
+backend/infrahub/core/merge/operation_branches.py
+  s_0f3723c4de5b21::t_5f7f8e9289d9ac 1-38
+backend/tests/unit/core/merge/test_builder.py
+  s_0f3723c4de5b21::t_628aece1bfe37a 8
+  s_0f3723c4de5b21::t_5f7f8e9289d9ac 1-7,9-22
+backend/infrahub/core/merge/schema_gate.py
+  s_0f3723c4de5b21::t_2197c68c7a82a1 4,6,13,28,31,48,53-54,60,72,92-112,120,123-124,128,131-132,151-154,159-164,170,174-178,181-183,190-200,209-212,214-242,246-255,261-262,268-279,283,286-288,305
+backend/tests/component/core/merge/helpers.py
+  s_0f3723c4de5b21::t_2197c68c7a82a1 21,370-372,374,391
+backend/tests/unit/core/merge/test_conflict_gate.py
+  s_0f3723c4de5b21::t_2197c68c7a82a1 47,65,74,86,108
+backend/infrahub/core/merge/gate_validation_recorder.py
+  s_0f3723c4de5b21::t_5f7f8e9289d9ac 1-63
+backend/tests/unit/core/merge/test_operation_branches.py
+  s_0f3723c4de5b21::t_5f7f8e9289d9ac 1-45
+backend/tests/unit/core/merge/test_gate_validation_recorder.py
+  s_0f3723c4de5b21::t_2197c68c7a82a1 1-40
+backend/tests/component/core/merge/test_orchestrator.py
+  s_0f3723c4de5b21::t_0007d8007714c6 32,87,97,1498-1537
+  s_0f3723c4de5b21::t_e52be0fdb5d4d4 1538
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "96145ac21d61d5ffdc349079306d3819ca0bd2e1",
+  "prompts": {},
+  "sessions": {
+    "s_0f3723c4de5b21": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b8b5220e-1667-4001-8682-74dfab2518e1",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

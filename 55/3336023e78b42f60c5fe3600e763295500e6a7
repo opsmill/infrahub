@@ -1,0 +1,43 @@
+dev/specs/ifc-2167-placeholder-automations/benchmark-data/benchmark.py
+  s_be170d5f4932ac::t_53fae02ab8dccd 1-68
+dev/specs/ifc-2167-placeholder-automations/benchmark-data/commit_benchmark.py
+  s_be170d5f4932ac::t_ea0e3206d2aa7c 1-60
+dev/specs/ifc-2167-placeholder-automations/benchmark-data/committed-writes.jsonl
+  s_be170d5f4932ac::t_ef3ba9ccf3895d 1-200
+dev/specs/ifc-2167-placeholder-automations/benchmark-data/results.jsonl
+  s_be170d5f4932ac::t_e31e4e0d9da52c 1-24
+dev/specs/ifc-2167-placeholder-automations/contracts/fingerprint-store.md
+  s_be170d5f4932ac::t_6424da512f8602 1-49
+dev/specs/ifc-2167-placeholder-automations/contracts/recompute-decision.md
+  s_be170d5f4932ac::t_b57d5d3cf2078c 1-56
+dev/specs/ifc-2167-placeholder-automations/data-model.md
+  s_be170d5f4932ac::t_20a5e962f7e356 1-71
+dev/specs/ifc-2167-placeholder-automations/performance.md
+  s_be170d5f4932ac::t_a2ad0342fdc617 1-52
+dev/specs/ifc-2167-placeholder-automations/plan.md
+  s_be170d5f4932ac::t_fa0d956f492a4d 1-164
+dev/specs/ifc-2167-placeholder-automations/quickstart.md
+  s_be170d5f4932ac::t_66958ee98e1fe9 1-79
+dev/specs/ifc-2167-placeholder-automations/research.md
+  s_be170d5f4932ac::t_eda809adbe37b8 1-103
+dev/specs/ifc-2167-placeholder-automations/spec.md
+  s_be170d5f4932ac::t_d98396738ea14d 1-150
+dev/specs/ifc-2167-placeholder-automations/tasks.md
+  s_be170d5f4932ac::t_ceefb645b18e80 1-197
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "553336023e78b42f60c5fe3600e763295500e6a7",
+  "prompts": {},
+  "sessions": {
+    "s_be170d5f4932ac": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a275b7-f9db-7f40-a568-4eb72b6c6939",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

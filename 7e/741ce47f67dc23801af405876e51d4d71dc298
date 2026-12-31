@@ -1,0 +1,19 @@
+backend/infrahub/core/schema_change/history_reader.py
+  s_64fa10795cde2f::t_f98ccfef1b0840 216,244,250-258,260,317-318,320,327,330,371,599-608,625,628,632
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7e741ce47f67dc23801af405876e51d4d71dc298",
+  "prompts": {},
+  "sessions": {
+    "s_64fa10795cde2f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28c59-c07c-7672-9b84-ab1798c0c1bc",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

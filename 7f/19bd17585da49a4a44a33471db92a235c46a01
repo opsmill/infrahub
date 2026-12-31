@@ -1,0 +1,19 @@
+dev/knowledge/backend/permissions.md
+  s_e2d159fc42c81e::t_0558459f014e3c 232-233
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7f19bd17585da49a4a44a33471db92a235c46a01",
+  "prompts": {},
+  "sessions": {
+    "s_e2d159fc42c81e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4bababcb-6634-45c7-8639-e68dce866a0b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": null
+    }
+  }
+}

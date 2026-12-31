@@ -1,0 +1,157 @@
+.github/workflows/trivy.yml
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 20
+AGENTS.md
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 13,15-17,120-125,154,156-158
+docs/docs/git-integration/multi-environment.mdx
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 5-6,8,10,12-14,25,27,29,31,33-37,39,41,43-47,49-53,55-56,58,60,62,64,66,68,70-76,78,80,82-84,86,88,92-120,122,124-128,130,132,136-140
+backend/tests/unit/api/test_route_dependencies.py
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 1-87
+frontend/app/src/entities/nodes/object/ui/node-label.tsx
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 12-13,17-31,41-51
+  s_dc8a0f8ba6567c::t_489dc84aea7f8d 52-53
+dev/README.md
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 52,125-127
+  s_dc8a0f8ba6567c::t_2f84041d160e26 128
+python_testcontainers/infrahub_testcontainers/container.py
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 14
+.agents/skills/pre-ci/SKILL.md
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 255-258
+backend/infrahub/workers/infrahub_async.py
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 6,53,130,214-228,258
+frontend/app/src/entities/nodes/object/ui/node-label.test.tsx
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 8,12,32-55,60,77-125
+  s_dc8a0f8ba6567c::t_74985411215f2e 126
+backend/tests/unit/workers/test_infrahub_async.py
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 8,12,57-60,62-81,87-94
+  s_dc8a0f8ba6567c::t_2b9bc2626bd417 95-96
+frontend/app/src/shared/components/editor/csv-table.tsx
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 7-9,11-28,30-72,75,81
+frontend/app/src/entities/events/ui/node-events/node-event-title.tsx
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 7,38,44
+backend/infrahub/workers/suspension.py
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 1-36
+docs/docs/objects/convert-object-kind.mdx
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 93
+frontend/app/src/entities/events/ui/event-account-label.tsx
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 1-11
+frontend/app/src/entities/events/ui/standard-events/standard-event-title.tsx
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 7,34,38
+python_testcontainers/pyproject.toml
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 4,26,45,61
+backend/infrahub/prefect_server/database_version.py
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 3,13
+frontend/app/src/shared/components/editor/csv-table.test.ts
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 1-219
+docs/docs/git-integration/promote-between-environments.mdx
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 5-6,8,10,12-13,15,17,19-239,252,254,256,258-263,265,267,269,273,275,277,281-286,302-306,310-313
+.github/workflows/ci.yml
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 13
+frontend/app/src/entities/events/ui/event-details.tsx
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 13,15,101-102,137,152,171,193,215
+docs/docs/deploy-manage/install-configure/production-deployment/overview.mdx
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 155,159,163,168
+  s_dc8a0f8ba6567c::t_8f38aa611197c6 169
+backend/tests/unit/workers/test_suspension.py
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 1-38
+frontend/app/src/shared/components/ui/id.tsx
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 33
+dev/guidelines/backend/supported-python-versions.md
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 1-87
+docker-compose.yml
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 300,333,379
+dev/guidelines/backend/typing.md
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 16
+dev/knowledge/backend/task-workers.md
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 114-150,153-155
+frontend/app/src/entities/events/ui/artifact-events/artifact-event-title.tsx
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 11,59,65
+backend/infrahub/api/query.py
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 15,154,183
+dev/guides/running-a-released-version.md
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 1-88
+frontend/app/src/entities/events/ui/account-events/account-logged-out-event-title.tsx
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 7
+backend/tests/integration/workers/test_submission_window.py
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 106-107
+frontend/app/src/entities/nodes/object/api/get-display-label-from-api.ts
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 17-18
+frontend/app/src/shared/components/data-viewer/data-viewer.test.tsx
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 27-43
+frontend/app/src/entities/events/ui/node-details-events.tsx
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 61-63
+python_testcontainers/infrahub_testcontainers/performance_test.py
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 7-8,66,95,180
+backend/infrahub/workers/submission.py
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 12-13
+frontend/app/src/entities/events/ui/branch-events/branch-event-title.tsx
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 12,52,58
+frontend/app/src/entities/events/ui/group-events/group-event-title.tsx
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 7,25,64,94,100
+frontend/app/src/entities/events/ui/account-events/account-logged-in-event-title.tsx
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 13
+docs/docs/media/promotion-read-only.svg
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 1-180
+backend/infrahub/redis_connection.py
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 161
+python_testcontainers/infrahub_testcontainers/models.py
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 3,32
+backend/infrahub/graphql/api/dependencies.py
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 44-48
+dev/guidelines/backend/python.md
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 408,414-416
+backend/infrahub/prefect_server/events.py
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 3,14,16
+frontend/app/src/entities/events/ui/account-events/account-event-layout.tsx
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 3,7,11-15,20
+docs/docs/git-integration/develop-changes.mdx
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 5,7,9-10,12,14,16,18,20-22,24,26,28-32,47,50,59-60,67,69,71,73,75,77,79-80,82,84,86,88,90,92-93,95-97,99-102,105,109,114-118,120-122,124,128,130,132-142,146-149
+docs/docs/media/promotion-read-write.svg
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 1-139
+docs/docs/release-notes/infrahub/release-1_12_6.mdx
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 1-65
+schema/openapi.json
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 3275
+frontend/app/src/entities/nodes/object/ui/queries/get-display-label.query.ts
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 10,41-53,74,81
+backend/tests/integration/workers/test_infrahubasync.py
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 2-5,11,14-18,32-56,152-173
+  s_dc8a0f8ba6567c::t_95061ce905439c 174
+docs/docs/development-resources/testcontainers.mdx
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 20
+backend/tests/helpers/utils.py
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 82
+frontend/app/src/entities/events/ui/proposed-change-events/proposed-change-event-title.tsx
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 3,37,42,56,67
+CHANGELOG.md
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 14-58
+pyproject.toml
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 27,30-31,41
+frontend/app/src/entities/events/ui/event-details.test.tsx
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 1-86
+backend/AGENTS.md
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 119
+backend/tests/component/services/adapters/redis/test_lock_shared.py
+  s_dc8a0f8ba6567c::t_082a8f5aa60132 37
+frontend/app/src/shared/api/rest/types.generated.ts
+  s_dc8a0f8ba6567c::t_4e9d8a308169a8 817-820
+python_testcontainers/uv.lock
+  s_dc8a0f8ba6567c::t_58967e4db8503f 2-3,6,344,348-349,355,357,504,556,631-632,680,687,725,727,1015,1020,1022,1114,1497,1503,1505,1698,1701-1804
+uv.lock
+  s_dc8a0f8ba6567c::t_196789a6b5888e 3,5-7,115,125,127,129,966,970,977,979,1486,1502-1503,1514,2453,2492-2493,2570-2615,2720,2731,2766,2780,2782,2787,2793,2795,3140,3157,3159,3304,3312,3314,3383,3388,3390,3462,3464,3466,3865,3870,3872,4119,4121,4123,4301-4317
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3fe0bf4d12c0f38094a4ba7532447897e6bd0c57",
+  "prompts": {},
+  "sessions": {
+    "s_dc8a0f8ba6567c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ced26ae7-489b-441f-9b9e-b4a5c286e551",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

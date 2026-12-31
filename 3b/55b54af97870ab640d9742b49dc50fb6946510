@@ -1,0 +1,25 @@
+backend/infrahub/core/rebase/orchestrator.py
+  s_d3791fa7e348a3::t_d9c465b489c77f 41-48
+backend/tests/component/graphql/mutations/test_branch.py
+  s_d3791fa7e348a3::t_45429f723bd139 1,10,22-23,29,33,559-722
+  s_d3791fa7e348a3::t_dbc084550b4baa 723-724
+backend/infrahub/graphql/mutations/branch.py
+  s_d3791fa7e348a3::t_c2a91fd9a7cd68 201
+  s_d3791fa7e348a3::t_d9c465b489c77f 18-19,21-22,202-209,312-320
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3b55b54af97870ab640d9742b49dc50fb6946510",
+  "prompts": {},
+  "sessions": {
+    "s_d3791fa7e348a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3119d2fc-ef51-4c00-8fed-b3bdfc0b0d52",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

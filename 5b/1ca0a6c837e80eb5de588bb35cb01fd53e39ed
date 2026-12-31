@@ -1,0 +1,23 @@
+backend/tests/component/core/rebase/test_scope_resolver.py
+  s_f95921530b966b::t_127fb818a7fddb 14,18,20,47-49,62-68,70,106,112,114-116,118-123,132-134,142,150-152,154-160,163
+backend/infrahub/core/merge/schema_step_applier.py
+  s_f95921530b966b::t_f9631803dc1c50 17,92
+backend/infrahub/core/rebase/scope_resolver.py
+  s_f95921530b966b::t_b93beb9822838f 1-35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5b1ca0a6c837e80eb5de588bb35cb01fd53e39ed",
+  "prompts": {},
+  "sessions": {
+    "s_f95921530b966b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "124843bf-5dcc-4dd0-ab4c-b1b83a7d2cef",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

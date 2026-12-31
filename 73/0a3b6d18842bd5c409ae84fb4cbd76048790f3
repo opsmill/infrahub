@@ -1,0 +1,32 @@
+backend/infrahub/core/recompute/dispatch.py
+  s_1bdebc09672c52::t_7cdde11b9250b5 82
+  s_990ac67bff3cd9::t_76b57bf1a8214d 5,8-9,17,22-23,31-81,83,98,102,118-119,129-133,154-155
+backend/tests/component/merge_recompute_coalescing/test_bulk_recompute_writer.py
+  s_1bdebc09672c52::t_a4d7c971a16301 5,10,14,16,26,33,40,57,84,98,609-730
+changelog/+computed-attribute-chain-stale-after-merge.fixed.md
+  s_1bdebc09672c52::t_8e13629974df3a 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "730a3b6d18842bd5c409ae84fb4cbd76048790f3",
+  "prompts": {},
+  "sessions": {
+    "s_1bdebc09672c52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "742c928b-642f-4bc0-b3ff-f66ace531271",
+        "model": "unknown"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    },
+    "s_990ac67bff3cd9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "58094c86-0ecf-45f8-9546-2ac64a4bc827",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

@@ -1,0 +1,40 @@
+dev/knowledge/backend/database-indexes.md
+  s_d3791fa7e348a3::t_672bfba3ee7e0b 57
+dev/knowledge/backend/branch-status.md
+  s_d3791fa7e348a3::t_cc25cc4eeb7abb 14,33-91,93-98,102-117,196-197
+  s_d3791fa7e348a3::t_a063d249e53f03 92,99-101
+dev/knowledge/backend/merge-schema-checks.md
+  s_d3791fa7e348a3::t_6895c641b82ee3 75-77
+dev/knowledge/backend/ownership.md
+  s_d3791fa7e348a3::t_672bfba3ee7e0b 496
+dev/knowledge/backend/merge-failure-recovery.md
+  s_d3791fa7e348a3::t_dabc1f42305e78 28-29,264
+dev/knowledge/backend/async-tasks.md
+  s_d3791fa7e348a3::t_dabc1f42305e78 239-240,444,447-451
+dev/knowledge/backend/schema-changes.md
+  s_d3791fa7e348a3::t_672bfba3ee7e0b 231-239
+  s_d3791fa7e348a3::t_596d04930db971 257-258
+  s_d3791fa7e348a3::t_6895c641b82ee3 256
+dev/knowledge/backend/database-schema.md
+  s_d3791fa7e348a3::t_1198ae6eeaef2b 141-147
+dev/knowledge/backend/git-integration.md
+  s_d3791fa7e348a3::t_672bfba3ee7e0b 287-289
+backend/AGENTS.md
+  s_d3791fa7e348a3::t_596d04930db971 163
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c0d6c6827826f3bd0812b8ce911a40bb1f51327b",
+  "prompts": {},
+  "sessions": {
+    "s_d3791fa7e348a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3119d2fc-ef51-4c00-8fed-b3bdfc0b0d52",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

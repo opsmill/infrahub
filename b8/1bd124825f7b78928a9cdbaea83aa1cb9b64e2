@@ -1,0 +1,23 @@
+backend/infrahub/graphql/types/schema_change.py
+  s_5835a37a87d0ae::t_6ecba4c48c1727 126-129,132-133,136-137,705
+frontend/app/src/shared/api/graphql/generated/types.ts
+  s_5835a37a87d0ae::t_16b8cd26a3db10 18725,18749,18756,40719,40722,40724
+schema/schema.graphql
+  s_5835a37a87d0ae::t_95aad8d83d15f1 9701,29187,29192,29195-29197
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b81bd124825f7b78928a9cdbaea83aa1cb9b64e2",
+  "prompts": {},
+  "sessions": {
+    "s_5835a37a87d0ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "680d47fe-c34f-41d9-b730-3185e290ec5a",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

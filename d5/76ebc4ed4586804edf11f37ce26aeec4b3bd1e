@@ -1,0 +1,25 @@
+backend/infrahub/core/schema_change/enums.py
+  s_52d51c3620e8a6::t_5d61fd15d06991 68-70
+backend/infrahub/graphql/loaders/schema_change.py
+  s_52d51c3620e8a6::t_9d4e30617dfdde 239-245,267,283,292,300,303,319,327,335-338
+backend/infrahub/graphql/resolvers/schema_change.py
+  s_52d51c3620e8a6::t_a85a35a39dd279 23,309,311-313,322-325,342,344-345,599-600,617-618,620-621,873-878
+backend/infrahub/graphql/types/schema_change.py
+  s_52d51c3620e8a6::t_260f9d7108a73f 24-28,62,168-171,183-186,662-671,780-784,815-817,849-866
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d576ebc4ed4586804edf11f37ce26aeec4b3bd1e",
+  "prompts": {},
+  "sessions": {
+    "s_52d51c3620e8a6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1530a281-a02e-48eb-8674-498709893864",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

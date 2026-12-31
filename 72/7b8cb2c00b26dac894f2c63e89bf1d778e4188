@@ -1,0 +1,27 @@
+backend/tests/component/core/test_node_manager_delete.py
+  s_42c039b6e7778e::t_10249cb8a0de74 811-813,847-851
+backend/tests/component/graphql/ordering/test_validator_checks_order.py
+  s_42c039b6e7778e::t_c626f184ccdc36 43,87-89,117-118,120,126,128,156,255,281,292-295
+backend/tests/integration_docker/test_telemetry_usage_counts.py
+  s_42c039b6e7778e::t_061b11873bb554 110
+backend/tests/unit/core/schema/fixtures/processed_internal_and_core_schema.json
+  s_42c039b6e7778e::t_9417f9ff11201d 9,19,29,96-99
+backend/tests/unit/telemetry/test_task_manager.py
+  s_42c039b6e7778e::t_9258ed21ba23f4 205,214,225
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "727b8cb2c00b26dac894f2c63e89bf1d778e4188",
+  "prompts": {},
+  "sessions": {
+    "s_42c039b6e7778e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28328-d329-7c73-8c14-7192b8de587d",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

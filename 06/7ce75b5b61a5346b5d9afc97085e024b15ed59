@@ -1,0 +1,47 @@
+docs/docs/branches/rebase.mdx
+  s_d3791fa7e348a3::t_01ac54030db004 113,126
+backend/tests/component/graphql/mutations/test_branch.py
+  s_d3791fa7e348a3::t_c7f439c44acb2d 725-752
+backend/tests/component/graphql/mutations/test_proposed_change.py
+  s_d3791fa7e348a3::t_c7f439c44acb2d 32,34,1061,1067-1079,1081-1090
+  s_d3791fa7e348a3::t_4237e1206d40e5 1045-1060,1080
+  s_d3791fa7e348a3::t_66dcb44b397d5b 1062-1066
+  s_d3791fa7e348a3::t_8c01fafdfaa1c2 1091-1092
+dev/knowledge/backend/branch-status.md
+  s_d3791fa7e348a3::t_01ac54030db004 21,97,219
+  s_d3791fa7e348a3::t_66dcb44b397d5b 90-91
+  s_d3791fa7e348a3::t_60f86d46e0b039 92-95
+  s_d3791fa7e348a3::t_f6428132cb84b8 89
+backend/infrahub/core/rebase/orchestrator.py
+  s_d3791fa7e348a3::t_c6ee0593d544b7 49-56
+backend/tests/component/core/merge/test_merge_of_a_branch_whose_rebase_has_not_ended.py
+  s_d3791fa7e348a3::t_cf63089bf72a61 1-156
+backend/infrahub/graphql/mutations/branch.py
+  s_d3791fa7e348a3::t_4a78721d9f2bd7 19-23
+  s_d3791fa7e348a3::t_c6ee0593d544b7 436-437
+backend/infrahub/graphql/mutations/proposed_change.py
+  s_d3791fa7e348a3::t_4a78721d9f2bd7 23
+  s_d3791fa7e348a3::t_c6ee0593d544b7 205-206
+  s_d3791fa7e348a3::t_f6428132cb84b8 554-556
+backend/infrahub/core/branch/tasks.py
+  s_d3791fa7e348a3::t_c6ee0593d544b7 62,79,465-466,491-492
+  s_d3791fa7e348a3::t_d719952b031dd8 490
+changelog/+rebase-blocks-its-branch.changed.md
+  s_d3791fa7e348a3::t_01ac54030db004 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "067ce75b5b61a5346b5d9afc97085e024b15ed59",
+  "prompts": {},
+  "sessions": {
+    "s_d3791fa7e348a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3119d2fc-ef51-4c00-8fed-b3bdfc0b0d52",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

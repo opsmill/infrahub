@@ -1,0 +1,39 @@
+backend/tests/component/git/test_import_schema_warnings.py
+  s_175f2a944dde1b::t_1a9fd746613856 49
+backend/tests/component/git/test_import_schema_staged_change.py
+  s_175f2a944dde1b::t_3275d5cb644f80 8,29-30,100-101
+  s_175f2a944dde1b::t_1a9fd746613856 15,57
+backend/tests/component/git/conftest.py
+  s_175f2a944dde1b::t_8647dfbd16d929 35-39
+  s_175f2a944dde1b::t_4397bb9474eef3 34
+backend/tests/functional/schema_change/test_staged_schema_change.py
+  s_175f2a944dde1b::t_5064035cbfff1e 37,1036,1046,1048-1050,1122-1126
+  s_175f2a944dde1b::t_b53428c71a38c2 47
+backend/tests/functional/schema_change/shared.py
+  s_175f2a944dde1b::t_f8a4c01a6570ab 12,14-16,34,39-40,404-431,435-447
+  s_175f2a944dde1b::t_af2862e797da22 448
+backend/tests/component/git/test_import_failure_logs.py
+  s_175f2a944dde1b::t_74b43e1b886874 18
+  s_175f2a944dde1b::t_1a9fd746613856 288
+backend/tests/functional/schema_change/test_schema_change_history.py
+  s_175f2a944dde1b::t_c582289210a1cd 36,44,650,652
+backend/tests/unit/core/schema_change/staging/test_staged_applier.py
+  s_175f2a944dde1b::t_020b065e42321d 496,515-530
+  s_175f2a944dde1b::t_6c6f964adadbdd 531-532
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "768b0aa317befe6f3f7edc6538f812d2182f1f4a",
+  "prompts": {},
+  "sessions": {
+    "s_175f2a944dde1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cfd7227e-12cf-4f14-80ed-818545506690",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

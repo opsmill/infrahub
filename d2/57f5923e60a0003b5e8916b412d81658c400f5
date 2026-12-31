@@ -1,0 +1,26 @@
+backend/infrahub/core/rebase/rollback_parts.py
+  s_d3791fa7e348a3::t_25691894dbc9a2 1-65
+backend/tests/helpers/branch_edges.py
+  s_d3791fa7e348a3::t_f738fff10e3cac 1-45
+backend/tests/component/core/rebase/test_rollback_parts.py
+  s_d3791fa7e348a3::t_d5aa15f3e25f08 1-97,99-151
+  s_d3791fa7e348a3::t_30a2fddfb55c7c 98
+backend/tests/component/core/rebase/test_graph_rebaser.py
+  s_d3791fa7e348a3::t_3ce57c0d8b80a7 17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d257f5923e60a0003b5e8916b412d81658c400f5",
+  "prompts": {},
+  "sessions": {
+    "s_d3791fa7e348a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3119d2fc-ef51-4c00-8fed-b3bdfc0b0d52",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

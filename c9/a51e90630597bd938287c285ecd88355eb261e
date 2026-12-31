@@ -1,0 +1,31 @@
+dev/specs/ifc-3692-replay-migrations-on-rebase/data-model.md
+  s_d3791fa7e348a3::t_56fe6c668ee8f2 94-98,105,113,136-138,168,170,172-174
+dev/specs/ifc-3692-replay-migrations-on-rebase/plan.md
+  s_d3791fa7e348a3::t_2a80a0677ba54c 34-35,53-57,65-66,72,121-122,133-136,142,185,208-211,237,239-246,255-257,261,265,294,296-297,317-323,334-335,388-390,400-420,425-440,442,454-456,472-473,491-492,585
+dev/specs/ifc-3692-replay-migrations-on-rebase/quickstart.md
+  s_d3791fa7e348a3::t_b1a666c27a5bc1 75-77,153-155,157,163,165-167,223-226
+dev/specs/ifc-3692-replay-migrations-on-rebase/research.md
+  s_d3791fa7e348a3::t_6a28895fe520c5 26,198-199,305-307,311-312,356-359,364,368,370-377,379,406-412,605,607-608,611-624,732-733,743-747,816-817
+dev/specs/ifc-3692-replay-migrations-on-rebase/spec.md
+  s_d3791fa7e348a3::t_261c51eb5901bc 424-428,430-434,441-442,474-475,512-513,826-827,835
+dev/specs/ifc-3692-replay-migrations-on-rebase/contracts/internal-interfaces.md
+  s_d3791fa7e348a3::t_e7a723489b019f 285-287,301-302,306,312,359,362-426,432,439,441-444,451-453,455,468-469,473,476-481,484-500,505,509-511,518-524,537-544,548-550,556-558,560,563-572
+dev/specs/ifc-3692-replay-migrations-on-rebase/tasks.md
+  s_d3791fa7e348a3::t_1569a02cef1d50 15-22,35-36,79-80,82-89,105-109,385-394,422,431-432,435-436,438,470,472,478-479,491-493,495-498,501,504,507-508,514-515,517,522,531-537,539,542,553,555,592,594-595,604,670,683-686,689,691-693,699,734,814,819,836-837,841,945-947,955
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c9a51e90630597bd938287c285ecd88355eb261e",
+  "prompts": {},
+  "sessions": {
+    "s_d3791fa7e348a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3119d2fc-ef51-4c00-8fed-b3bdfc0b0d52",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

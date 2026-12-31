@@ -1,0 +1,21 @@
+backend/infrahub/permissions/change_check/interface.py
+  s_a5da51e82dfd52::t_2faf841ee3f936 100-103
+backend/infrahub/permissions/manager.py
+  s_a5da51e82dfd52::t_2faf841ee3f936 135-137,167-169
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "31f31b33ef3f0dbfe230748ef3a5a126af8fc8bb",
+  "prompts": {},
+  "sessions": {
+    "s_a5da51e82dfd52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "33a9e35a-c7b1-430a-bb75-0ed2321cb84e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

@@ -1,0 +1,158 @@
+schema/openapi.json
+  s_d3791fa7e348a3::t_cf914d2b62df7d 7361
+dev/knowledge/backend/ownership.md
+  s_d3791fa7e348a3::t_672bfba3ee7e0b 501
+docs/docs/branches/rebase.mdx
+  s_d3791fa7e348a3::t_74f2cf6f6fa1b0 71,126,137
+  s_d3791fa7e348a3::t_d2c8f6c61a2682 119,122
+  s_d3791fa7e348a3::t_0e6539bd0735b5 67,123
+  s_d3791fa7e348a3::t_3569ee9cbf8b5f 61,63-66,68-69,78-82,88-90,94-95,99-100,102-103,106-109,111-112,114-118,120-121,125,136
+  s_d3791fa7e348a3::t_0800af25c58c49 110
+  s_d3791fa7e348a3::t_effca9435c241d 138
+  s_d3791fa7e348a3::t_01ac54030db004 113
+  s_d3791fa7e348a3::t_1ccd238ea1c740 124
+  s_d3791fa7e348a3::t_e04c7fcc993b76 139-140
+  s_d3791fa7e348a3::t_b8ca3844829624 70,127
+dev/knowledge/backend/schema-change-apply.md
+  s_d3791fa7e348a3::t_5cab07c2a494f1 150
+  s_d3791fa7e348a3::t_b69aa79a911047 151-154
+  s_d3791fa7e348a3::t_9f52cb53ef0c96 161-163
+  s_d3791fa7e348a3::t_ec2b233946373e 165-168
+  s_d3791fa7e348a3::t_a1418535fc6379 111-112
+  s_d3791fa7e348a3::t_e04c7fcc993b76 110,113-119,124-126,155-160,164,169-170,249-252
+backend/AGENTS.md
+  s_d3791fa7e348a3::t_596d04930db971 165
+dev/knowledge/backend/git-integration.md
+  s_d3791fa7e348a3::t_672bfba3ee7e0b 287-289
+docs/docs/schema/stage-a-schema-change.mdx
+  s_d3791fa7e348a3::t_e04c7fcc993b76 465-466,469,537,541-543
+  s_d3791fa7e348a3::t_d0bbc73e6dd807 544
+docs/docs/branches/parallel-branches.mdx
+  s_d3791fa7e348a3::t_74f2cf6f6fa1b0 79
+dev/knowledge/backend/diff-conflicts.md
+  s_d3791fa7e348a3::t_c1e85119a2accf 29-30
+  s_d3791fa7e348a3::t_710879ddc391cf 24-28
+dev/knowledge/backend/schema-changes.md
+  s_d3791fa7e348a3::t_6895c641b82ee3 256
+  s_d3791fa7e348a3::t_672bfba3ee7e0b 231-239
+  s_d3791fa7e348a3::t_596d04930db971 257-258
+dev/knowledge/backend/merge-failure-recovery.md
+  s_d3791fa7e348a3::t_d2c8f6c61a2682 264
+  s_d3791fa7e348a3::t_dabc1f42305e78 28-29
+dev/knowledge/backend/database-indexes.md
+  s_d3791fa7e348a3::t_672bfba3ee7e0b 57
+changelog/+apply-staged-schema-change.added.md
+  s_d3791fa7e348a3::t_9195a7f0d0af25 1
+dev/knowledge/backend/schema-change-merge.md
+  s_d3791fa7e348a3::t_ce6a883a423977 429-431
+  s_d3791fa7e348a3::t_fdd18b4187cced 428
+dev/knowledge/backend/database-schema.md
+  s_d3791fa7e348a3::t_1198ae6eeaef2b 141,143-147
+  s_d3791fa7e348a3::t_c43a7a54f2bf59 142
+docs/docs/branches/delete.mdx
+  s_d3791fa7e348a3::t_0e6539bd0735b5 14
+dev/knowledge/backend/branch-status.md
+  s_d3791fa7e348a3::t_a063d249e53f03 206
+  s_d3791fa7e348a3::t_ef947749a1357e 107-112
+  s_d3791fa7e348a3::t_b8be9cc1b46e4a 283-286,288-290,293-294
+  s_d3791fa7e348a3::t_c8bc5ba7efd8cf 223-228,232-236,239-241,252-254
+  s_d3791fa7e348a3::t_f6428132cb84b8 168
+  s_d3791fa7e348a3::t_11310fcccef658 196
+  s_d3791fa7e348a3::t_397589cc70bbeb 117-119,262-263
+  s_d3791fa7e348a3::t_f8c09de4a7e7a0 242-244
+  s_d3791fa7e348a3::t_617a3f8a072980 258,271-273
+  s_d3791fa7e348a3::t_cc25cc4eeb7abb 14,33-37,41-47,52-55,98-102,129-132,134-136,143-147,178-180,184,186,205,207,274-282,287,291-292,374
+  s_d3791fa7e348a3::t_ce5de8cce8500b 177
+  s_d3791fa7e348a3::t_a01853fbef2c8a 48-51,72-82,197-200
+  s_d3791fa7e348a3::t_b100dbf04a3c0f 192-195
+  s_d3791fa7e348a3::t_60f86d46e0b039 171-174
+  s_d3791fa7e348a3::t_0800af25c58c49 38-40,137-142,176
+  s_d3791fa7e348a3::t_826ed205dc3040 127-128,181-183
+  s_d3791fa7e348a3::t_5bb8d82001fcb5 237-238
+  s_d3791fa7e348a3::t_66dcb44b397d5b 169-170
+  s_d3791fa7e348a3::t_f4514b99d7b5a1 249-251
+  s_d3791fa7e348a3::t_2b8cd21a216930 83-91
+  s_d3791fa7e348a3::t_89483058783b30 56-59,62,66-68
+  s_d3791fa7e348a3::t_01ac54030db004 21,372
+  s_d3791fa7e348a3::t_bbad9a8c5b492c 229-231,245-248
+  s_d3791fa7e348a3::t_22f97de9031dc5 60-61
+  s_d3791fa7e348a3::t_e04c7fcc993b76 114-116,120-125,375
+  s_d3791fa7e348a3::t_1ccd238ea1c740 64-65,69-71,92-97
+  s_d3791fa7e348a3::t_0e055d00168016 103-105,155-161,164-167
+  s_d3791fa7e348a3::t_ec2b233946373e 220-222,255-257,259-261,264-270
+  s_d3791fa7e348a3::t_ccabfc4bfec455 151-154
+  s_d3791fa7e348a3::t_fdd18b4187cced 185,187-191,201-204
+  s_d3791fa7e348a3::t_4d063b253643f6 295
+  s_d3791fa7e348a3::t_3d436b6cb196d3 63,133,148-150,162-163,208-219
+  s_d3791fa7e348a3::t_a3ccac811491a8 106
+  s_d3791fa7e348a3::t_cd6d79e54fed59 113
+  s_d3791fa7e348a3::t_e8e49be25ea319 126
+  s_d3791fa7e348a3::t_7a639f0d20fdab 175
+dev/knowledge/backend/async-tasks.md
+  s_d3791fa7e348a3::t_d2c8f6c61a2682 239
+  s_d3791fa7e348a3::t_dabc1f42305e78 240,449-451,454
+  s_d3791fa7e348a3::t_ec2b233946373e 444,452
+  s_d3791fa7e348a3::t_c8bc5ba7efd8cf 453,456-459,462-463,466-467
+  s_d3791fa7e348a3::t_5bb8d82001fcb5 443,460-461
+  s_d3791fa7e348a3::t_617a3f8a072980 445-446
+  s_d3791fa7e348a3::t_65dd5f0711f758 455
+docs/docs/deploy-manage/maintain-upgrade/upgrade/overview.mdx
+  s_d3791fa7e348a3::t_bbad9a8c5b492c 111,138
+  s_d3791fa7e348a3::t_fb2ae0eb7d205b 122-124,135,137
+  s_d3791fa7e348a3::t_effca9435c241d 129
+  s_d3791fa7e348a3::t_74f2cf6f6fa1b0 114,118,128,140-147
+  s_d3791fa7e348a3::t_0914f7ebd7e630 120
+  s_d3791fa7e348a3::t_54fb5720c0d5ae 136
+  s_d3791fa7e348a3::t_f8c09de4a7e7a0 134
+  s_d3791fa7e348a3::t_6d45cb4c6bd847 116,132
+  s_d3791fa7e348a3::t_c43cd23951f993 117,119,121,125-127,130-131
+  s_d3791fa7e348a3::t_9651865e32fa17 115,133,139
+docs/docs/deploy-manage/maintain-upgrade/upgrade/enterprise.mdx
+  s_d3791fa7e348a3::t_74f2cf6f6fa1b0 42,78
+  s_d3791fa7e348a3::t_0914f7ebd7e630 41
+  s_d3791fa7e348a3::t_bd568f00060482 43-44,77,79
+  s_d3791fa7e348a3::t_a5ddb2d1bbac33 80
+frontend/app/src/shared/api/rest/types.generated.ts
+  s_d3791fa7e348a3::t_295edb0eac31d4 2555
+changelog/+rebase-in-batches.fixed.md
+  s_d3791fa7e348a3::t_d8d27ee368b340 1
+changelog/+rebase-stopped-is-ended.changed.md
+  s_d3791fa7e348a3::t_d2c8f6c61a2682 1
+docs/docs/branches/overview.mdx
+  s_d3791fa7e348a3::t_74f2cf6f6fa1b0 136
+  s_d3791fa7e348a3::t_0e6539bd0735b5 131
+changelog/+rebase-blocks-its-branch.changed.md
+  s_d3791fa7e348a3::t_0800af25c58c49 1
+dev/knowledge/backend/schema-change-recording.md
+  s_d3791fa7e348a3::t_ef947749a1357e 106-109
+docs/docs/reference/configuration.mdx
+  s_d3791fa7e348a3::t_fcb56d78e701f4 42
+docs/docs/deploy-manage/maintain-upgrade/upgrade/community.mdx
+  s_d3791fa7e348a3::t_74f2cf6f6fa1b0 43,79
+  s_d3791fa7e348a3::t_bd568f00060482 44-45,78,80
+  s_d3791fa7e348a3::t_0914f7ebd7e630 42
+  s_d3791fa7e348a3::t_3c498ff7408800 81
+changelog/+upgrade-rebase-branches-heartbeat.changed.md
+  s_d3791fa7e348a3::t_38288f07495132 1
+docs/docs/branches/merge.mdx
+  s_d3791fa7e348a3::t_74f2cf6f6fa1b0 15,19-25,27
+dev/knowledge/backend/merge-schema-checks.md
+  s_d3791fa7e348a3::t_7671068cf6d308 75-76
+  s_d3791fa7e348a3::t_6895c641b82ee3 77
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f4cd64fad65b46422b117302e9f1885b5aad4a00",
+  "prompts": {},
+  "sessions": {
+    "s_d3791fa7e348a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3119d2fc-ef51-4c00-8fed-b3bdfc0b0d52",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

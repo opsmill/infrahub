@@ -1,0 +1,25 @@
+dev/knowledge/backend/branch-status.md
+  s_5835a37a87d0ae::t_80887cfb05bc9b 20-21,25-26,37-42,50-57,74-83,108,115,123-124,126,128,132,171
+dev/knowledge/backend/merge-failure-recovery.md
+  s_5835a37a87d0ae::t_2e4179ba433013 264-266
+dev/knowledge/backend/schema-change-apply.md
+  s_5835a37a87d0ae::t_6c09173f27be73 18-19,38-40,51-52,73-81,87-90,105-109,123-125,129-131,133,137-139,141-183,188-203,205,207,209-231,264-265,297-299
+docs/docs/schema/stage-a-schema-change.mdx
+  s_5835a37a87d0ae::t_561bc0463432d4 321-333,339,352,366,398,400,402-403,405,408,411,413,421-423,425-434,438,441,445,447,449,451-459,461,463,549
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "10dc483c3d6af798842e164c7a6ea6b596f7878e",
+  "prompts": {},
+  "sessions": {
+    "s_5835a37a87d0ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "680d47fe-c34f-41d9-b730-3185e290ec5a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

@@ -1,0 +1,21 @@
+backend/infrahub/core/rebase/staged_reader.py
+  s_7034631c3e793b::t_1bfa5c3359d584 1-13
+backend/tests/unit/core/rebase/test_staged_reader.py
+  s_7034631c3e793b::t_869e268c0bc4d3 1-7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fd5d176438617a5e6d72a5c2015f31ff23a606a0",
+  "prompts": {},
+  "sessions": {
+    "s_7034631c3e793b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07b2e00d-5f92-4c98-a8d0-1a63385dd897",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

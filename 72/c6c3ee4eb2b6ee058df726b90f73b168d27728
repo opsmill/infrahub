@@ -1,0 +1,55 @@
+backend/tests/unit/message_bus/test_refresh_registry_staged_schema.py
+  s_d272a22cbe6c18::t_7e30439cebe121 13,18-19,31,43-48,52,55
+backend/infrahub/core/branch/delete_coordinator.py
+  s_d272a22cbe6c18::t_8f823ee7e70f5c 57
+backend/tests/unit/core/schema_change/staging/test_discarder.py
+  s_d272a22cbe6c18::t_3f6cf5d062c9cc 49,63,65,124
+backend/tests/component/api/test_schema_stage.py
+  s_d272a22cbe6c18::t_8c015ab5380470 37,136
+backend/infrahub/core/schema_change/staging/discarder.py
+  s_d272a22cbe6c18::t_8f823ee7e70f5c 17,24-25
+backend/infrahub/schema/load_applier.py
+  s_d272a22cbe6c18::t_8f823ee7e70f5c 94
+dev/guides/backend/creating-messages.md
+  s_d272a22cbe6c18::t_358fa1b9ec9c89 223-224
+backend/infrahub/core/schema_change/staging/stager.py
+  s_d272a22cbe6c18::t_8f823ee7e70f5c 102-103
+backend/tests/component/graphql/mutations/test_schema_change_staged.py
+  s_d272a22cbe6c18::t_8c015ab5380470 579-584,586-587
+dev/knowledge/backend/message-bus.md
+  s_d272a22cbe6c18::t_358fa1b9ec9c89 35-38,161-162
+dev/knowledge/backend/schema-change-staged-view.md
+  s_d272a22cbe6c18::t_358fa1b9ec9c89 72-77
+backend/infrahub/message_bus/operations/refresh/registry.py
+  s_d272a22cbe6c18::t_2141508850d670 39
+backend/infrahub/message_bus/messages/refresh_registry_staged_schema.py
+  s_d272a22cbe6c18::t_8f823ee7e70f5c 7
+backend/tests/helpers/schema_change.py
+  s_d272a22cbe6c18::t_2a9f165e4f176b 480-487
+  s_d272a22cbe6c18::t_7e30439cebe121 31
+backend/tests/unit/core/schema_change/staging/test_stager.py
+  s_d272a22cbe6c18::t_fe68e4f614af9c 285,335
+  s_d272a22cbe6c18::t_9f3b1dba7c202b 69
+dev/specs/ifc-3621-stage-schema-changes/contracts/internal-interfaces.md
+  s_d272a22cbe6c18::t_bb50d56f86ec81 366-367,370,764-767,791
+dev/specs/ifc-3621-stage-schema-changes/research.md
+  s_d272a22cbe6c18::t_2f40db5f7f3313 817-819
+dev/specs/ifc-3621-stage-schema-changes/tasks.md
+  s_d272a22cbe6c18::t_b9feda829df882 343,353-354
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "72c6c3ee4eb2b6ee058df726b90f73b168d27728",
+  "prompts": {},
+  "sessions": {
+    "s_d272a22cbe6c18": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6d47fdb3-65d9-4cea-a134-1cbd3d048c9e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

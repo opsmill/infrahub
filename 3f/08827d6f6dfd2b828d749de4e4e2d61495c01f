@@ -1,0 +1,19 @@
+backend/infrahub/core/merge/schema_plan_builder.py
+  s_a304fc459f08c8::t_12f0e27e3da056 41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3f08827d6f6dfd2b828d749de4e4e2d61495c01f",
+  "prompts": {},
+  "sessions": {
+    "s_a304fc459f08c8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29145-9eb3-7631-b8ac-cb2fe1665267",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+.github/workflows/ci.yml
+  s_53bcaed4edb3bf::t_9dcfede34a5fb5 86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5fbc3354c363cbccf3a2f915bc869ac0f66dcddd",
+  "prompts": {},
+  "sessions": {
+    "s_53bcaed4edb3bf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8c999d88-0234-4020-84fc-70b7de619d61",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

@@ -1,0 +1,31 @@
+backend/infrahub/workflows/catalogue.py
+  s_175f2a944dde1b::t_0341b55787d65c 71-77,826
+backend/tests/adapters/workflow.py
+  s_175f2a944dde1b::t_0341b55787d65c 3,134-135,142,155-182
+backend/infrahub/core/schema_change/factory.py
+  s_175f2a944dde1b::t_0341b55787d65c 49,70,256-261
+backend/infrahub/core/schema_change/staging/calculation_submitter.py
+  s_175f2a944dde1b::t_0341b55787d65c 1-85
+backend/infrahub/core/schema_change/staging/tasks.py
+  s_175f2a944dde1b::t_0341b55787d65c 1-37
+backend/tests/unit/core/schema_change/staging/test_calculation_submitter.py
+  s_175f2a944dde1b::t_0341b55787d65c 1-140
+backend/infrahub/core/schema_change/constants.py
+  s_175f2a944dde1b::t_0341b55787d65c 46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "38b3a8bd1b7555f123afb32df103274ed34730c2",
+  "prompts": {},
+  "sessions": {
+    "s_175f2a944dde1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cfd7227e-12cf-4f14-80ed-818545506690",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

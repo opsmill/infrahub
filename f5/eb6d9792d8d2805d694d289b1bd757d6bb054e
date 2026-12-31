@@ -1,0 +1,24 @@
+dev/knowledge/backend/schema-change-staged-view.md
+  s_666fd485c994b2::t_562696b735223c 70-77
+backend/tests/unit/core/schema_change/staging/test_staged_schema.py
+  s_666fd485c994b2::t_110579a480c413 537-563
+backend/infrahub/core/schema_change/staging/staged_schema.py
+  s_666fd485c994b2::t_968f6cb60cd222 84
+  s_666fd485c994b2::t_f418ee3af9249f 64-65
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f5eb6d9792d8d2805d694d289b1bd757d6bb054e",
+  "prompts": {},
+  "sessions": {
+    "s_666fd485c994b2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f41baec4-5525-49b4-9bdb-3ac444cff508",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

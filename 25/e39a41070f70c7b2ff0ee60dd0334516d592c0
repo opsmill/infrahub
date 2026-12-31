@@ -1,0 +1,21 @@
+backend/infrahub/graphql/static_before_merge/loaders.py
+  s_52d51c3620e8a6::t_490c551afa31d8 1-129
+backend/infrahub/graphql/static_before_merge/records.py
+  s_52d51c3620e8a6::t_ea1a412f4eab5f 1-47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "25e39a41070f70c7b2ff0ee60dd0334516d592c0",
+  "prompts": {},
+  "sessions": {
+    "s_52d51c3620e8a6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1530a281-a02e-48eb-8674-498709893864",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

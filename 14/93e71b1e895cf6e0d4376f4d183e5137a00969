@@ -1,0 +1,14 @@
+backend/infrahub/trigger/placeholder_fingerprint_recorder.py
+  h_bd00275aefc321 91-94
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1493e71b1e895cf6e0d4376f4d183e5137a00969",
+  "prompts": {},
+  "humans": {
+    "h_bd00275aefc321": {
+      "author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

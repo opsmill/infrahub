@@ -1,0 +1,29 @@
+frontend/app/src/shared/api/graphql/generated/graphql-cache.d.ts
+  s_3faa8049e4532d::t_3e97e81fe4741d 29,32,35,38,41,44,47,50,53,56,59,62,65,68,71,74,77,80,83,86,89,92,95,98,101,104,107,110,113,116,119,122,125,128,131,134,137,140,143,146,149,152,155,158,161,164,167,170,173,176,179,182,185,188,191,194,197,200,203,206,209,212,215,218,221,224,227,230,233,236,239,242,245,248,251,254,257,260,263,266,269,272,275,278,281,284,287,290,293,296,299,302,305,308
+frontend/app/src/shared/api/graphql/generated/graphql-env.d.ts
+  s_3faa8049e4532d::t_049665bac03b8a 1268
+frontend/app/src/shared/api/graphql/generated/types.ts
+  s_3faa8049e4532d::t_baa10b15b29498 40827
+frontend/app/src/shared/api/rest/types.generated.ts
+  s_3faa8049e4532d::t_9209f37a119893 2555
+schema/openapi.json
+  s_3faa8049e4532d::t_e22684d299fb54 7361
+schema/schema.graphql
+  s_3faa8049e4532d::t_0d7e546bf69348 29320
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e9f3584c463f325caa2f9b344301e7df71a5278e",
+  "prompts": {},
+  "sessions": {
+    "s_3faa8049e4532d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2849b-04d7-7ab3-ae84-7c5249c42e9f",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

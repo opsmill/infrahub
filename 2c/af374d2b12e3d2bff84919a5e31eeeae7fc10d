@@ -1,0 +1,19 @@
+dev/specs/ifc-2167-placeholder-automations/alignment-check.md
+  s_bbfcd175c9c6d7::t_6e70ec4940ef40 1-50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2caf374d2b12e3d2bff84919a5e31eeeae7fc10d",
+  "prompts": {},
+  "sessions": {
+    "s_bbfcd175c9c6d7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ce522334-b07d-47e3-ba3f-29c5268c79e8",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

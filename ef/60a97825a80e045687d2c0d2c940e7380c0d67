@@ -1,0 +1,39 @@
+backend/AGENTS.md
+  s_5835a37a87d0ae::t_12d01a589e40e7 136,138,140
+dev/knowledge/backend/branch-status.md
+  s_5835a37a87d0ae::t_a71214f02fa29b 97
+dev/knowledge/backend/schema-change-apply.md
+  s_5835a37a87d0ae::t_a6eddf36737c67 1-109
+dev/knowledge/backend/schema-change-merge.md
+  s_5835a37a87d0ae::t_5396a97f2c196b 252-257
+dev/knowledge/backend/schema-change-recording.md
+  s_5835a37a87d0ae::t_8eaafc29161678 3,16-22,25-57,61-66,69-71,74-87,95-100,102-104,112-113,115-124,140-141,147-154,167-214,221-225,229-232,237-244,246-247,261-263,269-272,275-276,284-287
+dev/knowledge/backend/schema-change-staging.md
+  s_5835a37a87d0ae::t_d2a76ef422ff6f 3,144-145,211-215,262-263,296-302,335-341,344-348
+dev/knowledge/backend/schema-changes.md
+  s_5835a37a87d0ae::t_629cba638a9407 15-19,48-50,56-60,77-79,89-91,107-108,111-113,115-116,149-151,155-157,162-163,169,172-174,182-183,192-193,216-219,239-240,275-276,287-288,301-302,318-323,338-343,385,398-404
+docs/docs/branches/merge.mdx
+  s_5835a37a87d0ae::t_8d76b1d496505b 27-29
+docs/docs/schema/create-and-load.mdx
+  s_5835a37a87d0ae::t_847cd9fc59c583 77,133-138
+docs/docs/schema/stage-a-schema-change.mdx
+  s_5835a37a87d0ae::t_d189d35504eaca 11-12,343-401,409
+docs/docs/schema/staged-schema-changes.mdx
+  s_5835a37a87d0ae::t_8df7fbd1ad8f62 35,37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ef60a97825a80e045687d2c0d2c940e7380c0d67",
+  "prompts": {},
+  "sessions": {
+    "s_5835a37a87d0ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "680d47fe-c34f-41d9-b730-3185e290ec5a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

@@ -1,0 +1,21 @@
+backend/tests/component/git/conftest.py
+  s_0b7308cda6a3d3::t_85cdf47cd5d0a7 653-660
+backend/tests/component/message_bus/operations/requests/test_graphql_query_group.py
+  s_0b7308cda6a3d3::t_a4e3dc90a26419 53-61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d64e5004b698e4f04aeee91bfba9dc9020280a7e",
+  "prompts": {},
+  "sessions": {
+    "s_0b7308cda6a3d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "742ddb79-1ea6-4842-b161-859432487dc1",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

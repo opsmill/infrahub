@@ -1,0 +1,25 @@
+backend/infrahub/core/migrations/query/selection.py
+  s_175f2a944dde1b::t_2ecdf7ad5a2d19 92,97,102
+backend/tests/unit/core/schema_change/test_record_serializer.py
+  s_175f2a944dde1b::t_7bfecd69926ba5 1320,1336-1338,1342-1344,1346-1347,1374-1389
+backend/infrahub/core/schema_change/record_serializer.py
+  s_175f2a944dde1b::t_2ecdf7ad5a2d19 3,377,381,389-390,396-399
+dev/knowledge/backend/schema-changes.md
+  s_175f2a944dde1b::t_679da558a24d05 75-78
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "374186522e1e9ee0d427bb3147765af7375e0c8d",
+  "prompts": {},
+  "sessions": {
+    "s_175f2a944dde1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cfd7227e-12cf-4f14-80ed-818545506690",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

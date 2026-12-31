@@ -1,0 +1,318 @@
+backend/tests/component/core/rebase/test_rebase_with_steps.py
+  s_f95921530b966b::t_583bf0654516bc 2-4,6-7,11,13-15,17,30,32-35,39-49,75-129
+  s_f95921530b966b::t_a9874e57ac756a 1,5,8-10,12,16,18-29,31,36-38,50-74,130-264
+backend/tests/component/core/schema_change/test_merge_application_repository.py
+  s_f95921530b966b::t_0bd43ea0d06f20 174
+backend/infrahub/core/schema_change/replay/step_builder.py
+  s_f95921530b966b::t_0bd43ea0d06f20 46-48,50-54,108
+backend/tests/unit/core/merge/helpers.py
+  s_f95921530b966b::t_0bd43ea0d06f20 632
+backend/tests/component/core/schema_change/helpers.py
+  s_f95921530b966b::t_0bd43ea0d06f20 663
+backend/infrahub/core/schema_change/replay/planner.py
+  s_f95921530b966b::t_0bd43ea0d06f20 72-74
+backend/tests/unit/core/schema_change/replay/test_planner.py
+  s_f95921530b966b::t_0bd43ea0d06f20 3281,3304,3327
+  s_f95921530b966b::t_41e5fe484e253b 2411,2658
+backend/tests/unit/core/merge/test_merge_error_texts.py
+  s_f95921530b966b::t_c4c06882390b1c 193
+backend/infrahub/exceptions.py
+  s_f95921530b966b::t_c4c06882390b1c 1113,1115,1119-1124,1128-1129,1134,1136-1140
+  s_f95921530b966b::t_607a46721fde1f 877-878
+  s_f95921530b966b::t_1a7d00f38c5ad9 870-876
+  s_f95921530b966b::t_0f901561690fbf 857-858,860-868
+  s_f95921530b966b::t_8bf250616eb3a6 869
+backend/tests/unit/core/rebase/test_final_check.py
+  s_f95921530b966b::t_ea22cad1c8e3d9 10,13,17-23,27,40,66,104-119,121
+  s_f95921530b966b::t_41e5fe484e253b 120
+  s_f95921530b966b::t_48b4edd386ef99 1-9,11-12,14-16,24-26,28-39,41-65,67-103,122-178
+backend/infrahub/core/rebase/final_check.py
+  s_f95921530b966b::t_9a116536105d00 1-14,16-26,28-31,38,40-76,79,81-85
+  s_f95921530b966b::t_ea22cad1c8e3d9 15,27,32-37,39,77-78,80
+backend/infrahub/core/merge/steps_final_check.py
+  s_f95921530b966b::t_c4c06882390b1c 78
+backend/infrahub/core/schema/manager.py
+  s_f95921530b966b::t_5396daf8178bda 61,415,491,589,661,699,774,901,1148
+backend/tests/unit/core/rebase/test_schema_difference_saver.py
+  s_f95921530b966b::t_cafb725fdd3697 121
+  s_f95921530b966b::t_48b4edd386ef99 1-3,5-12,13,15-18,19-22,24-36,37,38-77,79-80,81-91,93-96,99-120,122-134,135-299
+  s_f95921530b966b::t_41e5fe484e253b 78
+  s_f95921530b966b::t_956d73a9b01f78 14,92,97-98
+  s_f95921530b966b::t_afba3d7e8ace6f 4,23
+backend/infrahub/core/rebase/schema_difference_saver.py
+  s_f95921530b966b::t_c4c06882390b1c 1-53,54-57,58-72,74-92,94-104
+  s_f95921530b966b::t_41e5fe484e253b 93
+  s_f95921530b966b::t_956d73a9b01f78 73
+backend/tests/component/core/rebase/test_schema_difference_saver.py
+  s_f95921530b966b::t_a870cc4b41699b 23
+  s_f95921530b966b::t_a6e1068c631168 22,24,70-72,78-80
+  s_f95921530b966b::t_53d4207ae6e421 1-8,9-11,12,14-18,19-21,26-37,38-51,52-65,67-69,73-75,77,83-126
+  s_f95921530b966b::t_7314aaa4346253 25,66
+  s_f95921530b966b::t_956d73a9b01f78 13,76,81-82
+backend/infrahub/core/rebase/stored_schema_updater.py
+  s_f95921530b966b::t_5759678cb73a23 8
+  s_f95921530b966b::t_c4c06882390b1c 12,159
+  s_f95921530b966b::t_5396daf8178bda 1-7,9-11,13-158,160-181,184-307
+  s_f95921530b966b::t_ea22cad1c8e3d9 182-183
+backend/infrahub/core/rebase/protocols.py
+  s_f95921530b966b::t_c4c06882390b1c 24,84-95
+  s_f95921530b966b::t_817d1a88d17ebf 96-97
+  s_f95921530b966b::t_607a46721fde1f 21,158-210,221-223,225-226
+  s_f95921530b966b::t_0f901561690fbf 28,224
+  s_f95921530b966b::t_b1125ea068e432 218-220
+  s_f95921530b966b::t_b3c8b4186dbc43 22
+  s_f95921530b966b::t_7fcb197dea2114 110
+frontend/app/src/shared/api/graphql/generated/types.ts
+  s_f95921530b966b::t_9a9adb3fc0a1eb 20208
+schema/schema.graphql
+  s_f95921530b966b::t_9a9adb3fc0a1eb 11157
+backend/infrahub/graphql/types/schema_change.py
+  s_f95921530b966b::t_127993ab2915de 675-676
+backend/tests/component/core/schema_change/test_repository.py
+  s_f95921530b966b::t_bade3c5501b368 4,20,1162-1164
+  s_f95921530b966b::t_cfdb16e4f30828 36,54,61,1130,1134-1136,1138-1143,1147-1161,1165-1167,1170,1172,1174-1187,1191-1196,1198-1213,1215-1221,1223-1224,1226-1229
+backend/tests/unit/core/schema_change/helpers.py
+  s_f95921530b966b::t_90911586e75819 71
+  s_f95921530b966b::t_02ddaaeea6a805 854,865-866,869,871-873,904-905,907-909
+  s_f95921530b966b::t_510bbabedfc562 859,861
+backend/infrahub/core/schema_change/queries/rebase.py
+  s_f95921530b966b::t_e4b4f0520ae064 7,15-16,18,20-38,40-52,60-62,72-73,75-78,80-99,107-134,139-140,151-152,159
+backend/tests/component/core/test_rebase_schema_change_records.py
+  s_f95921530b966b::t_a608176a089a94 1,4,371-373,375-388,391-395,398,400,402-404
+  s_f95921530b966b::t_13221e07bba07e 374,389-390,396-397,399,401
+  s_f95921530b966b::t_fe806e3964dd69 287-303,305,307,312
+  s_f95921530b966b::t_da3df87257aa8a 304
+  s_f95921530b966b::t_5046b93ba06fe6 306,308-311
+  s_f95921530b966b::t_3e74dcd95e2130 10-11,29,36
+backend/infrahub/core/schema_change/rebase_updater.py
+  s_f95921530b966b::t_e4b4f0520ae064 16,22,39-40,80-87,90-117,153-156,158-162
+  s_f95921530b966b::t_65a0db1f411f4a 163
+  s_f95921530b966b::t_373800f55f846e 7,37,68,88-89
+  s_f95921530b966b::t_0f901561690fbf 128-134,172,175,179-181,185
+backend/tests/unit/core/schema_change/test_rebase_updater.py
+  s_f95921530b966b::t_02ddaaeea6a805 16,17-19,45-47,96-98,143-150,164-186,222,240-270,273-314,324
+  s_f95921530b966b::t_90911586e75819 34
+  s_f95921530b966b::t_127993ab2915de 271-272
+  s_f95921530b966b::t_510bbabedfc562 59,142,205,208-212,214,219,226,235,329,332-336,338,350,433,453
+backend/infrahub/core/schema_change/repository.py
+  s_f95921530b966b::t_e4b4f0520ae064 48,50,71,181-185,187-202,821-822,824,826-830,832-835,838-844,847-848,852-855,857-863,866,871,874,877
+  s_f95921530b966b::t_127993ab2915de 186,203
+backend/infrahub/core/rebase/completion.py
+  s_f95921530b966b::t_b38a2478a082b7 1-74
+backend/tests/component/core/rebase/test_completion.py
+  s_f95921530b966b::t_5b729ba0dddfe8 129
+  s_f95921530b966b::t_a63b044b0cf456 141,150,164
+  s_f95921530b966b::t_76e97d440d3043 1-56,58-128,130-140,142-149,151-163,165-259,261-275,277-302
+  s_f95921530b966b::t_cfdb16e4f30828 57,260,276
+backend/tests/component/core/rebase/helpers.py
+  s_f95921530b966b::t_7314aaa4346253 19-20,29,54,206-214
+  s_f95921530b966b::t_76e97d440d3043 26
+  s_f95921530b966b::t_e3cd4ef82a42a0 215-216
+  s_f95921530b966b::t_1840b87586a875 5,340-341,356-363
+  s_f95921530b966b::t_74163a40436eb2 57,59,167,269-288,290-322,324-325,327-331,372,375,378-380
+  s_f95921530b966b::t_b3c8b4186dbc43 33,323,374,405,407
+  s_f95921530b966b::t_0f901561690fbf 58,289
+  s_f95921530b966b::t_c14d16bb18ff87 326
+  s_f95921530b966b::t_5882faf8bef92d 34,37,40,47,52-53,255-266
+  s_f95921530b966b::t_6db3290b91d0ff 267-268
+backend/infrahub/core/merge/steps_completion.py
+  s_f95921530b966b::t_b38a2478a082b7 3,23-24,26-32,34,45,54,59,61,67-118
+backend/tests/helpers/db_query_failer.py
+  s_f95921530b966b::t_a5703de309d939 60-93
+backend/infrahub/core/rebase/rollback_parts.py
+  s_f95921530b966b::t_727488fbfeda24 42-43,49
+  s_f95921530b966b::t_978f9c9db60ca6 6,14,20,22-28,40-41,44-46,50-52,54-56
+  s_f95921530b966b::t_93837071d083ca 57
+backend/tests/component/core/rebase/test_rollback_parts.py
+  s_f95921530b966b::t_a5703de309d939 1,23,31,34,37-38,63,98-101,107-108,111,119-121,127-131,135,137,206-212,215-218,283,288-293,299-377,380,385,387,389-405,407-409,411,425-431,433-434,437,439-440,442-444,446-460,463-479,482-490,492-493,495-500,502-506
+  s_f95921530b966b::t_93837071d083ca 134
+backend/tests/helpers/stopped_rebase_move.py
+  s_f95921530b966b::t_978f9c9db60ca6 123-133
+backend/infrahub/core/schema_change/factory.py
+  s_f95921530b966b::t_1da9b4be1bc2fe 66,200-214,359-361
+backend/tests/unit/core/schema_change/replay/test_renamed_field_detector.py
+  s_f95921530b966b::t_1da9b4be1bc2fe 76-85,248-274
+  s_f95921530b966b::t_ff49d1e3bc4aa3 275-276
+backend/infrahub/core/schema_change/replay/renamed_field_detector.py
+  s_f95921530b966b::t_1da9b4be1bc2fe 25,82,84,91-103,106,109,113,115-124
+backend/infrahub/core/rebase/step_migrator.py
+  s_f95921530b966b::t_956d73a9b01f78 1-62
+backend/infrahub/core/rebase/factory.py
+  s_f95921530b966b::t_956d73a9b01f78 11,13,15,17,19,24,30-35,39-42,44,47-48,52-53,55-60,63,65,67-68,69,81-88,91,310-314,315-320,322-328,330-333,338-348,350-396,401-426,428-430,432-435,439-446,454-459,491-493,497
+  s_f95921530b966b::t_15b4001ed327b8 498-499
+  s_f95921530b966b::t_b2ad18e034d379 22,329,334-337
+  s_f95921530b966b::t_5144927e499198 3,38,165,241,261,272-289,321,349,397-400,427,431,436-438,447-453
+  s_f95921530b966b::t_4ae5ab6c92b072 89,154-156,166,253-254,262,460-490
+  s_f95921530b966b::t_cd543edfbb809d 494-496
+  s_f95921530b966b::t_9b66783cfb10f7 66,290
+  s_f95921530b966b::t_c14d16bb18ff87 36,302-303
+  s_f95921530b966b::t_5c2127b13be452 304
+backend/infrahub/core/rebase/schema_before_rebase_reader.py
+  s_f95921530b966b::t_956d73a9b01f78 1-29
+backend/infrahub/core/rebase/schema_vertex_metadata.py
+  s_f95921530b966b::t_956d73a9b01f78 1-13
+backend/tests/component/core/rebase/test_steps_of_a_rebase.py
+  s_f95921530b966b::t_e7b063e1169b1a 2-4,6-10,12-13,15-16,19-20,22,24-29,43-46,48-49,53-54,57-66,68,87-92,94-97,100-111,229-239,244-245,264,294-296,301-302,304,307-309,327-328,338,340,355,359,360,399,409,410,426,437,439-440,519,540-541,572,574
+  s_f95921530b966b::t_81fe81defe7fb4 11,18,246-251,377,438,573
+  s_f95921530b966b::t_ab09ad7ea00b4f 154,312,497,565
+  s_f95921530b966b::t_1840b87586a875 1,5,14,17,23,31-34,35-42,47,50-52,55-56,67,69-84,86,93,98-99,112-153,155-228,240-243,252-263,265-293,297-300,303,305-306,310-311,313-326,329-330,332-337,339,341-343,345-351,357-358,360,364-374,376,378,380-398,400-408,412-425,427-436,441-447,449-455,458-469,472-495,498-535,538-564,566-571
+  s_f95921530b966b::t_b3c8b4186dbc43 21,30,331,352-356,361-363,375,411,470,496,536
+  s_f95921530b966b::t_b1125ea068e432 85,471,537
+backend/infrahub/core/rebase/branched_from_mover.py
+  s_f95921530b966b::t_373800f55f846e 87,89-91,103
+backend/infrahub/core/rebase/state_store.py
+  s_f95921530b966b::t_7f2e69955b33a1 119,131,209-210,214,216,227
+  s_f95921530b966b::t_373800f55f846e 39-42
+backend/tests/unit/core/rebase/test_state_store.py
+  s_f95921530b966b::t_179d266a2309b6 84
+backend/tests/helpers/branch_state.py
+  s_f95921530b966b::t_74163a40436eb2 24,36
+backend/infrahub/core/query/branch.py
+  s_f95921530b966b::t_7f2e69955b33a1 471,506,523,669,679,688,694
+  s_f95921530b966b::t_7fcb197dea2114 316-319,348
+backend/infrahub/core/rebase/refusals.py
+  s_f95921530b966b::t_607a46721fde1f 33,35-39,64,76-78,84
+  s_f95921530b966b::t_e3ab248c368461 87
+  s_f95921530b966b::t_0f901561690fbf 3,7-12,31,34,40,45-71,74-75,79-83,85-86
+  s_f95921530b966b::t_1a7d00f38c5ad9 41-44,72
+  s_f95921530b966b::t_b1125ea068e432 32
+  s_f95921530b966b::t_2c6862ff018bf8 150-153,156-158
+  s_f95921530b966b::t_bcd6b895dda8ae 154-155
+backend/infrahub/core/rebase/orchestrator.py
+  s_f95921530b966b::t_5144927e499198 6,17,28,30-31,45-46,51-56,71-73,105-108,124-128,148-151,163-171,181-182,186-188,230-232,242,249,256-257,263-264,267,270-273,281,293,298-302,304-305,308,313,317-318,321-325,330,332-335,342-343,345-346,348-351
+  s_f95921530b966b::t_9b66783cfb10f7 7,9,12-16,20,29,32,74-78,109,129,152,183-185,265-266,268-269,276,282-287,327-329,336-337,340,344,353-354
+  s_f95921530b966b::t_0f901561690fbf 352,355
+  s_f95921530b966b::t_bcd6b895dda8ae 189
+  s_f95921530b966b::t_c14d16bb18ff87 49,112,130-131,155,310-312
+backend/tests/unit/core/rebase/test_stopped_rebase_ender.py
+  s_f95921530b966b::t_177558c6dee3e2 218
+  s_f95921530b966b::t_5778ef73b48609 9-10,17-26,35-39,48,50,54-56,62,68-70,73,96-100,107-113,120-121,134-139,150-153,163-167,178,183-217,219-223,287-308,312-350,352-406
+  s_f95921530b966b::t_fe0dc64cac8e03 407-408
+  s_f95921530b966b::t_b1125ea068e432 15,309-311
+  s_f95921530b966b::t_1a7d00f38c5ad9 29,351
+backend/tests/unit/core/rebase/helpers.py
+  s_f95921530b966b::t_1945d91454b0ae 23,29-30,43-44,238-240,242-244,248-250,253-260,263,266,278-283,338-345,347,349,351,353-355,358-422,434,436-445,448,466-467,589-604
+  s_f95921530b966b::t_f8dd04b1d57c06 605-606
+  s_f95921530b966b::t_b3c8b4186dbc43 24
+  s_f95921530b966b::t_0f901561690fbf 27,241
+  s_f95921530b966b::t_b1125ea068e432 275-277
+  s_f95921530b966b::t_afba3d7e8ace6f 4,8,16,28,616-673
+backend/infrahub/core/rebase/stopped_rebase_ender.py
+  s_f95921530b966b::t_607a46721fde1f 6-8,19-22,27,39,45,54-57,70-73,75-83,91-94,107-108,110,131-132,134,144,153,155,159-160,162,168-175,177-178,183-206,208-212,214-233,236-239,241
+  s_f95921530b966b::t_0f901561690fbf 15,154,207,234-235,240
+  s_f95921530b966b::t_b1125ea068e432 29,146-148
+  s_f95921530b966b::t_1a7d00f38c5ad9 10,109,133,161,213
+backend/infrahub/core/rebase/current_schema_reader.py
+  s_f95921530b966b::t_b2ad18e034d379 1-15,17-35,37-40
+  s_f95921530b966b::t_e41971aedc00e0 16,36
+backend/infrahub/core/schema_change/protocols.py
+  s_f95921530b966b::t_607a46721fde1f 190-193
+backend/tests/helpers/merge_application_doubles.py
+  s_f95921530b966b::t_1945d91454b0ae 30,73,76,195-197
+  s_f95921530b966b::t_71357da2893bfd 32-34,52
+  s_f95921530b966b::t_f0259b5f6beae1 198-201
+backend/tests/unit/core/rebase/test_orchestrator.py
+  s_f95921530b966b::t_1c740e8ba83570 3,20-22,32-34,36-37,39,43-46,48-50,56-61,65-66,85,88-89,95,101,174-192,193-197,199-215,228,232-233,241,250-251,253,282-284,318,328-334,336-337,409-410,416,425-427,429-433,435-436,438-441,475-478,502-504,526-531,533,550-557,564-566,572,576-578,583-586,761-762,815,818,841,881,883-892,901,903,905,907,909-910,912-915,917-920,922-925,927,929-930,932,934,936-937,939-941,944,949,951,953,960-961,967-972,975-988,991,993,997,1013-1014,1016,1019-1027,1031-1032,1035,1038-1040,1042-1046,1049,1064,1067,1082,1099
+  s_f95921530b966b::t_71357da2893bfd 428,437,579-581
+  s_f95921530b966b::t_7b7ebbb1ea007a 582
+  s_f95921530b966b::t_0f901561690fbf 30,962,1069
+  s_f95921530b966b::t_b3c8b4186dbc43 26,38,47,479,573-574,587,893-897,904,906,921,928,935,942-943,950,955-956,959,992,1000-1003,1007,1011,1047-1048,1052-1062,1068,1070
+  s_f95921530b966b::t_afba3d7e8ace6f 31,97,198,482-484
+backend/tests/component/core/rebase/test_stopped_rebase_ender.py
+  s_f95921530b966b::t_74163a40436eb2 128,131,133-137,140-143,403
+  s_f95921530b966b::t_8e5d1db1b68e35 27,360,362
+backend/tests/component/core/rebase/test_rebase_flow.py
+  s_f95921530b966b::t_1840b87586a875 32,71
+  s_f95921530b966b::t_74163a40436eb2 5,37,67-70,72-84,143,303,305,311,318-320,323
+  s_f95921530b966b::t_b3c8b4186dbc43 15,20,297,313-317,322,356
+backend/tests/integration/schema_lifecycle/test_schema_validator_rebase.py
+  s_f95921530b966b::t_413f56c253f262 158-160,190-192
+backend/tests/functional/schemas/test_load_on_branch_and_main.py
+  s_f95921530b966b::t_413f56c253f262 117-118,123-126
+backend/tests/integration/schema_lifecycle/test_schema_rebase.py
+  s_f95921530b966b::t_413f56c253f262 12,42
+  s_f95921530b966b::t_b1125ea068e432 11,60-61,64-73
+backend/tests/integration/schema_lifecycle/test_schema_validator_generic_uniqueness.py
+  s_f95921530b966b::t_32445d311ae7d1 326-330,413-417
+backend/tests/unit/core/schema_change/replay/test_attribute_renames.py
+  s_f95921530b966b::t_b3c8b4186dbc43 1-33,37-38,42-44,46-50,52-58,63-71,73-80
+  s_f95921530b966b::t_b1125ea068e432 34-36,39-41,45,59,61
+  s_f95921530b966b::t_70a683cef62254 51,60,62
+  s_f95921530b966b::t_8e5d1db1b68e35 72
+backend/infrahub/core/rebase/errors.py
+  s_f95921530b966b::t_1a7d00f38c5ad9 1-20
+backend/tests/helpers/failing_migration.py
+  s_f95921530b966b::t_b1125ea068e432 1-56
+backend/infrahub/core/changelog/diff.py
+  s_f95921530b966b::t_9b66783cfb10f7 37,73,81-82,91,140,145,152
+backend/tests/component/core/changelog/test_enrichment.py
+  s_f95921530b966b::t_271f14097a5640 31
+  s_f95921530b966b::t_fe806e3964dd69 583
+  s_f95921530b966b::t_b3c8b4186dbc43 20,548,569-572,578,582
+backend/infrahub/core/changelog/builder.py
+  s_f95921530b966b::t_9b66783cfb10f7 16,41,47-48,59
+backend/tests/functional/schema_change/test_rebase_then_merge_schema_changes.py
+  s_f95921530b966b::t_46fd7bcd4db210 8
+  s_f95921530b966b::t_5046b93ba06fe6 178-191
+backend/tests/unit/core/rebase/test_refusals.py
+  s_f95921530b966b::t_b1125ea068e432 1-45
+backend/tests/unit/core/rebase/test_errors.py
+  s_f95921530b966b::t_b3c8b4186dbc43 1-2,4-16
+  s_f95921530b966b::t_8e5d1db1b68e35 3
+backend/infrahub/core/branch/tasks.py
+  s_f95921530b966b::t_9b66783cfb10f7 44,85,188,190-195,197,199-202,205,207,210,398,400-401,425-428,507
+  s_f95921530b966b::t_fe806e3964dd69 285
+  s_f95921530b966b::t_bcd6b895dda8ae 69,75
+  s_f95921530b966b::t_2c6862ff018bf8 283-284,399,429-430
+backend/infrahub/core/schema_change/replay/attribute_renames.py
+  s_f95921530b966b::t_70a683cef62254 6,12,22-23,36,39-50
+  s_f95921530b966b::t_9b66783cfb10f7 1-5,7-11,13-21,24-35,37-38
+backend/tests/component/core/rebase/test_rebase_during_upgrade.py
+  s_f95921530b966b::t_b1125ea068e432 17,19-20,42,45,63,259-307
+  s_f95921530b966b::t_20b0ffb07ef655 308-311
+  s_f95921530b966b::t_bcd6b895dda8ae 7,23,87-90,312-332,334-348,352-374
+  s_f95921530b966b::t_5b1e39eda6e3fd 333,349-351
+  s_f95921530b966b::t_fffff36201bf3b 375
+backend/tests/functional/schema_change/shared.py
+  s_f95921530b966b::t_b1125ea068e432 3,24,406-407
+backend/tests/component/core/test_branch_merge.py
+  s_f95921530b966b::t_271f14097a5640 2
+backend/tests/component/core/test_branch_rebase.py
+  s_f95921530b966b::t_b1125ea068e432 3,17,24,37,39,45,48,51,53,601-618,624,626-632,634-644,647,649-656,658-663,665-666,672,674-675,677,680-681,683,686-687,689-697,699-700,702-717,719-722
+backend/tests/component/core/merge/test_cleared_schema_values.py
+  s_f95921530b966b::t_b3c8b4186dbc43 358
+backend/infrahub/core/schema/update_coordinator.py
+  s_f95921530b966b::t_2659441879c2f9 111-112,232,245-254
+backend/tests/component/core/rebase/test_graph_rebaser.py
+  s_f95921530b966b::t_7fcb197dea2114 253,299-301,305-306
+backend/infrahub/core/rebase/graph_rebaser.py
+  s_f95921530b966b::t_7fcb197dea2114 61
+backend/tests/unit/core/rebase/test_replaced_kind_deleter.py
+  s_f95921530b966b::t_afba3d7e8ace6f 1-80
+backend/infrahub/core/rebase/replaced_kind_deleter.py
+  s_f95921530b966b::t_c14d16bb18ff87 1-74
+backend/tests/component/core/rebase/test_kind_added_by_both_branches.py
+  s_f95921530b966b::t_afba3d7e8ace6f 1-287
+backend/tests/helpers/stored_attributes.py
+  s_f95921530b966b::t_b1d77cb3658094 29
+  s_f95921530b966b::t_e42dba68069eb5 30
+  s_f95921530b966b::t_6bff37b9a3f50d 1-28,31-33
+backend/tests/component/core/rebase/changes_on_both_sides.py
+  s_f95921530b966b::t_a9874e57ac756a 1-80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "31d7f662cc3de034acd707002b8328811db6f791",
+  "prompts": {},
+  "sessions": {
+    "s_f95921530b966b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "124843bf-5dcc-4dd0-ab4c-b1b83a7d2cef",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

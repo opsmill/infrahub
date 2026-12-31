@@ -1,0 +1,37 @@
+backend/tests/component/core/rebase/test_rebase_flow.py
+  s_d3791fa7e348a3::t_249e23bd0de4f3 183,200
+  s_d3791fa7e348a3::t_e75a6c69196a87 1-182,184-199,201-285
+backend/tests/component/core/rebase/helpers.py
+  s_d3791fa7e348a3::t_325f838362cd6a 149
+  s_d3791fa7e348a3::t_cab923689065fc 1-3,5-114,116-148,150-278,282
+  s_d3791fa7e348a3::t_2a4b3324475140 4,279-281
+  s_d3791fa7e348a3::t_1a0d00511bab51 115
+backend/tests/component/conftest.py
+  s_d3791fa7e348a3::t_77f85ce2c9bb36 2615-2623,2625-2628
+backend/tests/component/core/rebase/conftest.py
+  s_d3791fa7e348a3::t_1a0d00511bab51 7-12,37-40
+  s_d3791fa7e348a3::t_382f95ac7208bc 1-6,13-14,17-26
+  s_d3791fa7e348a3::t_e75a6c69196a87 15-16,27-36,41-43
+backend/tests/component/core/rebase/test_rebase_during_upgrade.py
+  s_d3791fa7e348a3::t_249e23bd0de4f3 1-243
+backend/tests/component/core/rebase/test_stopped_rebase_ender.py
+  s_d3791fa7e348a3::t_1a0d00511bab51 467
+  s_d3791fa7e348a3::t_4c8f155febfdf4 3-4,14-15,29,33,36-57,64,66-67,341-466,468-499
+  s_d3791fa7e348a3::t_2df705eb5c4ab0 103,106,109,188,289,296,318
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bf2ff55ad103704b4e39ef50f0ccf179707a76ed",
+  "prompts": {},
+  "sessions": {
+    "s_d3791fa7e348a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3119d2fc-ef51-4c00-8fed-b3bdfc0b0d52",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

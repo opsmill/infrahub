@@ -1,0 +1,23 @@
+backend/tests/component/core/rebase/test_graph_rebaser.py
+  s_d3791fa7e348a3::t_e719263f9674cf 253-255,257-267,269,278,286-289,291,294-299,302-305,312-313
+  s_d3791fa7e348a3::t_1a0d00511bab51 15-16,189-191,199
+  s_d3791fa7e348a3::t_7f5dc536785902 256,276,279-285,290,292-293,300,306-311
+  s_d3791fa7e348a3::t_d6e6a1b0b626ba 268,270-275,277,301
+  s_d3791fa7e348a3::t_dcf272ebc5b3a4 314-315
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6dee7fbbafca45bbfc2d32dd0f32207ce4cf988d",
+  "prompts": {},
+  "sessions": {
+    "s_d3791fa7e348a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3119d2fc-ef51-4c00-8fed-b3bdfc0b0d52",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

@@ -1,0 +1,47 @@
+dev/knowledge/backend/schema-change-apply.md
+  s_175f2a944dde1b::t_1837069f7276c1 90,143-147
+  s_175f2a944dde1b::t_be10c4b2e743f7 33-37
+  s_175f2a944dde1b::t_7ac75cef683d3c 8-10,14-21,25-27,42-43,56-57,87-88,105-106,122-124,148-149
+  s_175f2a944dde1b::t_adc8d27ca3ef43 63-66,129-130
+  s_175f2a944dde1b::t_cae5213433daac 1-7,11-13,22,28-32,38-41,44-55,58-62,67-86,89,91-104,107-121,125-128,131-142,150-156
+  s_175f2a944dde1b::t_d3a2006858713c 23-24
+dev/knowledge/backend/branch-status.md
+  s_175f2a944dde1b::t_19073e65d9787b 21-36,42-52,58-59,71-73,75-76,82-101,105-109,111-115,137-139,141-146,150-151,163-166,170-173,175-176,182-211,214-219,226-230,236-237
+  s_175f2a944dde1b::t_49068b20327dc3 159
+backend/AGENTS.md
+  s_175f2a944dde1b::t_ac74fc9b22e6c7 133-134,136-137
+dev/knowledge/backend/schema-change-recording.md
+  s_175f2a944dde1b::t_39b8995a7e7ace 16-19
+  s_175f2a944dde1b::t_7ac75cef683d3c 36-38,50-52,55-58,62-68,128-135,148-149,158-160,171-172,195-197,205-206,214-217
+  s_175f2a944dde1b::t_b03b1ecf5d27f0 1-15,20-35,39-49,53-54,59-61,69-127,136-147,150-157,161-170,173-194,198-204,207-213
+dev/knowledge/backend/schema-change-candidates.md
+  s_175f2a944dde1b::t_dbcb6412e89d5d 62
+dev/knowledge/backend/schema-changes.md
+  s_175f2a944dde1b::t_7ac75cef683d3c 12-19,76-78,106-107,147-149,168-169,245-246,271-272,305-310,337-354
+  s_175f2a944dde1b::t_cefdf34b9f47fe 43-51,86-90,158-159,186-196,209-210,218-238,257-258,279-280,290-294,358-359,365-367,372-378
+dev/knowledge/backend/schema-change-causes.md
+  s_175f2a944dde1b::t_39b8995a7e7ace 290-291
+dev/knowledge/backend/schema-change-staging.md
+  s_175f2a944dde1b::t_7ac75cef683d3c 21-23,25-31,36-37,70-83,87-89,103-107,110-111,121-122,134-136,139-146,150-153,163-167,175-176,178-181,195-199,201-208,213-214,259-260,279-280
+  s_175f2a944dde1b::t_fa51c491c581a8 7-10,210-212,215-258,261-278,281-292
+  s_175f2a944dde1b::t_dcd598935de362 42-44
+  s_175f2a944dde1b::t_f573a11fa644bf 209
+dev/guides/backend/creating-migrations.md
+  s_175f2a944dde1b::t_487daf1f0e7e30 33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "28c1e08cfa5cf2a6c0fb5165e29c30b94ecbee45",
+  "prompts": {},
+  "sessions": {
+    "s_175f2a944dde1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cfd7227e-12cf-4f14-80ed-818545506690",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

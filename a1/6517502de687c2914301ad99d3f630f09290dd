@@ -1,0 +1,21 @@
+backend/infrahub/core/branch/tasks.py
+  s_5835a37a87d0ae::t_fab0b7944c0507 391
+backend/infrahub/core/merge/orchestrator.py
+  s_5835a37a87d0ae::t_a676988199d113 303
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a16517502de687c2914301ad99d3f630f09290dd",
+  "prompts": {},
+  "sessions": {
+    "s_5835a37a87d0ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "680d47fe-c34f-41d9-b730-3185e290ec5a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

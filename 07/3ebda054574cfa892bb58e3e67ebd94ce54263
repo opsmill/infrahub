@@ -1,0 +1,54 @@
+backend/tests/unit/core/rebase/test_final_check.py
+  s_8dbb9ffbba1b10::t_8f4117d250d14c 16,64-72,79,83,86,102,112,116-120
+backend/tests/unit/core/rebase/test_validation_recorder.py
+  s_8dbb9ffbba1b10::t_8f4117d250d14c 5,201
+backend/infrahub/core/rebase/final_check.py
+  s_8dbb9ffbba1b10::t_2812b7a24eca4c 22,31,37-38,46,56,58-59,63-66,93-95
+backend/infrahub/core/rebase/factory.py
+  s_8dbb9ffbba1b10::t_2812b7a24eca4c 16,70,412-417
+backend/tests/helpers/merge_application_doubles.py
+  s_8dbb9ffbba1b10::t_db6ba3df8d11b8 147-150
+backend/infrahub/core/rebase/validation_recorder.py
+  s_8dbb9ffbba1b10::t_2812b7a24eca4c 38,43
+backend/tests/component/core/rebase/test_schema_difference_saver.py
+  s_8dbb9ffbba1b10::t_8f4117d250d14c 121
+  s_8dbb9ffbba1b10::t_28744b9e41a7a4 28
+schema/schema.graphql
+  s_8dbb9ffbba1b10::t_8f8422a66a99b9 10781
+backend/infrahub/core/merge/steps_final_check.py
+  s_8dbb9ffbba1b10::t_2812b7a24eca4c 23,52
+backend/infrahub/core/schema_change/merge_application_repository.py
+  s_8dbb9ffbba1b10::t_2812b7a24eca4c 86-90,232-236,250-252,256,779-781,917-920,936,938-939,954
+backend/infrahub/graphql/types/schema_change.py
+  s_8dbb9ffbba1b10::t_2812b7a24eca4c 803-805
+frontend/app/src/shared/api/graphql/generated/types.ts
+  s_8dbb9ffbba1b10::t_8f8422a66a99b9 19901
+backend/tests/helpers/final_check_doubles.py
+  s_8dbb9ffbba1b10::t_f4315f3ed31ba9 1-36
+backend/infrahub/core/rebase/refusals.py
+  s_8dbb9ffbba1b10::t_2812b7a24eca4c 20,86-90
+backend/tests/component/core/schema_change/test_merge_application_repository.py
+  s_8dbb9ffbba1b10::t_2812b7a24eca4c 1679-1680
+  s_8dbb9ffbba1b10::t_8f4117d250d14c 1670-1678,1681-1692
+backend/tests/unit/core/rebase/test_refusals.py
+  s_8dbb9ffbba1b10::t_8f4117d250d14c 4-9,51-67
+backend/tests/component/core/rebase/test_rebase_after_a_rename_and_a_constraint.py
+  s_8dbb9ffbba1b10::t_f4315f3ed31ba9 1-11,13-160
+  s_8dbb9ffbba1b10::t_6e276d2e3fc937 12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "073ebda054574cfa892bb58e3e67ebd94ce54263",
+  "prompts": {},
+  "sessions": {
+    "s_8dbb9ffbba1b10": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3caf9d3a-5caf-49b5-86bd-86acc92906d9",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

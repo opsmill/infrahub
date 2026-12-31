@@ -1,0 +1,112 @@
+changelog/+merge-constraint-check-error-text.changed.md
+  s_7034631c3e793b::t_ac69bb47a5d383 1
+  s_f95921530b966b::t_393954a7a6d5c9 1
+changelog/+rebase-after-default-branch-rename.fixed.md
+  s_7034631c3e793b::t_5d9a76c4c94735 1
+  s_f95921530b966b::t_e8715c6802217f 1
+changelog/+rebase-blocks-its-branch.changed.md
+  s_7034631c3e793b::t_6552eb92c88790 1
+  s_f95921530b966b::t_e8715c6802217f 1
+changelog/+rebase-events-renamed-attribute.fixed.md
+  s_7034631c3e793b::t_05649e3a46443f 1
+  s_f95921530b966b::t_e8715c6802217f 1
+changelog/+rebase-failure-rolled-back.changed.md
+  s_7034631c3e793b::t_f28e1475c567c0 1
+  s_f95921530b966b::t_e8715c6802217f 1
+changelog/+rebase-kind-added-on-both-branches.changed.md
+  s_7034631c3e793b::t_ea0bb05a6bd24b 1
+  s_f95921530b966b::t_e8715c6802217f 1
+changelog/+rebase-ordered-schema-changes.changed.md
+  s_7034631c3e793b::t_389072870b4ad3 1
+  s_f95921530b966b::t_e8715c6802217f 1
+changelog/+rebase-schema-change-refusals.changed.md
+  s_7034631c3e793b::t_6a2c2861546155 1
+  s_f95921530b966b::t_e8715c6802217f 1
+changelog/+rebase-stopped-is-ended.changed.md
+  s_7034631c3e793b::t_67f1c794cab44c 1
+  s_f95921530b966b::t_e8715c6802217f 1
+changelog/+rebase-validates-schema-changes-of-both-branches.fixed.md
+  s_7034631c3e793b::t_e083e3d0d3b3c5 1
+  s_f95921530b966b::t_e8715c6802217f 1
+changelog/+upgrade-rebase-validations-could-not-run.fixed.md
+  s_7034631c3e793b::t_a6711a9f21d0a3 1
+docs/docs/branches/merge.mdx
+  s_7034631c3e793b::t_cf93f7e7c09d63 110-111
+  s_f95921530b966b::t_393954a7a6d5c9 110
+docs/docs/branches/parallel-branches.mdx
+  s_7034631c3e793b::t_a9fa20abd630eb 79
+  s_f95921530b966b::t_806d64f9798716 79
+docs/docs/branches/rebase.mdx
+  s_7034631c3e793b::t_12bbb0f8ca1f10 65-70,72-83,95-98,103-105,108-109,112-113,115-116,120-226,244-245,249,252-256,262,277,282-285,290-292,294-302,304
+  s_f95921530b966b::t_806d64f9798716 295-302,304
+  s_f95921530b966b::t_5dc232717d35bb 65-70,72-83,95-98,103-105,108-109,112-113,115-116,120-128,130-132,139-226,244-245,249,252-254,262,277,282-284,290-292,294
+  s_f95921530b966b::t_393954a7a6d5c9 129,285
+  s_f95921530b966b::t_475ac3aa2afd5d 256-257
+docs/docs/branches/resolve-conflicts.mdx
+  s_7034631c3e793b::t_6e1958b7bcf8ef 13,85,99-101
+  s_f95921530b966b::t_806d64f9798716 13,85,99-100
+  s_f95921530b966b::t_a648e26c2d5e17 101
+docs/docs/deploy-manage/maintain-upgrade/upgrade/overview.mdx
+  s_7034631c3e793b::t_45bc137633d082 112,114,190
+docs/docs/schema/create-and-load.mdx
+  s_7034631c3e793b::t_3a0fbd83203b64 106
+  s_f95921530b966b::t_48cf17c7a857c9 106
+docs/docs/schema/migration.mdx
+  s_7034631c3e793b::t_2065554ee74d9d 80,306
+  s_f95921530b966b::t_806d64f9798716 80,306
+docs/docs/schema/stage-a-schema-change.mdx
+  s_7034631c3e793b::t_4ffd33c911ca9d 531
+  s_f95921530b966b::t_a78074198d368b 531
+changelog/+schema-change-rebase-application-query.added.md
+  s_f95921530b966b::t_e8715c6802217f 1
+backend/infrahub/core/merge/constraints.py
+  s_f95921530b966b::t_c6615c3088ca34 82-83,92
+backend/infrahub/core/validators/tasks.py
+  s_f95921530b966b::t_47ab3af1b957b8 63,76-79,117-119
+dev/knowledge/backend/schema-change-rebase.md
+  s_f95921530b966b::t_393954a7a6d5c9 116-126
+  s_f95921530b966b::t_7dd4810920eef9 250-255
+  s_f95921530b966b::t_55ef0dbe868e24 245-247
+dev/knowledge/backend/schema-change-merge.md
+  s_f95921530b966b::t_393954a7a6d5c9 197-199
+backend/infrahub/core/schema_change/staging/apply_planner.py
+  s_f95921530b966b::t_30593431f51a84 20
+backend/tests/unit/core/schema_change/staging/test_staged_applier.py
+  s_f95921530b966b::t_fd4488429c981d 177
+backend/tests/functional/schema_change/test_rebase_then_merge_schema_changes.py
+  s_f95921530b966b::t_c7a58df5d6288b 36,39,60-62,64,152-163,185,188-210,296-298,302-316,321-328
+  s_f95921530b966b::t_cb1a5396637e43 318-320
+  s_f95921530b966b::t_ddc1551fb3913b 299-301,317
+backend/infrahub/core/schema_change/impact/branch_schema_reader.py
+  s_f95921530b966b::t_c14767e2d7d022 70
+dev/knowledge/backend/schema-changes.md
+  s_f95921530b966b::t_c14767e2d7d022 265-267
+dev/knowledge/backend/schema-change-staging.md
+  s_f95921530b966b::t_b497df65ff5400 142-143
+dev/knowledge/backend/branch-status.md
+  s_f95921530b966b::t_9c54252edac7ac 235-236
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b3187cc40448001e94907d902c8448d134e839e4",
+  "prompts": {},
+  "sessions": {
+    "s_7034631c3e793b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07b2e00d-5f92-4c98-a8d0-1a63385dd897",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_f95921530b966b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "124843bf-5dcc-4dd0-ab4c-b1b83a7d2cef",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

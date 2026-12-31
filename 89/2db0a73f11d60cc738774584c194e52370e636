@@ -1,0 +1,25 @@
+backend/infrahub/core/schema/constants.py
+  s_7034631c3e793b::t_4d0c5bcf0fcb4b 1-2,17-29
+backend/infrahub/core/schema/manager.py
+  s_7034631c3e793b::t_f1fe4230a7fcba 38,1055,1064-1065,1131-1132
+backend/tests/component/core/migrations/graph/test_066_consolidate_duplicate_number_pools.py
+  s_7034631c3e793b::t_08e1bac5346868 17,150-152
+backend/tests/component/core/rebase/test_stored_schema_read.py
+  s_7034631c3e793b::t_3ef95eb66107b2 1-114
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "892db0a73f11d60cc738774584c194e52370e636",
+  "prompts": {},
+  "sessions": {
+    "s_7034631c3e793b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07b2e00d-5f92-4c98-a8d0-1a63385dd897",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

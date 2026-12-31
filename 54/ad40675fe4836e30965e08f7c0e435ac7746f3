@@ -1,0 +1,21 @@
+backend/infrahub/core/schema_change/protocols.py
+  s_175f2a944dde1b::t_0552959601df0a 185-188
+backend/infrahub/core/schema_change/staging/stager.py
+  s_175f2a944dde1b::t_eeb1884aa43299 43-44,94-97
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "54ad40675fe4836e30965e08f7c0e435ac7746f3",
+  "prompts": {},
+  "sessions": {
+    "s_175f2a944dde1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cfd7227e-12cf-4f14-80ed-818545506690",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

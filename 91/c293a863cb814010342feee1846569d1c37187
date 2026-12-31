@@ -1,0 +1,39 @@
+backend/infrahub/core/schema_change/staging/stager.py
+  s_175f2a944dde1b::t_3426b0acc8d533 89-90,103,106-129,143-144
+backend/infrahub/graphql/mutations/schema_change.py
+  s_175f2a944dde1b::t_0b5d2529edacec 78-80,83,85
+backend/tests/unit/core/schema_change/staging/helpers.py
+  s_175f2a944dde1b::t_8714ebf0221e44 3,257-284,334-350
+  s_175f2a944dde1b::t_0b4211bdd6ec65 351-352
+backend/tests/unit/core/schema_change/staging/test_stager.py
+  s_175f2a944dde1b::t_9c8deb91079c84 42,286-301
+  s_175f2a944dde1b::t_442bc204b87335 302-308
+backend/infrahub/core/schema_change/staging/calculation_submitter.py
+  s_175f2a944dde1b::t_0b5d2529edacec 8,38-41,69-101
+  s_175f2a944dde1b::t_984ee2ccc220ec 102
+dev/knowledge/backend/schema-change-staging.md
+  s_175f2a944dde1b::t_69ef81f4b34212 65-71
+backend/tests/unit/core/schema_change/staging/test_calculation_submitter.py
+  s_175f2a944dde1b::t_d13004727c2bac 150-152
+  s_175f2a944dde1b::t_9c8deb91079c84 22-28,36,148-149,153-175
+dev/specs/ifc-3621-stage-schema-changes/contracts/internal-interfaces.md
+  s_175f2a944dde1b::t_9082f5c3dbfc14 369-371
+dev/specs/ifc-3621-stage-schema-changes/research.md
+  s_175f2a944dde1b::t_c682dcdb4c569b 112-113,116-118
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "91c293a863cb814010342feee1846569d1c37187",
+  "prompts": {},
+  "sessions": {
+    "s_175f2a944dde1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cfd7227e-12cf-4f14-80ed-818545506690",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

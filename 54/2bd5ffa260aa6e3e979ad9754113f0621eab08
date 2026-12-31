@@ -1,0 +1,45 @@
+backend/infrahub/core/schema_change/factory.py
+  s_3faa8049e4532d::t_cd5da31ff636a9 25,277-279,301-302
+backend/infrahub/core/schema_change/impact/impact_builder.py
+  s_3faa8049e4532d::t_60dae901d2f4c3 3,7,13,21-22,101-106,109-111,113,115-131,135,138,140-141,148-184,186-221,223-224,226,231,235,239
+backend/infrahub/core/schema_change/impact/migration_counter.py
+  s_3faa8049e4532d::t_a10225ba30b450 52,63,72-75,79-81,84-85,89-92
+backend/infrahub/core/schema_change/impact_repository.py
+  s_3faa8049e4532d::t_04f56b8c273168 7-9,27,59,160-165,270
+backend/infrahub/core/schema_change/protocols.py
+  s_3faa8049e4532d::t_56f41b25b739a5 187-190,279-282,435,442
+backend/infrahub/core/schema_change/queries/impact.py
+  s_3faa8049e4532d::t_9fd91fd716b656 279,294-296,299,302,304,308-320,325-326,329-330,332-335,337-347,351,354-358
+backend/infrahub/core/schema_change/staging/calculator.py
+  s_3faa8049e4532d::t_21a3de3fba7d93 9-14,26-27,36-37,41,144-145,156-157,220,224,237,241,245-246,249-250,252,256-262,264-279,281-284,361
+backend/tests/component/core/schema_change/staging/helpers.py
+  s_3faa8049e4532d::t_f119e3c4e73640 87
+backend/tests/component/core/schema_change/staging/test_migration_counter.py
+  s_3faa8049e4532d::t_dfffd1b8eed418 227-250
+backend/tests/component/core/schema_change/test_impact_repository.py
+  s_3faa8049e4532d::t_6cc513245832ef 430,590-618
+backend/tests/unit/core/schema_change/impact/test_impact_builder.py
+  s_3faa8049e4532d::t_b524673210e47b 25-26,29-30,129-151,158-159,162,166,172-173,190,195,197-199,224,226,228,234-236,238,240,242-250,260,265-269,273,275,290,295-303,305-307,314,337-339,345-350,360,365,373,379
+backend/tests/unit/core/schema_change/staging/helpers.py
+  s_3faa8049e4532d::t_46fe7161b03eee 5,9,159,181,190,199,268,271-272,339-346,1162,1171,1173-1175
+backend/tests/unit/core/schema_change/staging/test_calculator.py
+  s_3faa8049e4532d::t_82964c042618fa 135-142,170,192,201,273,275-278,296-297,303-324,567-571
+dev/knowledge/backend/schema-change-staging.md
+  s_3faa8049e4532d::t_50b3ba77ed1bca 107-110,158-161,163,338,356-359
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "542bd5ffa260aa6e3e979ad9754113f0621eab08",
+  "prompts": {},
+  "sessions": {
+    "s_3faa8049e4532d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2849b-04d7-7ab3-ae84-7c5249c42e9f",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

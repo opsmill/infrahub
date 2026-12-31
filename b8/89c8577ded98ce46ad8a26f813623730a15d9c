@@ -1,0 +1,42 @@
+backend/infrahub/core/migrations/schema/node_attribute_add.py
+  s_9197b5bb24a0dd::t_be7d6d5ad230ff 4,7,10,23,28,78-122
+  s_9197b5bb24a0dd::t_ffb8b060e9a47b 123
+dev/knowledge/backend/ownership.md
+  s_9197b5bb24a0dd::t_a9d47fff3679ae 354
+  s_9197b5bb24a0dd::t_44340ba04b7856 364-366
+dev/knowledge/backend/schema-change-recording.md
+  s_9197b5bb24a0dd::t_a9d47fff3679ae 164-169
+  s_9197b5bb24a0dd::t_0593b58cad6e32 180-182
+  s_9197b5bb24a0dd::t_8bc61540f4df69 179,183-187
+  s_9197b5bb24a0dd::t_31f65025751c06 173-178
+docs/docs/schema/migration.mdx
+  s_9197b5bb24a0dd::t_53cad5d3bf8f31 324-327,329-340
+  s_9197b5bb24a0dd::t_e1df3f243736b8 343
+  s_9197b5bb24a0dd::t_a468eec4438646 328
+backend/tests/component/core/migrations/schema/test_generic_and_inheriting_kind_loads.py
+  s_9197b5bb24a0dd::t_ff0e7b6d44c4f8 46
+  s_9197b5bb24a0dd::t_a468eec4438646 96-99
+  s_9197b5bb24a0dd::t_49026a49cf0d77 21-22,95,100-111,146,290,328-376,451
+  s_9197b5bb24a0dd::t_0593b58cad6e32 383,385-389,401,426-433
+  s_9197b5bb24a0dd::t_8787904260b713 8-9,261-263,379-382,384,390-400,402-425,434-450,452-473
+  s_9197b5bb24a0dd::t_67e2419a80cc46 264-289,291-327,377-378
+  s_9197b5bb24a0dd::t_a1e8b043bde72a 1-7,10-20,23-45,47-94,112-145,147-260,474
+changelog/+ifc-3656-generic-attribute-rename-overriding-kinds.fixed.md
+  s_9197b5bb24a0dd::t_31f65025751c06 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b889c8577ded98ce46ad8a26f813623730a15d9c",
+  "prompts": {},
+  "sessions": {
+    "s_9197b5bb24a0dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c137c082-0fd9-44bc-89ba-a73152cb312b",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

@@ -1,0 +1,20 @@
+backend/tests/component/core/schema_change/test_impact_repository.py
+  s_175f2a944dde1b::t_086d6f4494c10e 44-46,719-762
+  s_175f2a944dde1b::t_a0176d8f802f67 763-765
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7ca82b0a65c374a64b88868ca31f8a0e7939a74a",
+  "prompts": {},
+  "sessions": {
+    "s_175f2a944dde1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cfd7227e-12cf-4f14-80ed-818545506690",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

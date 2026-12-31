@@ -1,0 +1,26 @@
+backend/tests/component/core/diff/merge/test_ownership_rebase.py
+  s_ee57ada9e69c2d::t_011aa898ad5595 17-18,115-136
+  s_ee57ada9e69c2d::t_34c211f1125102 137-138
+backend/infrahub/core/changelog/diff.py
+  s_ee57ada9e69c2d::t_011aa898ad5595 24,217,219-221,235-244
+backend/tests/component/core/diff/merge/test_ownership_merge.py
+  s_ee57ada9e69c2d::t_011aa898ad5595 583-609
+backend/tests/component/core/changelog/test_diff.py
+  s_ee57ada9e69c2d::t_71213f4530d8ef 409
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6617412b3c98e4e630ed0d23a8b9f515603c32e1",
+  "prompts": {},
+  "sessions": {
+    "s_ee57ada9e69c2d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3e2c4ef5-8875-4c11-8028-df43aadbce7f",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

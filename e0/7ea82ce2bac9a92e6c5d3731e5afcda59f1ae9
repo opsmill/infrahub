@@ -1,0 +1,19 @@
+backend/infrahub/core/migrations/graph/m090_delete_copied_edges_of_renamed_attributes.py
+  s_142ba08abb6e41::t_493ddc1805752c 21,33-35,45-47,122-124,137-149,151-185,187,189,191-195,218,223
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e07ea82ce2bac9a92e6c5d3731e5afcda59f1ae9",
+  "prompts": {},
+  "sessions": {
+    "s_142ba08abb6e41": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c88d65fd-eebc-445b-bea6-3db62633c512",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

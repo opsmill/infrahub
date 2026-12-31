@@ -1,0 +1,36 @@
+backend/tests/component/core/migrations/schema/test_generic_and_inheriting_kind_loads.py
+  s_9197b5bb24a0dd::t_d239bb8cfa9e89 15,38,64-71,73-74,77,85-86,90-91,93,95,97-98,100-101,106-107,148-152,167-175,178-179,181-185,187-235,237-259,261-267,269-273,277,279-284,286-297,300,306,310,317,320,325-326,328,330-331,333,337-346,350-351,353-376,378-439
+backend/tests/unit/core/migrations/schema/test_attribute_supports_generated_schema.py
+  s_9197b5bb24a0dd::t_efbbf179821810 1-20
+backend/tests/unit/core/migrations/schema/test_node_uniqueness_constraints_update.py
+  s_9197b5bb24a0dd::t_efbbf179821810 1-23
+backend/tests/unit/core/migrations/schema/test_node_attribute_add.py
+  s_9197b5bb24a0dd::t_efbbf179821810 1-76
+backend/tests/unit/core/schema_change/test_candidate.py
+  s_9197b5bb24a0dd::t_b45b43f701963e 770-772,776,779-780,784,811
+  s_9197b5bb24a0dd::t_d9cc8efedaf6e8 790-793
+  s_9197b5bb24a0dd::t_313763b55689ce 764-766
+  s_9197b5bb24a0dd::t_516777f29c648a 767
+backend/tests/unit/core/schema_change/replay/test_renamed_field_detector.py
+  s_9197b5bb24a0dd::t_d9cc8efedaf6e8 513,529
+backend/tests/component/core/migrations/schema/test_attribute_name_update.py
+  s_9197b5bb24a0dd::t_d9cc8efedaf6e8 630-633
+backend/tests/unit/core/schema_change/test_generic_attribute_loads.py
+  s_9197b5bb24a0dd::t_efbbf179821810 3,70-83
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a6c9f12af0cac3273745b00b90ff336d7636f6d2",
+  "prompts": {},
+  "sessions": {
+    "s_9197b5bb24a0dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c137c082-0fd9-44bc-89ba-a73152cb312b",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

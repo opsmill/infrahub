@@ -1,0 +1,48 @@
+dev/knowledge/backend/telemetry.md
+  s_1df8eb94da3d51::t_590f1769bcf6d7 3,44,89-118,213,350,357
+backend/tests/unit/license/test_reporting.py
+  s_1df8eb94da3d51::t_bf388b95b6a758 70-75,94-103
+  s_1df8eb94da3d51::t_8cd503bf45b9fa 85
+  s_6c95c7b98dcf6d::t_c7911db42dfce7 9-10,76-84,86-93,104-106
+backend/infrahub/license/reporting.py
+  s_1df8eb94da3d51::t_d136cc20311177 11
+  s_1df8eb94da3d51::t_fbb46cc0ac08c8 5-8,12-17
+  s_6c95c7b98dcf6d::t_ef5b6c0bc10169 9-10
+backend/infrahub/telemetry/models.py
+  s_1df8eb94da3d51::t_fbb46cc0ac08c8 127-140
+  s_6c95c7b98dcf6d::t_59634afabf559f 158-159
+backend/tests/component/telemetry/test_tasks.py
+  s_1df8eb94da3d51::t_f43dc8b6ff4dd4 499-500
+  s_1df8eb94da3d51::t_9487737b8e715d 5,10,25-26,32,54,59,63,67-68,234,502-503,513-569
+  s_6c95c7b98dcf6d::t_a4aa9ccc795def 247,501,504-512,570-580
+backend/infrahub/telemetry/tasks.py
+  s_1df8eb94da3d51::t_8ea3fb11f7a5dc 19-20,22,37,265
+  s_1df8eb94da3d51::t_4c6cd27afb0381 214
+  s_6c95c7b98dcf6d::t_645743eaced27a 204,212-213,215,240,285
+docs/docs/deploy-manage/run-observe/telemetry.mdx
+  s_6c95c7b98dcf6d::t_1c866225caeda8 20-30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "34bea89b778965123db8914628aba219fcc29548",
+  "prompts": {},
+  "sessions": {
+    "s_1df8eb94da3d51": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d6a82980-5a58-459a-a19c-297b9025dff8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Saltaferis Dimitrios <d.saltaferis@gmail.com>"
+    },
+    "s_6c95c7b98dcf6d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7e52c963-26fe-4420-a7cd-46bc3283b1b1",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

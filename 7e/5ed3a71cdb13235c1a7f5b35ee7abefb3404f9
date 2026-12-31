@@ -1,0 +1,37 @@
+backend/infrahub/core/rebase/protocols.py
+  s_d3791fa7e348a3::t_6d1374a1339b6e 176-180
+backend/infrahub/core/rebase/factory.py
+  s_d3791fa7e348a3::t_6d1374a1339b6e 44,114,119-121,166,187-189,251-252,258
+backend/tests/unit/core/rebase/test_orchestrator.py
+  s_d3791fa7e348a3::t_86dc5f46643e70 660-662
+  s_d3791fa7e348a3::t_6d1374a1339b6e 609,620,666-668,996,1030,1074,1107
+  s_d3791fa7e348a3::t_fbfc7891594e7b 432,663-665,670
+  s_d3791fa7e348a3::t_940df5aa75b0d8 46
+  s_d3791fa7e348a3::t_0c47e5bc6447db 669,671-672
+backend/tests/component/core/rebase/helpers.py
+  s_d3791fa7e348a3::t_6d1374a1339b6e 181
+  s_d3791fa7e348a3::t_940df5aa75b0d8 238
+backend/infrahub/core/rebase/constants.py
+  s_d3791fa7e348a3::t_6d1374a1339b6e 1-2,6-7
+  s_d3791fa7e348a3::t_9acad78b056cf9 8
+backend/infrahub/core/rebase/orchestrator.py
+  s_d3791fa7e348a3::t_6d1374a1339b6e 9,14,77,97-99,109,155,328
+backend/tests/unit/core/rebase/helpers.py
+  s_d3791fa7e348a3::t_6d1374a1339b6e 34,238,253-259
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7e5ed3a71cdb13235c1a7f5b35ee7abefb3404f9",
+  "prompts": {},
+  "sessions": {
+    "s_d3791fa7e348a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3119d2fc-ef51-4c00-8fed-b3bdfc0b0d52",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

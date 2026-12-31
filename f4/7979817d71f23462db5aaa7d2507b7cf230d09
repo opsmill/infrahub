@@ -1,0 +1,36 @@
+backend/tests/unit/core/rebase/test_replaced_kind_deleter.py
+  s_f95921530b966b::t_afba3d7e8ace6f 1-80
+backend/infrahub/core/rebase/replaced_kind_deleter.py
+  s_f95921530b966b::t_c14d16bb18ff87 1-74
+backend/infrahub/core/rebase/orchestrator.py
+  s_f95921530b966b::t_c14d16bb18ff87 49,112,130-131,155,310-312
+backend/tests/component/core/rebase/test_kind_added_by_both_branches.py
+  s_f95921530b966b::t_afba3d7e8ace6f 1-287
+backend/tests/component/core/rebase/helpers.py
+  s_f95921530b966b::t_c14d16bb18ff87 306
+backend/tests/unit/core/rebase/test_schema_difference_saver.py
+  s_f95921530b966b::t_afba3d7e8ace6f 4,23
+backend/tests/unit/core/rebase/helpers.py
+  s_f95921530b966b::t_afba3d7e8ace6f 4,8,16,28,616-673
+backend/tests/unit/core/rebase/test_orchestrator.py
+  s_f95921530b966b::t_afba3d7e8ace6f 31,97,198,482-484
+backend/infrahub/core/rebase/factory.py
+  s_f95921530b966b::t_c14d16bb18ff87 36,302-303
+  s_f95921530b966b::t_5c2127b13be452 304
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f47979817d71f23462db5aaa7d2507b7cf230d09",
+  "prompts": {},
+  "sessions": {
+    "s_f95921530b966b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "124843bf-5dcc-4dd0-ab4c-b1b83a7d2cef",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

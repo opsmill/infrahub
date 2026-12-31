@@ -1,0 +1,25 @@
+backend/tests/helpers/paused_migration.py
+  s_f95921530b966b::t_a85a4f699351eb 7,36
+  s_f95921530b966b::t_3a92c676f7fb56 1-6,8-35,37-58
+backend/tests/functional/branch/test_requests_during_a_rebase.py
+  s_f95921530b966b::t_3a92c676f7fb56 5,14,19-20,27-28,31,38-39,53-60,113-133,138-145,150-153,156,158,165,169,177-178,180-181,193-195,201-203,221-223,264-266,289-291,313-332,334-341,343-346
+  s_f95921530b966b::t_bebd87998981e1 134-137,146-149,333
+  s_f95921530b966b::t_fe27731e6cd8b9 342
+  s_f95921530b966b::t_ad17082a6d9c21 347
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2e76d09acf1b0f55e43c694c63d11979400afd13",
+  "prompts": {},
+  "sessions": {
+    "s_f95921530b966b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "124843bf-5dcc-4dd0-ab4c-b1b83a7d2cef",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

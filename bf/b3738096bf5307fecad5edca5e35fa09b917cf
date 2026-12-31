@@ -1,0 +1,23 @@
+backend/infrahub/display_labels/models.py
+  s_ae03038a2f95ca::t_563301416ee1ef 14,40,132
+backend/infrahub/hfid/models.py
+  s_ae03038a2f95ca::t_06112d42d96332 14,40,134
+backend/infrahub/trigger/constants.py
+  s_ae03038a2f95ca::t_806c5b740ca33c 4-8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bfb3738096bf5307fecad5edca5e35fa09b917cf",
+  "prompts": {},
+  "sessions": {
+    "s_ae03038a2f95ca": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ce836af-6f0c-4589-a498-5f73a9ad29fa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

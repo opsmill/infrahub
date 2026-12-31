@@ -1,0 +1,33 @@
+backend/infrahub/computed_attribute/tasks.py
+  s_aea946e86abb59::t_b4b33e0284cf41 696-701
+backend/tests/component/computed_attribute/test_scoped_recompute_jinja2.py
+  s_aea946e86abb59::t_b4b33e0284cf41 155,162,164-169,257-258
+dev/knowledge/backend/computed-attributes.md
+  s_aea946e86abb59::t_7324a41f16d638 60
+backend/tests/functional/computed_attributes/test_branch_schema_change.py
+  s_aea946e86abb59::t_ec20d579a1421f 91,93
+  s_aea946e86abb59::t_b4b33e0284cf41 1-52,54-90,92,94-133
+  s_aea946e86abb59::t_57037015042e78 53
+changelog/+ifc-2167-jinja2-branch-values.fixed.md
+  s_aea946e86abb59::t_7324a41f16d638 1
+backend/repositories/18f3ef05-6094-3b10-37c4-25d26197f78d/commits/a23252081c7a49a84451232d587eafa2c92305b9
+  s_aea946e86abb59::t_1f43db4d452725 1
+backend/repositories/18f3ef05-6094-3b10-37c4-25d26197f78d/main
+  s_aea946e86abb59::t_987cc54d6e02bc 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6d996f9ccb7ce422f98ef2a1edeafe6da3e54cf1",
+  "prompts": {},
+  "sessions": {
+    "s_aea946e86abb59": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "34bbc20f-32dc-4bef-86d4-b0b1f6ecd8f2",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

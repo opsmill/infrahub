@@ -1,0 +1,21 @@
+backend/infrahub/cli/recover.py
+  s_5835a37a87d0ae::t_d11de5b4ad16e6 36-37,176-180,227,235
+backend/tests/component/cli/test_recover_apply.py
+  s_5835a37a87d0ae::t_a6a0988063795e 44,151-177
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c258c04a350c54dbebb667997400fb550514ca58",
+  "prompts": {},
+  "sessions": {
+    "s_5835a37a87d0ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "680d47fe-c34f-41d9-b730-3185e290ec5a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

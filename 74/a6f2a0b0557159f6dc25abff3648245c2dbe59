@@ -1,0 +1,21 @@
+backend/tests/unit/core/schema_change/before_merge/test_merge_task_finder.py
+  s_a304fc459f08c8::t_1e0f59914130e4 15,30
+backend/infrahub/core/schema_change/before_merge/merge_task_finder.py
+  s_a304fc459f08c8::t_b13d7b99c75684 18,28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "74a6f2a0b0557159f6dc25abff3648245c2dbe59",
+  "prompts": {},
+  "sessions": {
+    "s_a304fc459f08c8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29145-9eb3-7631-b8ac-cb2fe1665267",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

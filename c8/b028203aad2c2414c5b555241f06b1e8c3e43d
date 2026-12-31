@@ -1,0 +1,20 @@
+backend/tests/component/core/rebase/test_stopped_rebase_ender.py
+  s_d3791fa7e348a3::t_0a43fa171cb64c 235,242,258,273
+  s_d3791fa7e348a3::t_2e8fb31c7ccc70 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c8b028203aad2c2414c5b555241f06b1e8c3e43d",
+  "prompts": {},
+  "sessions": {
+    "s_d3791fa7e348a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3119d2fc-ef51-4c00-8fed-b3bdfc0b0d52",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

@@ -1,0 +1,29 @@
+backend/AGENTS.md
+  s_a304fc459f08c8::t_b87682ca64a1bd 147
+dev/knowledge/backend/branch-status.md
+  s_a304fc459f08c8::t_cabc62043f4a97 14,17,83,87-92,95-96
+dev/knowledge/backend/schema-load.md
+  s_a304fc459f08c8::t_9c9a433ce6aa23 6-7
+docs/docs/branches/merge.mdx
+  s_a304fc459f08c8::t_9df68ca806cc6d 183
+docs/docs/branches/resolve-conflicts.mdx
+  s_a304fc459f08c8::t_58237c0b316f3d 18
+docs/docs/proposed-changes/overview.mdx
+  s_a304fc459f08c8::t_0da96a85c7fd8d 48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "30fbacf3b2a5795fb73e33ac36f2e9f75c4158b9",
+  "prompts": {},
+  "sessions": {
+    "s_a304fc459f08c8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29145-9eb3-7631-b8ac-cb2fe1665267",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

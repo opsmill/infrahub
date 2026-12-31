@@ -1,0 +1,61 @@
+backend/tests/conftest.py
+  s_d3791fa7e348a3::t_09a520d89d881d 1417-1422
+  s_d3791fa7e348a3::t_77f85ce2c9bb36 91
+  s_d3791fa7e348a3::t_8214d7f4f05382 1416
+backend/tests/component/core/schema_change/before_merge/test_repository.py
+  s_d3791fa7e348a3::t_333be27b869a80 33
+backend/tests/component/core/schema_change/staging/test_apply_recoverer.py
+  s_d3791fa7e348a3::t_5980396db3394e 58
+  s_d3791fa7e348a3::t_ad299884a78930 205
+backend/tests/component/api/test_schema_stage.py
+  s_d3791fa7e348a3::t_5980396db3394e 32
+  s_d3791fa7e348a3::t_ad299884a78930 31,401
+backend/tests/component/core/schema_change/test_repository.py
+  s_d3791fa7e348a3::t_333be27b869a80 62
+backend/tests/helpers/lock.py
+  s_d3791fa7e348a3::t_ac6519df8913a6 6,13-15
+  s_d3791fa7e348a3::t_02185576950875 16-17
+backend/tests/helpers/blocked_transactions.py
+  s_d3791fa7e348a3::t_ac6519df8913a6 1-32
+backend/tests/component/core/schema_change/helpers.py
+  s_d3791fa7e348a3::t_ac6519df8913a6 41,790
+backend/tests/component/core/rebase/test_rollback_parts.py
+  s_d3791fa7e348a3::t_1a0d00511bab51 24
+backend/tests/helpers/branch_state.py
+  s_d3791fa7e348a3::t_ac6519df8913a6 1-36
+backend/tests/helpers/stopped_rebase_move.py
+  s_d3791fa7e348a3::t_ac6519df8913a6 12-15,26-31,33,98,132-141
+  s_d3791fa7e348a3::t_1a0d00511bab51 109
+backend/tests/component/graphql/mutations/test_branch.py
+  s_d3791fa7e348a3::t_ebdddb67e80b4e 40,569-570
+backend/tests/component/core/schema_change/test_impact_repository.py
+  s_d3791fa7e348a3::t_333be27b869a80 37
+backend/tests/functional/branch/test_requests_during_a_rebase.py
+  s_d3791fa7e348a3::t_5dbff32895a09e 21,32
+  s_d3791fa7e348a3::t_333be27b869a80 20,22,24-28,193
+backend/tests/component/core/schema_change/staging/helpers.py
+  s_d3791fa7e348a3::t_c410129b5c7764 17,143
+backend/tests/component/core/rebase/test_stopped_rebase_scan.py
+  s_d3791fa7e348a3::t_5980396db3394e 33-34,37-41,207-208,211,227,244,249,257,270-271,287,292,316,319
+backend/tests/helpers/grace_period.py
+  s_d3791fa7e348a3::t_ac6519df8913a6 1-23
+backend/tests/helpers/branch_edges.py
+  s_d3791fa7e348a3::t_ac6519df8913a6 6-7,34-40
+  s_d3791fa7e348a3::t_66b11776197c12 41-42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c329b7207e7f1654de9ff1b3fc8bc21de4724c13",
+  "prompts": {},
+  "sessions": {
+    "s_d3791fa7e348a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3119d2fc-ef51-4c00-8fed-b3bdfc0b0d52",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

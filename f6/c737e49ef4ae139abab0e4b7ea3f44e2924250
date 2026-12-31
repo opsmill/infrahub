@@ -1,0 +1,33 @@
+backend/infrahub/proposed_change/pipeline.py
+  s_e97884ef344558::t_8b4c9e277945e8 1-31
+backend/infrahub/proposed_change/tasks.py
+  s_e97884ef344558::t_b4cac4de0c9b03 125,1452,1454-1457,1459,1478,1574-1579
+backend/tests/integration/proposed_change/test_proposed_change_conflict.py
+  s_3faa8049e4532d::t_90c5d2c3f001a3 17-18,242,245-249
+backend/tests/unit/proposed_change/test_pipeline.py
+  s_e97884ef344558::t_d3c612abf20359 1-73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f6c737e49ef4ae139abab0e4b7ea3f44e2924250",
+  "prompts": {},
+  "sessions": {
+    "s_3faa8049e4532d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2849b-04d7-7ab3-ae84-7c5249c42e9f",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_e97884ef344558": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2849f-35ec-78c0-aaed-1b513d1ef8d5",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

@@ -1,0 +1,41 @@
+backend/infrahub/core/merge/schema_plan_builder.py
+  s_7034631c3e793b::t_4cac8f6792f72a 110-113,130
+backend/infrahub/core/merge/schema_step_applier.py
+  s_7034631c3e793b::t_a25fc33027d8a4 138-142,150
+backend/infrahub/core/rebase/current_schema_reader.py
+  s_7034631c3e793b::t_739cf9645f8d25 38
+backend/infrahub/core/schema/manager.py
+  s_7034631c3e793b::t_9dd7081cf053cb 178-181,183-184,1065-1067,1081
+backend/infrahub/core/schema/schema_branch.py
+  s_7034631c3e793b::t_b3fdbf2a92bd7c 461-476,495,508-516,2092,2095-2099,2102-2104
+backend/infrahub/core/schema_change/impact/branch_schema_reader.py
+  s_7034631c3e793b::t_5e28a02b2ced57 70
+backend/infrahub/core/schema_change/replay/step_schema_saver.py
+  s_7034631c3e793b::t_db3d24850e2ad4 91-93,98
+backend/tests/component/core/merge/test_schema_plan_builder.py
+  s_7034631c3e793b::t_1e743f394e2a5b 288-289
+backend/tests/component/core/rebase/test_registry_purge_during_rebase_and_merge.py
+  s_7034631c3e793b::t_c976ffb31e2760 1-124
+backend/tests/helpers/registry_purging_database.py
+  s_7034631c3e793b::t_fd211338a627cb 1-43
+backend/tests/unit/core/schema/test_schema_branch.py
+  s_7034631c3e793b::t_daf3f22f29a9b8 91-126
+backend/tests/unit/core/schema/test_schema_manager_node_cache.py
+  s_7034631c3e793b::t_cabf0c30a30881 1-47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e96d5a81c8946db6fb283fa575278a56bff33347",
+  "prompts": {},
+  "sessions": {
+    "s_7034631c3e793b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07b2e00d-5f92-4c98-a8d0-1a63385dd897",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

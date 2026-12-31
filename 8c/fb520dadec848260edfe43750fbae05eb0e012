@@ -1,0 +1,50 @@
+backend/infrahub/core/schema_change/before_merge/protocols.py
+  s_64fa10795cde2f::t_afe2ff611cd269 37-38
+backend/infrahub/graphql/loaders/schema_change.py
+  s_64fa10795cde2f::t_4ff94a51e72629 36,55,57,61,74,76,80,93,95,99,109,111,114,124,126,130,140,142,145,153,155,159,169,171,175,189,191,195,205,207,211,219,221,224,236,239,243,256,258,262,277-278,282,284,290,296,304,312,323,334,342,350,358,366,374
+  s_64fa10795cde2f::t_badd2c2e16c1e9 90,98,103,186,194,199,307-309,355
+backend/infrahub/graphql/resolvers/schema_change.py
+  s_64fa10795cde2f::t_3589f8b2a1c963 737,789-791,851-854
+backend/tests/component/message_bus/operations/requests/test_proposed_change.py
+  s_64fa10795cde2f::t_58d1ba30c2b38e 328,330
+schema/schema.graphql
+  s_6cc574ce4b090e::t_af880da0ee4818 9406,9529
+backend/infrahub/graphql/types/schema_change.py
+  s_597ea941fee117::t_6e9c55ab071940 732,912-913
+backend/tests/component/graphql/queries/test_schema_change_before_merge_result.py
+  s_597ea941fee117::t_5a42228251dead 505-573
+frontend/app/src/shared/api/graphql/generated/types.ts
+  s_64fa10795cde2f::t_a8c737a65ccc78 18285,18309,18316,18377
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8cfb520dadec848260edfe43750fbae05eb0e012",
+  "prompts": {},
+  "sessions": {
+    "s_597ea941fee117": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28c5b-1fbc-7101-9aa8-0ee3f1e168aa",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_64fa10795cde2f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28c59-c07c-7672-9b84-ab1798c0c1bc",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_6cc574ce4b090e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1e925d07-4829-424e-adf5-393dbd868728",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

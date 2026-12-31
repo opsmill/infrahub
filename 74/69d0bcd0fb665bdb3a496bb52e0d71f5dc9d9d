@@ -1,0 +1,19 @@
+dev/specs/ifc-3614-store-schema-changes/backend-test-plan.md
+  s_8651cbdea3aba3::t_6680d4b5a4fa32 1-639
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7469d0bcd0fb665bdb3a496bb52e0d71f5dc9d9d",
+  "prompts": {},
+  "sessions": {
+    "s_8651cbdea3aba3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6b85f02c-e0de-4491-9733-73e888927d0b",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

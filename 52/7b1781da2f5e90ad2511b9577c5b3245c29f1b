@@ -1,0 +1,21 @@
+dev/specs/ifc-2167-placeholder-automations/spec.md
+  s_c2ed582af510b0::t_baa0ffa4158d2f 1-196
+dev/specs/ifc-2167-placeholder-automations/checklists/requirements.md
+  s_c2ed582af510b0::t_4901810667d807 1-38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "527b1781da2f5e90ad2511b9577c5b3245c29f1b",
+  "prompts": {},
+  "sessions": {
+    "s_c2ed582af510b0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3ecf9648-274c-4b70-b272-0392bd6899d8",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

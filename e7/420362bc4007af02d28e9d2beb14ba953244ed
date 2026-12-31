@@ -1,0 +1,21 @@
+dev/specs/ifc-3621-stage-schema-changes/contracts/staged-schema-change.graphql
+  s_a35ddb2b8fd5df::t_73bcf7865c30b2 13
+dev/specs/ifc-3621-stage-schema-changes/research.md
+  s_a35ddb2b8fd5df::t_33795072377f22 668-671
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e7420362bc4007af02d28e9d2beb14ba953244ed",
+  "prompts": {},
+  "sessions": {
+    "s_a35ddb2b8fd5df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5a784494-4a8f-46e1-9dc1-bafb7594d094",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

@@ -1,0 +1,66 @@
+backend/tests/helpers/component.py
+  s_8dbb9ffbba1b10::t_46db542bdb7022 11,35-40,46-52
+backend/tests/component/core/test_rebase_schema_change_records.py
+  s_8dbb9ffbba1b10::t_46db542bdb7022 3-4,36,39,63,161,166,194,305,312,358,378-380,384,386-387,391
+backend/tests/component/core/rebase/test_stopped_rebase_scan.py
+  s_8dbb9ffbba1b10::t_46db542bdb7022 106,108,136-137
+backend/tests/component/core/rebase/test_rollback_parts.py
+  s_8dbb9ffbba1b10::t_46db542bdb7022 423-426
+backend/tests/component/core/rebase/test_rebase_flow.py
+  s_8dbb9ffbba1b10::t_46db542bdb7022 3,10-11,16-18,22,27-28,84-95,236-311,313-331,334-335
+  s_8dbb9ffbba1b10::t_ead54c58670ac1 58,312
+  s_8dbb9ffbba1b10::t_6de1e1b977b9bd 29
+  s_8dbb9ffbba1b10::t_27b109579ca4ce 332-333
+  s_8dbb9ffbba1b10::t_cd4ba0d8008f60 37,44,47,49,53,56,62,69,72-73
+backend/tests/component/core/rebase/test_profile_cases.py
+  s_8dbb9ffbba1b10::t_46db542bdb7022 48-49,109
+  s_8dbb9ffbba1b10::t_ead54c58670ac1 120-123
+backend/tests/component/core/rebase/test_steps_with_closed_edges.py
+  s_8dbb9ffbba1b10::t_46db542bdb7022 458-469
+backend/tests/component/core/schema_change/helpers.py
+  s_8dbb9ffbba1b10::t_46db542bdb7022 40,856-863
+backend/tests/component/core/rebase/test_scope_resolver.py
+  s_8dbb9ffbba1b10::t_46db542bdb7022 23,126-128,134
+backend/tests/integration/schema_lifecycle/test_schema_validator_generic_uniqueness.py
+  s_8dbb9ffbba1b10::t_46db542bdb7022 14,324,329-340,420,425-439
+backend/tests/component/core/diff/merge/test_ownership_scenarios.py
+  s_8dbb9ffbba1b10::t_46db542bdb7022 749-750,752-753,755,775-776
+backend/tests/integration/schema_lifecycle/test_schema_validator_rebase.py
+  s_8dbb9ffbba1b10::t_46db542bdb7022 13,156,160-170,197,201-212
+backend/tests/component/core/rebase/helpers.py
+  s_8dbb9ffbba1b10::t_ead54c58670ac1 546-547
+  s_8dbb9ffbba1b10::t_46db542bdb7022 4,373-379,545,548
+backend/tests/unit/cli/test_db_rebase_branches.py
+  s_8dbb9ffbba1b10::t_46db542bdb7022 19,63,65,85,87
+  s_8dbb9ffbba1b10::t_ead54c58670ac1 64,86,108-110,128-130
+backend/tests/component/core/rebase/test_rebase_during_upgrade.py
+  s_8dbb9ffbba1b10::t_46db542bdb7022 108-110,126-127
+  s_8dbb9ffbba1b10::t_ead54c58670ac1 19
+backend/tests/unit/git/test_sync_status.py
+  s_8dbb9ffbba1b10::t_46db542bdb7022 146-147,149
+backend/tests/unit/services/test_heartbeat.py
+  s_8dbb9ffbba1b10::t_46db542bdb7022 12,17,267,285,297-299
+backend/tests/component/core/rebase/test_completion.py
+  s_8dbb9ffbba1b10::t_46db542bdb7022 18,24,154,165,182
+backend/tests/component/core/rebase/test_stopped_rebase_ender.py
+  s_8dbb9ffbba1b10::t_ead54c58670ac1 4
+  s_8dbb9ffbba1b10::t_46db542bdb7022 14,24,58
+backend/tests/component/core/rebase/test_stored_schema_read.py
+  s_8dbb9ffbba1b10::t_46db542bdb7022 28-35,44,49-50,53-54,57,59,61-64,66-67,70,74-76
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "251950619ddddec1b479f0a0232c906877751e1c",
+  "prompts": {},
+  "sessions": {
+    "s_8dbb9ffbba1b10": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3caf9d3a-5caf-49b5-86bd-86acc92906d9",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

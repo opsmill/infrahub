@@ -1,0 +1,29 @@
+backend/infrahub/core/rebase/orchestrator.py
+  s_f95921530b966b::t_bcd6b895dda8ae 184
+backend/infrahub/core/rebase/refusals.py
+  s_f95921530b966b::t_2c6862ff018bf8 150-153,156-158
+  s_f95921530b966b::t_bcd6b895dda8ae 154-155
+backend/infrahub/core/branch/tasks.py
+  s_f95921530b966b::t_bcd6b895dda8ae 69,75
+  s_f95921530b966b::t_2c6862ff018bf8 283-284,399,429-430
+backend/tests/component/core/rebase/test_rebase_during_upgrade.py
+  s_f95921530b966b::t_bcd6b895dda8ae 7,23,87-90,312-332,334-348,352-374
+  s_f95921530b966b::t_5b1e39eda6e3fd 333,349-351
+  s_f95921530b966b::t_fffff36201bf3b 375
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "416b7e6f951c87772e3642e26998d7e146edb939",
+  "prompts": {},
+  "sessions": {
+    "s_f95921530b966b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "124843bf-5dcc-4dd0-ab4c-b1b83a7d2cef",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

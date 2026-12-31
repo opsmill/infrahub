@@ -1,0 +1,25 @@
+backend/infrahub/core/rebase/owner_list_resolution_reader.py
+  s_7034631c3e793b::t_34f86effb18844 5,32-36,44-46
+backend/tests/component/core/diff/merge/test_ownership_scenarios.py
+  s_7034631c3e793b::t_b53ee09f6bc881 19,41,75-76,717-777
+backend/tests/component/core/rebase/helpers.py
+  s_7034631c3e793b::t_a64dbf22c07aca 65-71,340,359
+dev/knowledge/backend/diff-conflicts.md
+  s_7034631c3e793b::t_65eb5d0e7eb51a 26-30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4d036e5b5c44a83c7befdd6d58a014c624357e25",
+  "prompts": {},
+  "sessions": {
+    "s_7034631c3e793b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07b2e00d-5f92-4c98-a8d0-1a63385dd897",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

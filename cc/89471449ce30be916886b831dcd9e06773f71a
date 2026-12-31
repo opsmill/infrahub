@@ -1,0 +1,26 @@
+dev/knowledge/backend/display-labels-and-hfid.md
+  s_ae03038a2f95ca::t_8cdcef5e2d2987 148-155
+backend/infrahub/trigger/template_family_reconciler.py
+  s_ae03038a2f95ca::t_60576a6b72405c 85
+  s_ae03038a2f95ca::t_32a6e1664a6d09 6-7,18,36,39-40,69,96-102
+backend/tests/unit/trigger/test_template_family_reconciler.py
+  s_ae03038a2f95ca::t_6609a9499edc18 10,232,241-254,266
+backend/infrahub/core/template_fingerprint/constants.py
+  s_ae03038a2f95ca::t_32a6e1664a6d09 2-3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cc89471449ce30be916886b831dcd9e06773f71a",
+  "prompts": {},
+  "sessions": {
+    "s_ae03038a2f95ca": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ce836af-6f0c-4589-a498-5f73a9ad29fa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

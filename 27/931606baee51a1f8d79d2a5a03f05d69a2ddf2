@@ -1,0 +1,256 @@
+docs/docs/git-integration/develop-changes.mdx
+  s_175f2a944dde1b::t_ee1e0957786dc3 5,7,9-10,12,14,16,18,20-22,24,26,28-32,47,50,59-60,67,69,71,73,75,77,79-80,82,84,86,88,90,92-93,95-97,99-102,105,109,114-118,120-122,124,128,130,132-142,146-149
+dev/specs/ifc-2167-placeholder-automations/research.md
+  s_175f2a944dde1b::t_ee1e0957786dc3 1-103
+dev/guidelines/backend/calls-per-item.md
+  s_175f2a944dde1b::t_ee1e0957786dc3 1-79
+backend/infrahub/redis_connection.py
+  s_175f2a944dde1b::t_ee1e0957786dc3 161
+dev/specs/ifc-2167-placeholder-automations/benchmark-data/committed-writes.jsonl
+  s_175f2a944dde1b::t_ee1e0957786dc3 1-200
+dev/specs/ifc-2167-placeholder-automations/tasks.md
+  s_175f2a944dde1b::t_ee1e0957786dc3 1-197
+CHANGELOG.md
+  s_175f2a944dde1b::t_ee1e0957786dc3 14-58
+docs/docs/media/promotion-read-only.svg
+  s_175f2a944dde1b::t_ee1e0957786dc3 1-180
+backend/infrahub/workers/suspension.py
+  s_175f2a944dde1b::t_ee1e0957786dc3 1-36
+frontend/app/src/entities/events/ui/artifact-events/artifact-event-title.tsx
+  s_175f2a944dde1b::t_ee1e0957786dc3 11,59,65
+python_testcontainers/infrahub_testcontainers/performance_test.py
+  s_175f2a944dde1b::t_ee1e0957786dc3 7-8,66,95,180
+dev/guidelines/backend/typing.md
+  s_175f2a944dde1b::t_ee1e0957786dc3 16
+dev/specs/ifc-2167-placeholder-automations/data-model.md
+  s_175f2a944dde1b::t_ee1e0957786dc3 1-71
+backend/tests/integration/workers/test_infrahubasync.py
+  s_175f2a944dde1b::t_ee1e0957786dc3 2-5,11,26-50,146-167
+  s_175f2a944dde1b::t_897e76d6b640b8 168
+backend/infrahub/artifacts/repositories.py
+  s_175f2a944dde1b::t_ee1e0957786dc3 1-52
+dev/specs/ifc-2167-placeholder-automations/benchmark-data/results.jsonl
+  s_175f2a944dde1b::t_ee1e0957786dc3 1-24
+dev/guidelines/backend/checklist.md
+  s_175f2a944dde1b::t_ee1e0957786dc3 57
+dev/guidelines/backend/python.md
+  s_175f2a944dde1b::t_ee1e0957786dc3 369-370,408
+schema/openapi.json
+  s_175f2a944dde1b::t_ee1e0957786dc3 3275
+backend/infrahub/workers/submission.py
+  s_175f2a944dde1b::t_ee1e0957786dc3 12-13
+dev/guides/running-a-released-version.md
+  s_175f2a944dde1b::t_ee1e0957786dc3 1-88
+backend/tests/unit/api/test_route_dependencies.py
+  s_175f2a944dde1b::t_ee1e0957786dc3 1-87
+backend/infrahub/artifacts/models.py
+  s_175f2a944dde1b::t_ee1e0957786dc3 33
+backend/AGENTS.md
+  s_175f2a944dde1b::t_ee1e0957786dc3 112,119
+backend/infrahub/api/schema.py
+  s_175f2a944dde1b::t_ee1e0957786dc3 328
+backend/infrahub/api/query.py
+  s_175f2a944dde1b::t_ee1e0957786dc3 15,154,183
+dev/specs/ifc-2167-placeholder-automations/contracts/fingerprint-store.md
+  s_175f2a944dde1b::t_ee1e0957786dc3 1-49
+dev/knowledge/backend/task-workers.md
+  s_175f2a944dde1b::t_ee1e0957786dc3 114-150,153-155
+dev/guidelines/backend/exceptions.md
+  s_175f2a944dde1b::t_ee1e0957786dc3 45-81
+backend/infrahub/proposed_change/artifact_retry.py
+  s_175f2a944dde1b::t_ee1e0957786dc3 1-166
+backend/infrahub/prefect_server/events.py
+  s_175f2a944dde1b::t_ee1e0957786dc3 3,14,16
+backend/tests/unit/workers/test_infrahub_async.py
+  s_175f2a944dde1b::t_ee1e0957786dc3 8,12,57-60,62-81,87-94
+  s_175f2a944dde1b::t_599250c6296b8e 95-96
+backend/infrahub/api/dependencies.py
+  s_175f2a944dde1b::t_ee1e0957786dc3 47
+backend/tests/component/proposed_change/test_scoped_artifact_retry.py
+  s_175f2a944dde1b::t_ee1e0957786dc3 1-440
+backend/tests/unit/workers/test_suspension.py
+  s_175f2a944dde1b::t_ee1e0957786dc3 1-38
+changelog/+retry-failed-artifacts.added.md
+  s_175f2a944dde1b::t_ee1e0957786dc3 1
+docs/docs/deploy-manage/install-configure/production-deployment/overview.mdx
+  s_175f2a944dde1b::t_ee1e0957786dc3 155,159,163,168
+  s_175f2a944dde1b::t_d9f9cd66b9854c 169
+backend/infrahub/artifacts/tasks.py
+  s_175f2a944dde1b::t_ee1e0957786dc3 1,3-10,15-17,25-26,28,30-37,40,42-44,46-50,53,56-64,66-68
+backend/infrahub/graphql/api/dependencies.py
+  s_175f2a944dde1b::t_ee1e0957786dc3 44-48
+backend/infrahub/proposed_change/tasks.py
+  s_175f2a944dde1b::t_ee1e0957786dc3 6-7,11,16,36,47,49,96,110-116,160-162,170-173,821-870,873-884,886-907,911-975,992,997,1015-1017,1019,1022-1032,1034-1040,1043-1052,1054-1281,1283-1296,1298-1321,1618-1622,1629-1647,1696-1697,1794,1808-1850,1898-1899
+backend/tests/benchmark/test_artifact_check_lookups.py
+  s_175f2a944dde1b::t_ee1e0957786dc3 1-188
+backend/tests/component/proposed_change/test_artifact_retry_preparation.py
+  s_175f2a944dde1b::t_ee1e0957786dc3 1-65
+docs/docs/git-integration/multi-environment.mdx
+  s_175f2a944dde1b::t_ee1e0957786dc3 5-6,8,10,12-14,25,27,29,31,33-37,39,41,43-47,49-53,55-56,58,60,62,64,66,68,70-76,78,80,82-84,86,88,92-120,122,124-128,130,132,136-140
+backend/infrahub/core/validators/checks_runner.py
+  s_175f2a944dde1b::t_ee1e0957786dc3 2,15
+docs/docs/reference/menu.mdx
+  s_175f2a944dde1b::t_ee1e0957786dc3 41
+docs/docs/release-notes/infrahub/release-1_12_6.mdx
+  s_175f2a944dde1b::t_ee1e0957786dc3 1-65
+backend/tests/component/services/adapters/redis/test_lock_shared.py
+  s_175f2a944dde1b::t_ee1e0957786dc3 37
+frontend/app/src/entities/events/ui/branch-events/branch-event-title.tsx
+  s_175f2a944dde1b::t_ee1e0957786dc3 12,52,58
+.agents/skills/creating-changelog-entries/SKILL.md
+  s_175f2a944dde1b::t_ee1e0957786dc3 75,78-128,165-169
+frontend/app/src/entities/events/ui/node-events/node-event-title.tsx
+  s_175f2a944dde1b::t_ee1e0957786dc3 7,38,44
+backend/infrahub/proposed_change/models.py
+  s_175f2a944dde1b::t_ee1e0957786dc3 59-61,110-112,117-120
+frontend/app/src/entities/nodes/object/api/get-display-label-from-api.ts
+  s_175f2a944dde1b::t_ee1e0957786dc3 17-18
+AGENTS.md
+  s_175f2a944dde1b::t_ee1e0957786dc3 13,116-121,150
+backend/infrahub/graphql/mutations/proposed_change.py
+  s_175f2a944dde1b::t_ee1e0957786dc3 5,232-245,264-278,287-305,315-317
+backend/tests/component/proposed_change/conftest.py
+  s_175f2a944dde1b::t_ee1e0957786dc3 5,12,16,24,37,40-41,111-140
+  s_175f2a944dde1b::t_baadfd9260e5ec 141-142
+frontend/app/src/shared/components/data-viewer/data-viewer.test.tsx
+  s_175f2a944dde1b::t_ee1e0957786dc3 27-43
+backend/tests/component/proposed_change/test_artifact_check_retry.py
+  s_175f2a944dde1b::t_ee1e0957786dc3 1-317
+frontend/app/src/entities/events/ui/account-events/account-logged-in-event-title.tsx
+  s_175f2a944dde1b::t_ee1e0957786dc3 13
+frontend/app/src/entities/events/ui/event-account-label.tsx
+  s_175f2a944dde1b::t_ee1e0957786dc3 1-11
+frontend/app/src/entities/nodes/object/ui/queries/get-display-label.query.ts
+  s_175f2a944dde1b::t_ee1e0957786dc3 10,41-53,74,81
+frontend/app/src/entities/nodes/object/ui/node-label.test.tsx
+  s_175f2a944dde1b::t_ee1e0957786dc3 8,12,32-55,60,77-125
+  s_175f2a944dde1b::t_f07ff707f3a180 126
+dev/specs/ifc-2167-placeholder-automations/plan.md
+  s_175f2a944dde1b::t_ee1e0957786dc3 1-164
+docs/docs/media/promotion-read-write.svg
+  s_175f2a944dde1b::t_ee1e0957786dc3 1-139
+python_testcontainers/pyproject.toml
+  s_175f2a944dde1b::t_ee1e0957786dc3 4,26,45,61
+.github/workflows/ci.yml
+  s_175f2a944dde1b::t_ee1e0957786dc3 13
+docs/docs/git-integration/promote-between-environments.mdx
+  s_175f2a944dde1b::t_ee1e0957786dc3 5-6,8,10,12-13,15,17,19-239,252,254,256,258-263,265,267,269,273,275,277,281-286,302-306,310-313
+python_testcontainers/infrahub_testcontainers/models.py
+  s_175f2a944dde1b::t_ee1e0957786dc3 3,32
+frontend/app/src/entities/nodes/object/ui/node-label.tsx
+  s_175f2a944dde1b::t_ee1e0957786dc3 12-13,17-31,41-51
+  s_175f2a944dde1b::t_9066eb20a31fcd 52-53
+frontend/app/src/entities/events/ui/standard-events/standard-event-title.tsx
+  s_175f2a944dde1b::t_ee1e0957786dc3 7,34,38
+frontend/app/src/shared/api/graphql/generated/types.ts
+  s_175f2a944dde1b::t_ee1e0957786dc3 26477-26478,26481-26484
+dev/guidelines/backend/supported-python-versions.md
+  s_175f2a944dde1b::t_ee1e0957786dc3 1-85
+backend/tests/integration/workers/test_submission_window.py
+  s_175f2a944dde1b::t_ee1e0957786dc3 106-107
+frontend/app/src/shared/components/ui/id.tsx
+  s_175f2a944dde1b::t_ee1e0957786dc3 33
+dev/specs/ifc-2167-placeholder-automations/contracts/recompute-decision.md
+  s_175f2a944dde1b::t_ee1e0957786dc3 1-56
+dev/specs/ifc-2167-placeholder-automations/spec.md
+  s_175f2a944dde1b::t_ee1e0957786dc3 1-150
+docker-compose.yml
+  s_175f2a944dde1b::t_ee1e0957786dc3 300,333,379
+dev/specs/ifc-2167-placeholder-automations/benchmark-data/benchmark.py
+  s_175f2a944dde1b::t_ee1e0957786dc3 1-68
+.agents/rules/python-calls-per-item.md
+  s_175f2a944dde1b::t_ee1e0957786dc3 1-17
+dev/specs/ifc-2167-placeholder-automations/benchmark-data/commit_benchmark.py
+  s_175f2a944dde1b::t_ee1e0957786dc3 1-60
+frontend/app/src/entities/events/ui/event-details.test.tsx
+  s_175f2a944dde1b::t_ee1e0957786dc3 1-87
+backend/tests/component/graphql/mutations/test_proposed_change.py
+  s_175f2a944dde1b::t_ee1e0957786dc3 2,47,108-156,518-815
+frontend/app/src/shared/api/graphql/generated/graphql-cache.d.ts
+  s_175f2a944dde1b::t_a7d0bc49eb9bf1 29,32,35,38,41,44,47,50,53,56,59,62,65,68,71,74,77,80,83,86,89,92,95,98,101,104,107,110,113,116,119,122,125,128,131,134,137,140,143,146,149,152,155,158,161,164,167,170,173,176,179,182,185,188,191,194,197,200,203,206,209,212,215,218,221,224,227,230,233,236,239,242,245,248,251,254,257,260,263,266,269,272,275,278,281,284,287,290,293,296,299,302,305,308
+backend/infrahub/artifacts/checks.py
+  s_175f2a944dde1b::t_ee1e0957786dc3 1-76
+backend/tests/helpers/utils.py
+  s_175f2a944dde1b::t_ee1e0957786dc3 82
+dev/specs/ifc-2167-placeholder-automations/quickstart.md
+  s_175f2a944dde1b::t_ee1e0957786dc3 1-79
+backend/infrahub/prefect_server/database_version.py
+  s_175f2a944dde1b::t_ee1e0957786dc3 3,13
+changelog/+artifact-check-rendering-status.changed.md
+  s_175f2a944dde1b::t_ee1e0957786dc3 1
+dev/README.md
+  s_175f2a944dde1b::t_ee1e0957786dc3 52,125-127
+  s_175f2a944dde1b::t_f80e1cb46de5ab 128
+docs/docs/development-resources/testcontainers.mdx
+  s_175f2a944dde1b::t_ee1e0957786dc3 20
+frontend/app/src/entities/events/ui/event-details.tsx
+  s_175f2a944dde1b::t_ee1e0957786dc3 13,15,101-102,137,152,171,193,215
+.github/workflows/trivy.yml
+  s_175f2a944dde1b::t_ee1e0957786dc3 20
+frontend/app/src/shared/components/editor/csv-table.tsx
+  s_175f2a944dde1b::t_ee1e0957786dc3 7-9,11-28,30-72,75,81
+.agents/skills/pre-ci/SKILL.md
+  s_175f2a944dde1b::t_ee1e0957786dc3 255-258
+dev/specs/ifc-2167-placeholder-automations/performance.md
+  s_175f2a944dde1b::t_ee1e0957786dc3 1-52
+docs/docs/objects/convert-object-kind.mdx
+  s_175f2a944dde1b::t_ee1e0957786dc3 93
+frontend/app/src/entities/events/ui/proposed-change-events/proposed-change-event-title.tsx
+  s_175f2a944dde1b::t_ee1e0957786dc3 3,37,42,56,67
+frontend/app/src/shared/api/graphql/generated/graphql-env.d.ts
+  s_175f2a944dde1b::t_ee1e0957786dc3 1196
+frontend/app/src/shared/components/editor/csv-table.test.ts
+  s_175f2a944dde1b::t_ee1e0957786dc3 1-219
+pyproject.toml
+  s_175f2a944dde1b::t_ee1e0957786dc3 27,30-31,41,393,1202
+backend/tests/component/proposed_change/test_failed_artifact_retry.py
+  s_175f2a944dde1b::t_ee1e0957786dc3 1-880
+backend/infrahub/workers/infrahub_async.py
+  s_175f2a944dde1b::t_ee1e0957786dc3 6,53,130,214-228,258
+backend/tests/component/proposed_change/test_artifact_retry_concurrency.py
+  s_175f2a944dde1b::t_ee1e0957786dc3 1-244
+frontend/app/src/entities/events/ui/account-events/account-event-layout.tsx
+  s_175f2a944dde1b::t_ee1e0957786dc3 3,7,11-15,20
+frontend/app/src/entities/events/ui/account-events/account-logged-out-event-title.tsx
+  s_175f2a944dde1b::t_ee1e0957786dc3 7
+backend/tests/unit/proposed_change/test_tasks.py
+  s_175f2a944dde1b::t_ee1e0957786dc3 1-92
+frontend/app/src/entities/events/ui/node-details-events.tsx
+  s_175f2a944dde1b::t_ee1e0957786dc3 61-63
+python_testcontainers/infrahub_testcontainers/container.py
+  s_175f2a944dde1b::t_ee1e0957786dc3 14
+frontend/app/src/entities/events/ui/group-events/group-event-title.tsx
+  s_175f2a944dde1b::t_ee1e0957786dc3 7,25,64,94,100
+backend/tests/unit/proposed_change/test_artifact_retry.py
+  s_175f2a944dde1b::t_ee1e0957786dc3 1-374
+schema/schema.graphql
+  s_175f2a944dde1b::t_ee1e0957786dc3 14304-14307,14310-14317
+dev/specs/ifc-2167-placeholder-automations/benchmark-data/measurements.csv
+  s_175f2a944dde1b::t_77afe6c870fa85 1-369
+dev/specs/ifc-2167-placeholder-automations/benchmark-data/summary.csv
+  s_175f2a944dde1b::t_b38c4115ce8dc8 1-35
+frontend/app/src/shared/api/rest/types.generated.ts
+  s_175f2a944dde1b::t_3173a9c5f169f7 817-820
+python_sdk
+  s_175f2a944dde1b::t_f27d576bf54fcb 1
+python_testcontainers/uv.lock
+  s_175f2a944dde1b::t_2fd9a6f280c9b2 2-3,6,344,348-349,355,357,504,556,631-632,680,687,725,727,1015,1020,1022,1114,1497,1503,1505,1698,1701-1804
+uv.lock
+  s_175f2a944dde1b::t_539980f3122c52 111,121,123,125,962,966,973,975,1482,1498-1499,1510,2629,2640,2675,2689,2691,2696,2702,2704,3049,3066,3068,3213,3221,3223,3292,3297,3299,3371,3373,3375,3746,3751,3753,4000,4002,4004
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "27931606baee51a1f8d79d2a5a03f05d69a2ddf2",
+  "prompts": {},
+  "sessions": {
+    "s_175f2a944dde1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cfd7227e-12cf-4f14-80ed-818545506690",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

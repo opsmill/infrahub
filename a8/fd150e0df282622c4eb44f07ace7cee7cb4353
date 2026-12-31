@@ -1,0 +1,34 @@
+dev/knowledge/backend/query-pattern.md
+  s_17cae2393db88d::t_d6e36c5d96e4f8 339
+  s_17cae2393db88d::t_e863531a623aa9 338
+dev/knowledge/backend/cypher-runtimes.md
+  s_17cae2393db88d::t_e6e1d76742d5e8 96,98-119,121,128,133,135-137
+  s_17cae2393db88d::t_e863531a623aa9 95,97,120,122-127,129-131,134
+  s_17cae2393db88d::t_22a33b4c516d2e 132
+  s_17cae2393db88d::t_39125c1dd45e79 138
+dev/guides/backend/writing-benchmarks.md
+  s_17cae2393db88d::t_e863531a623aa9 83
+  s_17cae2393db88d::t_aec22dfe2c90f4 68-81,84-87
+  s_17cae2393db88d::t_22a33b4c516d2e 82
+dev/guidelines/backend/checklist.md
+  s_17cae2393db88d::t_b487af947934c1 66
+  s_17cae2393db88d::t_e863531a623aa9 67
+backend/AGENTS.md
+  s_17cae2393db88d::t_e863531a623aa9 74-75,140
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a8fd150e0df282622c4eb44f07ace7cee7cb4353",
+  "prompts": {},
+  "sessions": {
+    "s_17cae2393db88d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4ae5add3-5c4b-4aa7-96b3-5703ef37c0f5",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

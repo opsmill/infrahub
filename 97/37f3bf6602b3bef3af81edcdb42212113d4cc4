@@ -1,0 +1,32 @@
+backend/infrahub/core/template_fingerprint/repository.py
+  s_fb7cf321a61487::t_a7d3ca3a0983b1 33
+backend/tests/component/core/template_fingerprint/test_repository.py
+  s_fb7cf321a61487::t_1f52d728e84eca 235,238,242-244
+  s_fb7cf321a61487::t_a5a590ec04812f 4
+  s_fb7cf321a61487::t_b03f13554af9cc 230-232
+  s_fb7cf321a61487::t_695f053c00a4e3 23-24
+  s_fb7cf321a61487::t_88b45599242930 202-229,233-234,236-237,239-241,245-251
+dev/specs/ifc-2167-placeholder-automations/contracts/fingerprint-store.md
+  s_fb7cf321a61487::t_6351bf7b1754f9 12
+dev/specs/ifc-2167-placeholder-automations/tasks.md
+  s_fb7cf321a61487::t_6351bf7b1754f9 53
+backend/infrahub/core/query/template_fingerprint.py
+  s_fb7cf321a61487::t_d146de4809b26c 61
+  s_fb7cf321a61487::t_02465e870ad5e9 60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9737f3bf6602b3bef3af81edcdb42212113d4cc4",
+  "prompts": {},
+  "sessions": {
+    "s_fb7cf321a61487": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e2c4388-fa7c-486a-b11c-1bd27b62f7c7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": null
+    }
+  }
+}

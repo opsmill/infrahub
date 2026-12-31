@@ -1,0 +1,19 @@
+pyproject.toml
+  s_be170d5f4932ac::t_87890b01ccd1b9 393,1202
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ac20fa89c252b8a5295d764f40e1e2a7289c8a8e",
+  "prompts": {},
+  "sessions": {
+    "s_be170d5f4932ac": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a275b7-f9db-7f40-a568-4eb72b6c6939",
+        "model": "gpt-5.6-luna"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

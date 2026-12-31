@@ -1,0 +1,79 @@
+backend/infrahub/core/schema_change/constants.py
+  s_175f2a944dde1b::t_33d2ed838dab93 46-47
+frontend/app/src/shared/api/graphql/generated/graphql-cache.d.ts
+  s_175f2a944dde1b::t_3c1458c8b69be6 29,32,35,38,41,44,47,50,53,56,59,62,65,68,71,74,77,80,83,86,89,92,95,98,101,104,107,110,113,116,119,122,125,128,131,134,137,140,143,146,149,152,155,158,161,164,167,170,173,176,179,182,185,188,191,194,197,200,203,206,209,212,215,218,221,224,227,230,233,236,239,242,245,248,251,254,257,260,263,266,269,272,275,278,281,284,287,290,293,296,299,302,305,308
+backend/tests/functional/schema_change/test_staged_schema_change.py
+  s_175f2a944dde1b::t_4190245a0d33a6 532,536-537,541
+  s_175f2a944dde1b::t_3a51785761bebf 145,238,450,599,748,754
+backend/infrahub/core/schema_change/staging/data_change_checker.py
+  s_175f2a944dde1b::t_33d2ed838dab93 3,36-44,50-51,59-61,71-76,80,89-94,103,105-112,116,118,121,123,128-129,135-137,139-144
+  s_175f2a944dde1b::t_b8664b23169429 1-2,4-35,45-49,52-58,62-70,77-79,81-88,95-102,104,113-115,117,119-120,122,124-127,130-134,138
+dev/knowledge/backend/schema-changes.md
+  s_175f2a944dde1b::t_2ceef9c36931cd 616
+backend/infrahub/graphql/resolvers/schema_change.py
+  s_175f2a944dde1b::t_6f59204e7520b4 10,570,573-574,576,579,582
+backend/tests/component/core/schema_change/staging/test_edges_of_a_change.py
+  s_175f2a944dde1b::t_8b858c6285706a 14,196
+  s_175f2a944dde1b::t_5a7b880ff1a0cb 2-13,15-59,69-72,74-94,96,170-195,197-240,244,253
+  s_175f2a944dde1b::t_7ff1ca90031695 1,60-68,73,95,97-169,241-243,245-252,254
+backend/tests/benchmark/intensive/test_staged_schema_impact.py
+  s_175f2a944dde1b::t_91764f31f9cd56 14,17,74-75,101,104,474,553-554,562-564,568,571,578-579,581,594-595,602,607,609,614-619,630-631,634,639-641,645-646,648,651,661,663,665-666,670,673,678-681
+backend/infrahub/core/schema_change/factory.py
+  s_175f2a944dde1b::t_ea63b1d2cb18f5 52,205,211-213,217
+  s_175f2a944dde1b::t_33d2ed838dab93 206-208
+  s_175f2a944dde1b::t_2f8092a9207cf0 14
+backend/infrahub/graphql/types/schema_change.py
+  s_175f2a944dde1b::t_6f59204e7520b4 50,742-743,745-747,752
+  s_175f2a944dde1b::t_ff3ad83fe12a02 18
+  s_175f2a944dde1b::t_bd313e81c6ed9a 748-750
+docs/docs/schema/stage-a-schema-change.mdx
+  s_175f2a944dde1b::t_4fdfbbdeb3026d 122,232,236,238,240,242
+dev/knowledge/backend/schema-change-staging.md
+  s_175f2a944dde1b::t_2ceef9c36931cd 167,170,175,177-179,181,183,185-208
+backend/infrahub/core/schema_change/staging/impact_data_change_reader.py
+  s_175f2a944dde1b::t_c9c185cdb0d8da 13,21,24,31,35,38,46,49-50
+  s_175f2a944dde1b::t_33d2ed838dab93 37,40-41
+backend/tests/unit/core/schema_change/staging/helpers.py
+  s_175f2a944dde1b::t_9c8f1ebcfea7aa 10,272,278,282,284,287
+  s_175f2a944dde1b::t_7d2ea7ee8655f9 279,281,283,286,288-290
+backend/tests/component/graphql/queries/test_schema_change.py
+  s_175f2a944dde1b::t_daed75f10e9295 2949,2989,2992,3134,3139,3147,3158-3160,3481,3677,3681,3684
+backend/tests/unit/core/schema_change/staging/test_impact_data_change_reader.py
+  s_175f2a944dde1b::t_60cb90385f74a6 3,6-7,11,15,18,46,70,74-79,81-82,87-106,108-118,128-137,140-141,145,147,149-152
+  s_175f2a944dde1b::t_7d2ea7ee8655f9 80,84,119-122,124-127,142-143
+frontend/app/src/shared/api/graphql/generated/types.ts
+  s_175f2a944dde1b::t_3c1458c8b69be6 18800-18801
+schema/schema.graphql
+  s_175f2a944dde1b::t_3c1458c8b69be6 9794,9796
+dev/knowledge/backend/database-indexes.md
+  s_175f2a944dde1b::t_4fdfbbdeb3026d 49
+backend/infrahub/core/schema_change/protocols.py
+  s_175f2a944dde1b::t_c9c185cdb0d8da 221-222
+  s_175f2a944dde1b::t_33d2ed838dab93 224-225
+backend/tests/component/core/schema_change/staging/test_data_change_checker.py
+  s_175f2a944dde1b::t_7d2ea7ee8655f9 31,191-196
+  s_175f2a944dde1b::t_c1f1802edc7fb7 160-162,170-172,183-185,197
+  s_175f2a944dde1b::t_8b858c6285706a 1-13,15-30,32-39,41-111,113-134,141-159,163-169,173-182,186-187
+  s_175f2a944dde1b::t_e4992df7c0f2d5 14
+  s_175f2a944dde1b::t_2b3613bd7b38ea 40,112,135-140,188-190
+frontend/app/src/shared/api/graphql/generated/graphql-env.d.ts
+  s_175f2a944dde1b::t_3c1458c8b69be6 772
+backend/AGENTS.md
+  s_175f2a944dde1b::t_2ceef9c36931cd 135
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ef3f3ddef8c36e4f68d8c2f53aeaad411a2b6a6d",
+  "prompts": {},
+  "sessions": {
+    "s_175f2a944dde1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cfd7227e-12cf-4f14-80ed-818545506690",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

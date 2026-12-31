@@ -1,0 +1,60 @@
+backend/tests/unit/core/schema_change/staging/test_operation_checker.py
+  s_d272a22cbe6c18::t_686bca2af9b6b6 745-766,770-772
+  s_d272a22cbe6c18::t_1bb0167f577924 9
+backend/infrahub/core/schema_change/protocols.py
+  s_d272a22cbe6c18::t_1d4686aeb9e589 182,360
+backend/infrahub/exceptions.py
+  s_d272a22cbe6c18::t_663dd05d4d89b9 639,642-643,647-649
+  s_d272a22cbe6c18::t_fecc68cf597b27 650-651
+backend/tests/component/api/test_schema_staged.py
+  s_d272a22cbe6c18::t_663dd05d4d89b9 109,114-115
+  s_d272a22cbe6c18::t_3ebf653075df2b 110-113,159-168
+  s_d272a22cbe6c18::t_3e04f9cc9cc915 169
+backend/infrahub/core/schema/schema_branch.py
+  s_d272a22cbe6c18::t_baf42fc4a8bdb6 480-481
+docs/docs/schema/stage-a-schema-change.mdx
+  s_d272a22cbe6c18::t_4a1d8992ab3784 297
+  s_d272a22cbe6c18::t_38d2fef2370480 289
+  s_d272a22cbe6c18::t_cae85b251545e7 290
+backend/infrahub/core/schema_change/staging/staged_schema.py
+  s_d272a22cbe6c18::t_7de9f718b256e0 3,59-64,73,78-98,102,104-105,107,111,114,121,123-127,133,138-143
+  s_d272a22cbe6c18::t_663dd05d4d89b9 7-12,99-101,108-110
+  s_d272a22cbe6c18::t_ceb3ca79b4f6a6 144-145
+backend/tests/unit/core/schema_change/staging/test_staged_schema.py
+  s_d272a22cbe6c18::t_837feabe287292 1-5
+  s_d272a22cbe6c18::t_34ee464d5a2dec 474-479
+  s_d272a22cbe6c18::t_50e3b50e8ba3ac 24,26,32,40,44-46,53,60,96,100-102,119-120,165-174,179-181,183-185,194-209,211-214,219-227
+  s_d272a22cbe6c18::t_663dd05d4d89b9 9,63-66,232,349,376,432
+  s_d272a22cbe6c18::t_c1b483d0f131f8 324-342,347,350,352-357,359-375,377-401,404-431,433-473,480-481
+backend/tests/unit/core/schema_change/staging/helpers.py
+  s_d272a22cbe6c18::t_0c162000c2ac5d 40,657,666-667,671-677,679-681
+  s_d272a22cbe6c18::t_449c41bc59f313 678
+  s_d272a22cbe6c18::t_87c8a248b3b242 682-683
+dev/knowledge/backend/schema-change-staged-view.md
+  s_d272a22cbe6c18::t_4a1d8992ab3784 13-17,23-25,58-61
+backend/infrahub/core/schema_change/queries/staged.py
+  s_d272a22cbe6c18::t_4d74428145a32c 235,258
+backend/infrahub/core/schema_change/staging/staged_schema_cache.py
+  s_d272a22cbe6c18::t_7de9f718b256e0 31-32
+backend/tests/unit/core/schema_change/staging/test_staged_schema_cache.py
+  s_d272a22cbe6c18::t_837feabe287292 14,27
+  s_d272a22cbe6c18::t_449c41bc59f313 3-4,10,12-13,25,28
+backend/infrahub/core/schema_change/staging/operation_checker.py
+  s_d272a22cbe6c18::t_6ccf86a2b31af6 45,48,51-52,54-55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ef82b26a5827a0cad009e15db6ef7f114da21521",
+  "prompts": {},
+  "sessions": {
+    "s_d272a22cbe6c18": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6d47fdb3-65d9-4cea-a134-1cbd3d048c9e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+docs/docs/deploy-manage/maintain-upgrade/upgrade/overview.mdx
+  s_492dbab6aaec82::t_347f483d89c6f4 115
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ccf5977d54f58d36f245f5c888dddf239d1278d6",
+  "prompts": {},
+  "sessions": {
+    "s_492dbab6aaec82": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a9bfe29b-53d2-48eb-b074-c59b9426fcfe",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

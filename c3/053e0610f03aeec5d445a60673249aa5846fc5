@@ -1,0 +1,19 @@
+backend/tests/component/workflows/test_utils.py
+  s_a2998e8a7e3ab4::t_9f9b132b82cde2 7,143-162
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c3053e0610f03aeec5d445a60673249aa5846fc5",
+  "prompts": {},
+  "sessions": {
+    "s_a2998e8a7e3ab4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1aeaf953-ea29-4bde-be41-151dba34ebdc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

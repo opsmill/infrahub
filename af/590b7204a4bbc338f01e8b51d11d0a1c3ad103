@@ -1,0 +1,92 @@
+backend/infrahub/core/schema_change/constants.py
+  s_3faa8049e4532d::t_f74ee7c8c51a61 43-44
+  s_3faa8049e4532d::t_5ee8efd6877265 43-44
+backend/infrahub/core/schema_change/factory.py
+  s_3faa8049e4532d::t_355efadaf86074 24-26,84
+  s_3faa8049e4532d::t_4fac41b26cef3c 24-26,84
+backend/infrahub/core/schema_change/impact/impact_builder.py
+  s_3faa8049e4532d::t_d49b40bae60f66 18
+  s_3faa8049e4532d::t_91fdb7a5fd689c 18
+backend/infrahub/core/schema_change/impact_repository.py
+  s_3faa8049e4532d::t_d394ff2ecc371c 37-42
+  s_3faa8049e4532d::t_56608cfc979df3 37-40,42
+backend/infrahub/core/schema_change/protocols.py
+  s_3faa8049e4532d::t_9b8e400dcbf8d4 24-25
+  s_3faa8049e4532d::t_0c48c5175e5858 24-25
+backend/infrahub/core/schema_change/staging/calculator.py
+  s_3faa8049e4532d::t_81ce16c2b9de27 19,23-24,33
+  s_3faa8049e4532d::t_e0e08989cb1577 19,23-24,33
+backend/infrahub/core/schema_change/staging/tasks.py
+  s_3faa8049e4532d::t_9e88649c055929 15,21,47,81
+  s_3faa8049e4532d::t_cc6a2fe06b2ab9 15,21,47,81
+backend/tests/benchmark/intensive/test_staged_schema_impact.py
+  s_3faa8049e4532d::t_5f575f4e813e17 14
+  s_3faa8049e4532d::t_42c0d05c3e4e2a 14
+backend/tests/benchmark/intensive/test_staged_schema_reads.py
+  s_3faa8049e4532d::t_9f9b9443679300 13
+  s_3faa8049e4532d::t_d35152c5cd4d23 13
+backend/tests/component/core/schema_change/helpers.py
+  s_3faa8049e4532d::t_f395d2ec74b052 31,37-40
+  s_3faa8049e4532d::t_8d0f08eae6c54c 31,37-40
+backend/tests/component/core/schema_change/staging/test_apply_recoverer.py
+  s_3faa8049e4532d::t_5af1d0069951b7 27,41,284
+  s_3faa8049e4532d::t_a8f88253f6b9bb 27,41,284
+backend/tests/component/core/schema_change/staging/test_branch_schema_reader.py
+  s_3faa8049e4532d::t_354f4c539d3a15 15
+  s_3faa8049e4532d::t_94bfd1db79c26c 15
+backend/tests/component/core/schema_change/staging/test_impact_calculation.py
+  s_3faa8049e4532d::t_8d04d279c551dc 15,30,77
+  s_3faa8049e4532d::t_57088042e660d6 15,30,77
+backend/tests/component/core/schema_change/staging/test_migration_counter.py
+  s_3faa8049e4532d::t_781635ce9a7b7c 16
+  s_3faa8049e4532d::t_45bc3d38d1fc2d 16
+backend/tests/component/core/schema_change/staging/test_older_registry_schema.py
+  s_3faa8049e4532d::t_087cb4a7f59a3f 18
+  s_3faa8049e4532d::t_6feb126badef23 18
+backend/tests/component/core/schema_change/test_impact_repository.py
+  s_3faa8049e4532d::t_0a9b4d61d2933d 20,47
+  s_3faa8049e4532d::t_5634bc62e94ac1 20,47
+backend/tests/component/git/test_import_schema_staged_change.py
+  s_3faa8049e4532d::t_0eb678533b700c 10
+  s_3faa8049e4532d::t_3b6e87b759460b 10
+backend/tests/component/graphql/queries/test_schema_change.py
+  s_3faa8049e4532d::t_78569eb15986e9 40,46-48
+  s_3faa8049e4532d::t_519e19aa03261d 40,46-48
+backend/tests/unit/core/schema_change/impact/test_impact_builder.py
+  s_3faa8049e4532d::t_6543bcc4f31c50 22,27-29
+  s_3faa8049e4532d::t_6769f6af93fec8 22,27-29
+backend/tests/unit/core/schema_change/impact/test_migration_dependency.py
+  s_3faa8049e4532d::t_6d1d864e65bb84 14
+  s_3faa8049e4532d::t_f7211eb08dfc3b 14
+backend/tests/unit/core/schema_change/staging/helpers.py
+  s_3faa8049e4532d::t_a4fbcbf79300a8 9-10,57-58
+  s_3faa8049e4532d::t_a7354710ea7e92 9-10,57-58
+backend/tests/unit/core/schema_change/staging/test_apply_admission.py
+  s_3faa8049e4532d::t_2a97e66dcf495e 10
+  s_3faa8049e4532d::t_bfe0c89d8561cb 10
+backend/tests/unit/core/schema_change/staging/test_calculator.py
+  s_3faa8049e4532d::t_8847508839a1bf 28
+  s_3faa8049e4532d::t_5e8ba114554f1a 28
+backend/tests/unit/core/schema_change/staging/test_staged_applier.py
+  s_3faa8049e4532d::t_0a09331803508b 34
+  s_3faa8049e4532d::t_d89be5bc034148 34
+backend/tests/unit/core/schema_change/staging/test_staged_schema.py
+  s_3faa8049e4532d::t_e2b8b905ab5cdb 24
+  s_3faa8049e4532d::t_be2ddbb8bcb7b7 24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "af590b7204a4bbc338f01e8b51d11d0a1c3ad103",
+  "prompts": {},
+  "sessions": {
+    "s_3faa8049e4532d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2849b-04d7-7ab3-ae84-7c5249c42e9f",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

@@ -1,0 +1,59 @@
+backend/tests/component/core/rebase/test_stopped_rebase_scan.py
+  s_d3791fa7e348a3::t_a72bcd6f1c0921 310,315,318-321,323-333,337,339-347,349-350
+  s_d3791fa7e348a3::t_67b1f0ed902a11 61-62,70-71,75-77,131,137-142,153,241,246-249,259-279
+  s_d3791fa7e348a3::t_e8a5c936af0906 280-281
+backend/infrahub/core/rebase/gate.py
+  s_d3791fa7e348a3::t_b87b96d3132266 14,24-29,78-79,84-85,89-91,103-104,109
+docs/docs/branches/rebase.mdx
+  s_d3791fa7e348a3::t_201274eb9137f5 119,122-123,128-133
+  s_d3791fa7e348a3::t_9c15eb5854b6ae 124
+backend/tests/unit/core/rebase/test_stopped_rebase_ender.py
+  s_d3791fa7e348a3::t_b626d4afeb04b5 202-203,230,246-267
+  s_d3791fa7e348a3::t_d1c67afaabd39a 207,239,280
+  s_d3791fa7e348a3::t_789e68fcbd255c 268
+backend/tests/component/graphql/mutations/test_branch.py
+  s_d3791fa7e348a3::t_a72bcd6f1c0921 623-626,628-629,634-638,645-648,808-813,822-823
+dev/knowledge/backend/merge-failure-recovery.md
+  s_d3791fa7e348a3::t_201274eb9137f5 264
+backend/infrahub/core/rebase/stopped_rebase_scanner.py
+  s_d3791fa7e348a3::t_b87b96d3132266 8,22-25,42,47
+backend/tests/unit/core/rebase/test_stopped_rebase_scanner.py
+  s_d3791fa7e348a3::t_b626d4afeb04b5 46
+changelog/+rebase-stopped-is-ended.changed.md
+  s_d3791fa7e348a3::t_201274eb9137f5 1
+backend/tests/unit/core/rebase/test_gate.py
+  s_d3791fa7e348a3::t_a1485b69d20106 10,25-28,84-101,148-151,153,166-167,183,186
+backend/infrahub/core/rebase/orchestrator.py
+  s_d3791fa7e348a3::t_9a1c0b6ae27cf7 290
+dev/knowledge/backend/branch-status.md
+  s_d3791fa7e348a3::t_9a1c0b6ae27cf7 63-64,128-131,146-154,166-169,209-230
+backend/tests/unit/core/rebase/test_deletion_guard.py
+  s_d3791fa7e348a3::t_e8f5c7f8e835ba 38-40,124
+dev/knowledge/backend/async-tasks.md
+  s_d3791fa7e348a3::t_201274eb9137f5 239
+backend/infrahub/core/branch/tasks.py
+  s_d3791fa7e348a3::t_b87b96d3132266 315-318,341-343,348,352-355
+backend/infrahub/core/rebase/stopped_rebase_ender.py
+  s_d3791fa7e348a3::t_b87b96d3132266 8,60-61,63-65,77
+backend/tests/unit/core/rebase/test_orchestrator.py
+  s_d3791fa7e348a3::t_e8f5c7f8e835ba 314-316,627-647,1041
+backend/infrahub/core/rebase/refusals.py
+  s_d3791fa7e348a3::t_9a1c0b6ae27cf7 7,14-18
+  s_d3791fa7e348a3::t_9ad94f290fad4f 19-21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "efe459cf461bfaab1d5b841fb6b0c76318660afc",
+  "prompts": {},
+  "sessions": {
+    "s_d3791fa7e348a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3119d2fc-ef51-4c00-8fed-b3bdfc0b0d52",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

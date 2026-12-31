@@ -1,0 +1,23 @@
+changelog/+generic-attribute-profile-support-own-attribute.fixed.md
+  s_9197b5bb24a0dd::t_d174f0c9dc6008 1
+changelog/+kind-removal-profiles-and-templates.fixed.md
+  s_9197b5bb24a0dd::t_d174f0c9dc6008 1
+changelog/+ifc-3601-generic-attribute-rename-profiles.fixed.md
+  s_9197b5bb24a0dd::t_d174f0c9dc6008 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f8764cc1f92a7e7986dd1c415783040cbd5e596c",
+  "prompts": {},
+  "sessions": {
+    "s_9197b5bb24a0dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c137c082-0fd9-44bc-89ba-a73152cb312b",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

@@ -1,0 +1,29 @@
+dev/specs/ifc-2167-placeholder-automations/data-model.md
+  s_768c87ba8b21e9::t_9b32bde1870e59 38
+  s_768c87ba8b21e9::t_51420c7d4d2d2c 7,11
+dev/specs/ifc-2167-placeholder-automations/contracts/fingerprint-store.md
+  s_768c87ba8b21e9::t_7ce4cdd40b9e88 12-13
+dev/specs/ifc-2167-placeholder-automations/tasks.md
+  s_768c87ba8b21e9::t_71c8e5aabab8a8 57
+  s_768c87ba8b21e9::t_3914672a89ed1f 43,59
+dev/specs/ifc-2167-placeholder-automations/plan.md
+  s_768c87ba8b21e9::t_02eb4aa4f81579 22,44,50,88-89
+dev/specs/ifc-2167-placeholder-automations/research.md
+  s_768c87ba8b21e9::t_1d256a07dadf26 30,32-34,36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "069ddba6ac0bd4263a873508a8030d098d426619",
+  "prompts": {},
+  "sessions": {
+    "s_768c87ba8b21e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "43b4b1f8-0665-474a-8bac-570ce4b8f6b2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

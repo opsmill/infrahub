@@ -1,0 +1,55 @@
+backend/tests/unit/core/rebase/test_orchestrator.py
+  s_d3791fa7e348a3::t_80b9b16b134289 9-10
+  s_d3791fa7e348a3::t_38108b5c442d7b 22,25,68,118-121,209-221,223,225,230,247,253-257,259-263,340,412-414,430,439,446,453,462-466,493
+  s_d3791fa7e348a3::t_4bfd9f99d05552 1-8,11-13,15-19,21,23-24,26-67,69-117,122-125,129-208,222,224,226-229,231-246,248-252,258,264-339,341-411,415-429,431-438,440-445,447-452,454-461,467-492,494-501
+  s_d3791fa7e348a3::t_2e4de5912ea397 14,126-128
+  s_d3791fa7e348a3::t_1f9e704b533a41 20
+backend/infrahub/core/rebase/branched_from_mover.py
+  s_d3791fa7e348a3::t_5fb15ec7b5e13d 1-205
+backend/infrahub/core/rebase/factory.py
+  s_d3791fa7e348a3::t_942a3092863094 5-24,26-28,31-39,41,53-168
+backend/tests/unit/core/rebase/helpers.py
+  s_d3791fa7e348a3::t_38108b5c442d7b 197-205,216,221,233,238,248,434
+  s_d3791fa7e348a3::t_942a3092863094 295,304,332-337,341-346,353-361,363-371,374
+  s_d3791fa7e348a3::t_2e4d639394946d 1-13,15-196,206-215,217-220,222-232,234-237,239-247,249-294,296-303,305-331,338-340,347-352,362,372-373,375-425
+  s_d3791fa7e348a3::t_4bfd9f99d05552 14,426-433,435-436
+dev/knowledge/backend/diff-conflicts.md
+  s_d3791fa7e348a3::t_710879ddc391cf 24-30
+backend/infrahub/core/rebase/refresh_announcer.py
+  s_d3791fa7e348a3::t_ab8fe6bfd4d9e1 1-29
+backend/infrahub/core/branch/models.py
+  s_d3791fa7e348a3::t_ca545cd439d33c 15
+backend/tests/component/core/rebase/test_graph_rebaser.py
+  s_d3791fa7e348a3::t_2bf3e09a51c949 5,15,118,205,215-219
+backend/infrahub/core/rebase/branch_changes_reader.py
+  s_d3791fa7e348a3::t_ab8fe6bfd4d9e1 1-28
+backend/infrahub/core/rebase/constants.py
+  s_d3791fa7e348a3::t_5fb15ec7b5e13d 9-11
+backend/infrahub/core/rebase/orchestrator.py
+  s_d3791fa7e348a3::t_eb9245ce8ef95f 166-167
+  s_d3791fa7e348a3::t_4f8b0b6061b380 1-165,168-236,238-253,255-271
+  s_d3791fa7e348a3::t_16082b6faa4407 237
+  s_d3791fa7e348a3::t_2e4de5912ea397 254
+backend/infrahub/core/branch/tasks.py
+  s_d3791fa7e348a3::t_a865e8524cb377 311-314,335,338-341,343-349,352,355,368-369,414,416
+  s_d3791fa7e348a3::t_2e4de5912ea397 66
+  s_d3791fa7e348a3::t_c20573661ed977 62-65,99
+backend/tests/component/core/test_branch_rebase.py
+  s_d3791fa7e348a3::t_cd387d2db8e0da 39,44,238-242,668-672,763-767
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "62fbd0dc75acefdc7578bbada9db0de58dcd97de",
+  "prompts": {},
+  "sessions": {
+    "s_d3791fa7e348a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3119d2fc-ef51-4c00-8fed-b3bdfc0b0d52",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

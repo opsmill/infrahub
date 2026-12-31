@@ -1,0 +1,14 @@
+changelog/+ifc-2167-activation.changed.md
+  h_bd00275aefc321 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b547dbaf8b615f9d60056ac66cb65ec4957df233",
+  "prompts": {},
+  "humans": {
+    "h_bd00275aefc321": {
+      "author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

@@ -1,0 +1,27 @@
+backend/infrahub/core/node/standard.py
+  s_6c95c7b98dcf6d::t_c05a5101e68311 58,222
+backend/infrahub/core/query/standard_node.py
+  s_6c95c7b98dcf6d::t_37cf83b8e52348 80,89-91,97-103
+backend/infrahub/core/root.py
+  s_6c95c7b98dcf6d::t_2e1b4250dcebd0 4,12
+backend/tests/component/core/test_root.py
+  s_6c95c7b98dcf6d::t_1cce3cd8fdbb37 1-66
+dev/knowledge/backend/database-schema.md
+  s_6c95c7b98dcf6d::t_f33352f47a56ed 30-34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "70a0ae68a787e1aa1042ff7fe580ad17c4533039",
+  "prompts": {},
+  "sessions": {
+    "s_6c95c7b98dcf6d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7e52c963-26fe-4420-a7cd-46bc3283b1b1",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

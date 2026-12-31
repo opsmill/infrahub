@@ -1,0 +1,23 @@
+backend/infrahub/core/rebase/refusals.py
+  s_8dbb9ffbba1b10::t_3b3a5acf2cef22 109
+backend/tests/unit/core/rebase/test_orchestrator.py
+  s_8dbb9ffbba1b10::t_3b3a5acf2cef22 1141
+backend/tests/component/core/rebase/test_steps_of_a_rebase.py
+  s_8dbb9ffbba1b10::t_3b3a5acf2cef22 654
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4ddd3d3a32186d999ee8938b18ec7a4692a916ee",
+  "prompts": {},
+  "sessions": {
+    "s_8dbb9ffbba1b10": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3caf9d3a-5caf-49b5-86bd-86acc92906d9",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

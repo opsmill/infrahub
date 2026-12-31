@@ -1,0 +1,21 @@
+.agents/rules/python-data-structures.md
+  s_6c95c7b98dcf6d::t_680e2a66140cc4 1-14
+dev/guidelines/backend/python.md
+  s_6c95c7b98dcf6d::t_d14271ae96295a 134,136-138,154,156-160,162-170,172-181
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "948961ec730714d71f5c0dc4e6d903d234ffa229",
+  "prompts": {},
+  "sessions": {
+    "s_6c95c7b98dcf6d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7e52c963-26fe-4420-a7cd-46bc3283b1b1",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

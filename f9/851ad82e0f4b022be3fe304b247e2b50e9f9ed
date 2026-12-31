@@ -1,0 +1,26 @@
+backend/infrahub/cli/tasks.py
+  s_a2998e8a7e3ab4::t_120f279e777779 15-17
+  s_a2998e8a7e3ab4::t_f2763f0dbd6189 5,18,39-40
+backend/infrahub/services/adapters/workflow/local.py
+  s_a2998e8a7e3ab4::t_dba977b92e21c6 6-7,27,37-39,46,49-51
+backend/infrahub/services/adapters/workflow/worker.py
+  s_a2998e8a7e3ab4::t_4656b7d6fd00f7 7,18,61-66
+backend/infrahub/workflows/initialization.py
+  s_a2998e8a7e3ab4::t_12771ff659b87d 19,78-81
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f9851ad82e0f4b022be3fe304b247e2b50e9f9ed",
+  "prompts": {},
+  "sessions": {
+    "s_a2998e8a7e3ab4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1aeaf953-ea29-4bde-be41-151dba34ebdc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

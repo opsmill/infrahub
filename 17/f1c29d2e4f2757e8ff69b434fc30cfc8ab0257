@@ -1,0 +1,23 @@
+backend/tests/unit/core/rebase/test_stopped_rebase_ender.py
+  s_d3791fa7e348a3::t_6d1374a1339b6e 17,51-53,89-92,96,98-99,214,218-220,232-233,235-236,240,254-256,265
+backend/infrahub/core/rebase/stopped_rebase_ender.py
+  s_d3791fa7e348a3::t_6d1374a1339b6e 7,9,14-15,54-55,62-63,92,94-117
+backend/tests/component/core/rebase/test_stopped_rebase_ender.py
+  s_d3791fa7e348a3::t_6d1374a1339b6e 141,153,155-156
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "17f1c29d2e4f2757e8ff69b434fc30cfc8ab0257",
+  "prompts": {},
+  "sessions": {
+    "s_d3791fa7e348a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3119d2fc-ef51-4c00-8fed-b3bdfc0b0d52",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

@@ -1,0 +1,21 @@
+dev/specs/ifc-2167-placeholder-automations/contracts/fingerprint-store.md
+  s_ae03038a2f95ca::t_9c198c2294731b 27,39-41
+dev/specs/ifc-2167-placeholder-automations/tasks.md
+  s_ae03038a2f95ca::t_476c1aed436f3e 111-112
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6fdc2ace53033d7c60283ea4e97cb48813cb116b",
+  "prompts": {},
+  "sessions": {
+    "s_ae03038a2f95ca": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ce836af-6f0c-4589-a498-5f73a9ad29fa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

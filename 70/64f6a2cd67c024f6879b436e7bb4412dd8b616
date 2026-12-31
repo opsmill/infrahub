@@ -1,0 +1,19 @@
+backend/tests/component/graphql/queries/test_schema_change_before_merge_result.py
+  s_597ea941fee117::t_ed43a99f3658cc 15,225-229,515-517
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7064f6a2cd67c024f6879b436e7bb4412dd8b616",
+  "prompts": {},
+  "sessions": {
+    "s_597ea941fee117": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28c5b-1fbc-7101-9aa8-0ee3f1e168aa",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

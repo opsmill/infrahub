@@ -1,0 +1,39 @@
+backend/infrahub/config.py
+  s_419ba15eaf45b9::t_ea038893a842dc 272-273
+backend/infrahub/core/schema_change/before_merge/state_reader.py
+  s_419ba15eaf45b9::t_aa643b4bb22274 1-62
+backend/infrahub/core/schema_change/factory.py
+  s_419ba15eaf45b9::t_98b8cb714d70f5 5,18,224-231
+backend/tests/component/core/schema_change/before_merge/test_calculation_lock.py
+  s_419ba15eaf45b9::t_3f4643540b0189 1-45
+backend/tests/unit/core/schema_change/before_merge/helpers.py
+  s_419ba15eaf45b9::t_3b0e3193c70e13 3,9-10,12,139-157
+backend/tests/unit/core/schema_change/before_merge/test_state_reader.py
+  s_419ba15eaf45b9::t_49bdde534629d2 1-74
+docs/docs/reference/configuration.mdx
+  s_c0dfdf01ae4c30::t_b4cfee366ed021 42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e74e3dd5a654eaa0dbc108260296e0ecefe86a3a",
+  "prompts": {},
+  "sessions": {
+    "s_419ba15eaf45b9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a282c7-f8a6-76d3-9a2a-68e1ebc9fbab",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_c0dfdf01ae4c30": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28232-6dbb-7993-b2e4-1a8783698f77",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

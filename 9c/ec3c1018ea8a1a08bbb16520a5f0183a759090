@@ -1,0 +1,24 @@
+backend/tests/component/computed_attribute/test_scoped_recompute_jinja2.py
+  s_aea946e86abb59::t_205db3734071d1 92,95-125,155-168,197-267,274
+  s_aea946e86abb59::t_ab523287bd3457 268
+  s_aea946e86abb59::t_3b96093e8dd6a1 86-87
+  s_aea946e86abb59::t_ef90d0b9a3dd4c 3,10,13,88-91,93-94,269-273
+backend/infrahub/computed_attribute/tasks.py
+  s_aea946e86abb59::t_cc8400f4c20e78 25,65-68,640-660,665,670-677,680,692-701,703-713,718-731
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9cec3c1018ea8a1a08bbb16520a5f0183a759090",
+  "prompts": {},
+  "sessions": {
+    "s_aea946e86abb59": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "34bbc20f-32dc-4bef-86d4-b0b1f6ecd8f2",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+python_sdk
+  s_c0dfdf01ae4c30::t_befe3b98adb14d 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f5ee8c49b1d6b6d5f4d586a4a994a8a43b3cb5ad",
+  "prompts": {},
+  "sessions": {
+    "s_c0dfdf01ae4c30": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28232-6dbb-7993-b2e4-1a8783698f77",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

@@ -1,0 +1,35 @@
+dev/specs/ifc-3714-pre-merge-checks/checklists/requirements.md
+  s_d15fddd8e5060b::t_8282363a8b96ce 1-46
+dev/specs/ifc-3714-pre-merge-checks/contracts/graphql.md
+  s_d15fddd8e5060b::t_cb176a9a73cf96 1-135
+dev/specs/ifc-3714-pre-merge-checks/critiques/critique-20261217-020144.md
+  s_d15fddd8e5060b::t_28ad55ad628248 1-182
+dev/specs/ifc-3714-pre-merge-checks/data-model.md
+  s_d15fddd8e5060b::t_d6ca635a52f4a2 1-141
+dev/specs/ifc-3714-pre-merge-checks/plan.md
+  s_d15fddd8e5060b::t_8f6a4b5aaff5ac 1-254
+dev/specs/ifc-3714-pre-merge-checks/quickstart.md
+  s_d15fddd8e5060b::t_28c4d1196db013 1-122
+dev/specs/ifc-3714-pre-merge-checks/research.md
+  s_d15fddd8e5060b::t_e0cb96bedbb8c4 1-576
+dev/specs/ifc-3714-pre-merge-checks/spec.md
+  s_d15fddd8e5060b::t_b66e6f773a4028 1-663
+dev/specs/ifc-3714-pre-merge-checks/tasks.md
+  s_d15fddd8e5060b::t_c3da9ed843bb14 1-475
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "18508f334b5349f5bbf2240b981a30490e9948de",
+  "prompts": {},
+  "sessions": {
+    "s_d15fddd8e5060b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8901827b-6ccb-46f3-91d0-c1505dd089a1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

@@ -1,0 +1,33 @@
+backend/infrahub/core/schema/constants.py
+  s_7034631c3e793b::t_1177a814604de6 1-2,17-29
+backend/infrahub/core/schema/manager.py
+  s_7034631c3e793b::t_0da2d3f9e45903 38,1055,1064-1065,1131-1132
+backend/tests/component/core/migrations/graph/test_066_consolidate_duplicate_number_pools.py
+  s_7034631c3e793b::t_d617114cdcbd02 17,150-152
+backend/tests/component/core/rebase/test_stored_schema_read.py
+  s_7034631c3e793b::t_54b01844350c66 1-114
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "01059879bd7ff614848febd0741bca76bcb718dd",
+  "prompts": {},
+  "sessions": {
+    "s_7034631c3e793b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07b2e00d-5f92-4c98-a8d0-1a63385dd897",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_f95921530b966b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "124843bf-5dcc-4dd0-ab4c-b1b83a7d2cef",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

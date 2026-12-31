@@ -1,0 +1,19 @@
+uv.lock
+  s_dc8a0f8ba6567c::t_0800f3f9e53b18 111,121,123,125,962,966,973,975,1482,1498-1499,1510,2629,2640,2675,2689,2691,2696,2702,2704,3049,3066,3068,3213,3221,3223,3292,3297,3299,3371,3373,3375,3746,3751,3753,4000,4002,4004
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ed661b94376a9aecb3ce70b7a9ca12049264f644",
+  "prompts": {},
+  "sessions": {
+    "s_dc8a0f8ba6567c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ced26ae7-489b-441f-9b9e-b4a5c286e551",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

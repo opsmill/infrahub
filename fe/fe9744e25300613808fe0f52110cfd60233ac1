@@ -1,0 +1,25 @@
+backend/tests/component/graphql/mutations/test_schema_change_staged.py
+  s_8dbb9ffbba1b10::t_09bc232c256a28 23,120,161-163,557
+backend/tests/functional/branch/test_requests_during_a_rebase.py
+  s_8dbb9ffbba1b10::t_09bc232c256a28 16,36,205-210,212,215,217,223-225,230-234,237-238,241,243
+  s_8dbb9ffbba1b10::t_3520595d8b1b11 20
+backend/tests/component/graphql/mutations/test_proposed_change.py
+  s_8dbb9ffbba1b10::t_09bc232c256a28 9,38,1095-1144
+  s_8dbb9ffbba1b10::t_9fb7d8009fdac7 1145-1146
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fefe9744e25300613808fe0f52110cfd60233ac1",
+  "prompts": {},
+  "sessions": {
+    "s_8dbb9ffbba1b10": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3caf9d3a-5caf-49b5-86bd-86acc92906d9",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

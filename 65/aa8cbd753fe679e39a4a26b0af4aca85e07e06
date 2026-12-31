@@ -1,0 +1,23 @@
+backend/tests/unit/proposed_change/test_pipeline.py
+  s_f9dec4370d3d02::t_b498ef2a0e4d24 22,24-29
+backend/infrahub/proposed_change/tasks.py
+  s_f9dec4370d3d02::t_b498ef2a0e4d24 1608
+backend/infrahub/proposed_change/pipeline.py
+  s_f9dec4370d3d02::t_b498ef2a0e4d24 16,25,32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "65aa8cbd753fe679e39a4a26b0af4aca85e07e06",
+  "prompts": {},
+  "sessions": {
+    "s_f9dec4370d3d02": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7e7d6c9a-6819-474d-8dc3-fb60fa8f368f",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

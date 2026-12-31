@@ -1,0 +1,36 @@
+dev/knowledge/backend/licensing.md
+  s_1df8eb94da3d51::t_617a9429a8e3b4 1-169
+  s_6c95c7b98dcf6d::t_f4bfba5be35e71 170-172
+backend/AGENTS.md
+  s_6c95c7b98dcf6d::t_c4305580e1452a 157
+changelog/+license-agreement.added.md
+  s_6c95c7b98dcf6d::t_c1c1ff295bc396 1
+dev/README.md
+  s_6c95c7b98dcf6d::t_d58ba08b9f5975 76
+docs/docs/faq/faq.mdx
+  s_6c95c7b98dcf6d::t_ca1cf2035dfbc8 248
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8d57bc5d93ff21df1143e61ca8e8c32e4f07c2f0",
+  "prompts": {},
+  "sessions": {
+    "s_1df8eb94da3d51": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d6a82980-5a58-459a-a19c-297b9025dff8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Saltaferis Dimitrios <d.saltaferis@gmail.com>"
+    },
+    "s_6c95c7b98dcf6d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7e52c963-26fe-4420-a7cd-46bc3283b1b1",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

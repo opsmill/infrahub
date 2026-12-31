@@ -1,0 +1,23 @@
+backend/infrahub/schema/storage/branches.py
+  s_ae03038a2f95ca::t_8db698b4059542 1-21
+backend/infrahub/schema/storage/loader.py
+  s_ae03038a2f95ca::t_7effb08f8fc4f7 13-14,23-29,33,38,40
+backend/tests/component/schema/storage/test_loader.py
+  s_ae03038a2f95ca::t_532ddc169a8983 9,25-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "89447f2728441f0510ea3c2c2abcfc49ae03aa30",
+  "prompts": {},
+  "sessions": {
+    "s_ae03038a2f95ca": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ce836af-6f0c-4589-a498-5f73a9ad29fa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

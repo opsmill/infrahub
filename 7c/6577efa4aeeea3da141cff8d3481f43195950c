@@ -1,0 +1,43 @@
+dev/guidelines/checks-pipeline.md
+  s_3faa8049e4532d::t_a701421d0d2a8c 9-10,39-48
+dev/knowledge/backend/branch-status.md
+  s_3faa8049e4532d::t_15b6c569740878 133
+dev/knowledge/backend/merge-schema-checks.md
+  s_3faa8049e4532d::t_a804fabe5bebd5 5-6,58,60-64,105-107
+dev/knowledge/backend/schema-change-merge.md
+  s_3faa8049e4532d::t_b0601e6d8d1f10 28-32,58-65,113-115,117-118,141,144-155,164-165,319-387
+dev/knowledge/backend/schema-change-recording.md
+  s_3faa8049e4532d::t_7ff47a8a13953b 172-179,191,195-203,207
+dev/knowledge/backend/schema-changes.md
+  s_3faa8049e4532d::t_ac867c39c3eb24 33,84-88,92,119-120,168-169,207-208,216-217,280,305-306,336-339,365-368,391-393,395-397
+dev/knowledge/backend/schema-load.md
+  s_3faa8049e4532d::t_b168e5990d2548 155-158,163,168-170,185-187
+dev/knowledge/backend/telemetry.md
+  s_3faa8049e4532d::t_bdc09992324dc7 54,269-272
+docs/docs/branches/merge.mdx
+  s_3faa8049e4532d::t_3a37c802394f39 13-15,105,181
+docs/docs/branches/parallel-branches.mdx
+  s_3faa8049e4532d::t_8689b01a24d474 52
+docs/docs/branches/resolve-conflicts.mdx
+  s_3faa8049e4532d::t_67274eb54954bc 18,106-107
+docs/docs/learn/tutorials/review-and-merge-a-change.mdx
+  s_3faa8049e4532d::t_33fdff4ebaf461 58,60,62
+docs/docs/proposed-changes/overview.mdx
+  s_3faa8049e4532d::t_25ccba89ac3729 39,41,43,45,47-48,52-126,144-146,221,225
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7c6577efa4aeeea3da141cff8d3481f43195950c",
+  "prompts": {},
+  "sessions": {
+    "s_3faa8049e4532d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2849b-04d7-7ab3-ae84-7c5249c42e9f",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

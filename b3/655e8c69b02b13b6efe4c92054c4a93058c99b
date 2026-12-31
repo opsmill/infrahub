@@ -1,0 +1,25 @@
+docs/docs/branches/merge.mdx
+  s_f95921530b966b::t_a712369ff196e2 70
+backend/tests/unit/core/schema_change/replay/test_planner.py
+  s_f95921530b966b::t_a6582af62e80d5 562-563,566-567,3108-3109
+backend/tests/component/core/rebase/test_rebase_refusals.py
+  s_f95921530b966b::t_a712369ff196e2 407-410,448-452,474
+backend/infrahub/core/schema_change/replay/refusals.py
+  s_f95921530b966b::t_a712369ff196e2 23-27,83-84
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b3655e8c69b02b13b6efe4c92054c4a93058c99b",
+  "prompts": {},
+  "sessions": {
+    "s_f95921530b966b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "124843bf-5dcc-4dd0-ab4c-b1b83a7d2cef",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

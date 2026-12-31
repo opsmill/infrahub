@@ -1,0 +1,38 @@
+backend/AGENTS.md
+  s_175f2a944dde1b::t_200713c1c30103 135-136
+  s_175f2a944dde1b::t_a6b2320e0f1426 138
+dev/knowledge/backend/schema-change-recording.md
+  s_175f2a944dde1b::t_853763a10ad758 18-19,175-177
+  s_175f2a944dde1b::t_646966ab9e8552 1-17,20-174,178-214
+dev/knowledge/backend/schema-change-causes.md
+  s_175f2a944dde1b::t_200713c1c30103 290-291
+dev/guides/backend/creating-migrations.md
+  s_175f2a944dde1b::t_853763a10ad758 33
+dev/knowledge/backend/schema-change-staging.md
+  s_175f2a944dde1b::t_25c7d7d22bb72e 8
+  s_175f2a944dde1b::t_646966ab9e8552 1-7,9-100
+dev/knowledge/backend/schema-changes.md
+  s_175f2a944dde1b::t_646966ab9e8552 3,12-18,89-90,182
+  s_175f2a944dde1b::t_25c7d7d22bb72e 47-50,291-292
+dev/knowledge/backend/schema-change-merge.md
+  s_175f2a944dde1b::t_200713c1c30103 312
+  s_175f2a944dde1b::t_853763a10ad758 313
+dev/knowledge/backend/schema-change-candidates.md
+  s_175f2a944dde1b::t_853763a10ad758 62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8a1f9c3743547aa52b2ddaff0b1ccf945ca78d5e",
+  "prompts": {},
+  "sessions": {
+    "s_175f2a944dde1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cfd7227e-12cf-4f14-80ed-818545506690",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

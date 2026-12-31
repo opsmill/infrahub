@@ -1,0 +1,29 @@
+backend/infrahub/core/schema_change/constants.py
+  s_5835a37a87d0ae::t_b8a1a15c6afaf3 73-78
+backend/infrahub/core/schema_change/staging/apply_gate.py
+  s_5835a37a87d0ae::t_69a5b391a96757 6-11,88-104,109-110,114-116
+backend/infrahub/core/schema_change/staging/discarder.py
+  s_5835a37a87d0ae::t_f894a19de5d608 25,34
+backend/tests/unit/core/schema_change/staging/test_apply_gate.py
+  s_5835a37a87d0ae::t_2461e0ad9082bc 14-18,33-42,165,168,180,187-236
+backend/tests/unit/core/schema_change/staging/test_discarder.py
+  s_5835a37a87d0ae::t_5fb46ea0414ea9 36-39,123
+backend/tests/unit/core/schema_change/staging/test_stager.py
+  s_5835a37a87d0ae::t_84e7ccc7968543 88-91,157,303,311,319,322,327,339
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c9623cb718a37d0e35163196e94d3b6053930a47",
+  "prompts": {},
+  "sessions": {
+    "s_5835a37a87d0ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "680d47fe-c34f-41d9-b730-3185e290ec5a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

@@ -1,0 +1,26 @@
+changelog/+generic-attribute-template-support.fixed.md
+  s_9197b5bb24a0dd::t_a9144b73a37fbf 1
+dev/knowledge/backend/schema-change-recording.md
+  s_9197b5bb24a0dd::t_a9144b73a37fbf 199-205
+backend/tests/component/core/migrations/schema/test_generic_and_inheriting_kind_loads.py
+  s_9197b5bb24a0dd::t_07c4091a203837 39,410,414,420-433,439,441-442,456,469-483,485,487,489-491,493-494,498-503,512,518-521,524-529,533,539-542,545-550,558,564-567
+backend/infrahub/core/migrations/schema/attribute_supports_generated_schema.py
+  s_9197b5bb24a0dd::t_c85858d003f1b4 10,64-75,120,123,140,143,185-186,207-214
+  s_9197b5bb24a0dd::t_23c92374246086 215
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7a071483cca0adaf00901a11f04ec615dcbcb08b",
+  "prompts": {},
+  "sessions": {
+    "s_9197b5bb24a0dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c137c082-0fd9-44bc-89ba-a73152cb312b",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

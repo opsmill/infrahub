@@ -1,0 +1,27 @@
+backend/infrahub/core/schema_change/staging/stager.py
+  s_175f2a944dde1b::t_655700a2e3d8cf 6,25,89-90,103-104,120-143,145,151
+backend/tests/adapters/event.py
+  s_175f2a944dde1b::t_225c82ef940889 3,35-48
+  s_175f2a944dde1b::t_bd4f7a330173d3 49-51
+backend/tests/unit/core/schema_change/staging/test_stager.py
+  s_175f2a944dde1b::t_225c82ef940889 3,26,263-278
+  s_175f2a944dde1b::t_51bdc0f5b9d221 279-284
+dev/knowledge/backend/schema-change-staging.md
+  s_175f2a944dde1b::t_969d06fd4a7ba3 65-67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c86be1078109bfe5cfe90bda141b18dd1bd8547f",
+  "prompts": {},
+  "sessions": {
+    "s_175f2a944dde1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cfd7227e-12cf-4f14-80ed-818545506690",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

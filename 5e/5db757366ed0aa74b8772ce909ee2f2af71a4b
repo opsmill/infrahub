@@ -1,0 +1,23 @@
+backend/infrahub/core/rebase/branched_from_mover.py
+  s_d3791fa7e348a3::t_e3dd7e7c9e39d9 10,99-101,110-128
+backend/infrahub/core/rebase/graph_rebaser.py
+  s_d3791fa7e348a3::t_e3dd7e7c9e39d9 7,12,26-29,45-47,56-58,67-69,80-86
+backend/tests/unit/core/rebase/test_graph_rebaser.py
+  s_d3791fa7e348a3::t_2e6bdbf1b015b9 1-81
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5e5db757366ed0aa74b8772ce909ee2f2af71a4b",
+  "prompts": {},
+  "sessions": {
+    "s_d3791fa7e348a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3119d2fc-ef51-4c00-8fed-b3bdfc0b0d52",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

@@ -1,0 +1,25 @@
+dev/guidelines/checks-pipeline.md
+  s_3faa8049e4532d::t_c4660a138ed872 42-46
+dev/knowledge/backend/schema-change-merge.md
+  s_3faa8049e4532d::t_abc8c8bf378acc 352-358,366-371,377-378
+docs/docs/learn/tutorials/review-and-merge-a-change.mdx
+  s_3faa8049e4532d::t_d2449ac279f559 62
+docs/docs/proposed-changes/overview.mdx
+  s_3faa8049e4532d::t_36210cda20adee 56-58,63,113,117
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5cf79b6cacfc69df17a36b7ba906b0973a20365b",
+  "prompts": {},
+  "sessions": {
+    "s_3faa8049e4532d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2849b-04d7-7ab3-ae84-7c5249c42e9f",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

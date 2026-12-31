@@ -1,0 +1,750 @@
+backend/infrahub/core/migrations/graph/m056_update_schema_node_generic_constraints.py
+  s_5b7dd73757c307::t_30a9c6feb70307 46,49,61
+frontend/app/src/entities/nodes/object/ui/filters/attribute-filter-form.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 7,24,31,35,37,59,70
+backend/infrahub/core/convert_object_type/repository_conversion.py
+  s_5b7dd73757c307::t_30a9c6feb70307 88,104,120
+backend/infrahub/graphql/queries/resource_manager.py
+  s_5b7dd73757c307::t_30a9c6feb70307 134,230,283,367
+backend/infrahub/core/graph/constraints.py
+  s_5b7dd73757c307::t_30a9c6feb70307 188,198-199,224-225
+frontend/app/src/entities/tasks/api/task-list.mappers.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 18
+frontend/app/src/entities/tasks/ui/task-list-table/task-list-fields.test.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 1-55
+frontend/packages/ui/src/components/radio-card/radio-card.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 1-70
+backend/infrahub/task_manager/flow_run/filters.py
+  s_5b7dd73757c307::t_30a9c6feb70307 7,16,31-39,49-56
+tests/e2e/data/ipam_pools.py
+  s_5b7dd73757c307::t_30a9c6feb70307 103,184
+backend/infrahub/graphql/mutations/resource_manager/ip_pools.py
+  s_5b7dd73757c307::t_30a9c6feb70307 71,123
+backend/tests/component/graphql/resource_manager/test_resource_manager_data_variables.py
+  s_5b7dd73757c307::t_30a9c6feb70307 87,130
+backend/infrahub/events/node_action.py
+  s_5b7dd73757c307::t_30a9c6feb70307 47
+backend/tests/component/graphql/mutations/test_branch.py
+  s_5b7dd73757c307::t_30a9c6feb70307 1,448
+frontend/app/src/entities/tasks/domain/rules/get-summary-window-hours.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 1-13
+backend/tests/component/graphql/queries/test_task.py
+  s_5b7dd73757c307::t_30a9c6feb70307 2,4,11-12,14,21,24-26,173,297-298,1070-1481
+backend/tests/helpers/dependency_override.py
+  s_5b7dd73757c307::t_30a9c6feb70307 9,18
+frontend/app/src/entities/tasks/ui/task-list-table/task-list-fields.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 1-123
+backend/tests/helpers/test_app.py
+  s_5b7dd73757c307::t_30a9c6feb70307 158-159,172-173
+backend/infrahub/transformations/tasks.py
+  s_5b7dd73757c307::t_30a9c6feb70307 38,58
+backend/infrahub/tasks/dummy.py
+  s_5b7dd73757c307::t_30a9c6feb70307 26-31,50-54,58
+backend/tests/unit/core/schema_change/conftest.py
+  s_5b7dd73757c307::t_30a9c6feb70307 14,63
+backend/infrahub/graphql/mutations/repository.py
+  s_5b7dd73757c307::t_30a9c6feb70307 111
+changelog/+background-flows-tasks-view.added.md
+  s_5b7dd73757c307::t_30a9c6feb70307 1
+backend/tests/integration/git/test_git_repository.py
+  s_5b7dd73757c307::t_30a9c6feb70307 178,185,203,218-219,229-230,272-273,297,304,325,378,422
+backend/tests/integration/git/test_closure_failure_isolation.py
+  s_5b7dd73757c307::t_30a9c6feb70307 88,91
+frontend/app/src/entities/tasks/domain/rules/describe-cron-schedule.test.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 1-31
+backend/infrahub/git/base.py
+  s_5b7dd73757c307::t_30a9c6feb70307 57,126
+tests/e2e/role-management/test_object_permissions.py
+  s_5b7dd73757c307::t_30a9c6feb70307 50-52,72-74
+backend/infrahub/core/schema_change/factory.py
+  s_5b7dd73757c307::t_30a9c6feb70307 57-58,152
+frontend/app/src/entities/tasks/ui/tasks-tabs.test.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 1-84
+backend/infrahub/graphql/analyzer.py
+  s_5b7dd73757c307::t_30a9c6feb70307 856,858
+frontend/app/src/entities/role-manager/ui/account-group-form.test.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 1-237
+tests/e2e/repository/test_repository_check_remote.py
+  s_5b7dd73757c307::t_30a9c6feb70307 145
+backend/infrahub/core/diff/data_check_synchronizer.py
+  s_5b7dd73757c307::t_30a9c6feb70307 69,88,98-99
+dev/knowledge/backend/async-tasks.md
+  s_5b7dd73757c307::t_30a9c6feb70307 50-52,56-57,208
+  s_5b7dd73757c307::t_af989473805026 209
+dev/specs/infp-624-surface-background-flows/plan.md
+  s_5b7dd73757c307::t_30a9c6feb70307 1-135
+backend/tests/integration/git/test_generator_import_closure.py
+  s_5b7dd73757c307::t_30a9c6feb70307 115
+frontend/app/src/entities/nodes/filters/ui/active-filter-tags.test.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 144-159
+backend/tests/unit/core/schema_change/helpers.py
+  s_5b7dd73757c307::t_30a9c6feb70307 38-42,62,309-325,1098,1101,1108,1110,1112,1114,1125,1127,1129
+frontend/app/src/entities/tasks/api/get-task-list-from-api.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 11-14,23-26,42
+changelog/+tasks-data-table.changed.md
+  s_5b7dd73757c307::t_30a9c6feb70307 1
+frontend/app/src/entities/tasks/domain/rules/get-cron-fields.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 1-24
+frontend/app/src/entities/tasks/ui/queries/get-scheduled-workflows.query.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 1-19
+.agents/rules/python-typing.md
+  s_5b7dd73757c307::t_30a9c6feb70307 12,15,21,23
+frontend/app/src/entities/tasks/api/get-task-list-from-api.test.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 40-79
+backend/tests/unit/core/schema_change/test_applier_known_bugs.py
+  s_5b7dd73757c307::t_30a9c6feb70307 26,40-41
+.agents/skills/opsmill-dev-fixing-bugs/SKILL.md
+  s_5b7dd73757c307::t_30a9c6feb70307 158
+backend/infrahub/graphql/resolvers/many_relationship.py
+  s_5b7dd73757c307::t_30a9c6feb70307 136
+frontend/app/src/entities/role-manager/ui/object-permissions-form.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 2,6,11,24,38,42-45,48-58,61,142,147,150-151,164
+backend/tests/helpers/test_worker.py
+  s_5b7dd73757c307::t_30a9c6feb70307 14,81
+frontend/app/src/entities/triggers/ui/node-attribute-match-form.test.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 1-311
+python_testcontainers/tests/test_container_postgres_backup.py
+  s_5b7dd73757c307::t_30a9c6feb70307 40-41,55,96,102,110
+dev/specs/infp-624-surface-background-flows/spec.md
+  s_5b7dd73757c307::t_30a9c6feb70307 1-123
+frontend/app/src/entities/tasks/ui/queries/tasks.query-keys.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 23
+schema/schema.graphql
+  s_5b7dd73757c307::t_30a9c6feb70307 27748-27768,27773-27776,28999-29028,29368,29396,29490-29497
+backend/infrahub/graphql/manager.py
+  s_5b7dd73757c307::t_30a9c6feb70307 233,241,531
+dev/knowledge/backend/package-init-files.md
+  s_5b7dd73757c307::t_30a9c6feb70307 21
+backend/tests/component/proposed_change/memory_kinds_schema_reader.py
+  s_5b7dd73757c307::t_30a9c6feb70307 7,54
+frontend/app/src/shared/components/form/utils/getFormFieldFromAttribute.test.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 16,176,254
+backend/tests/__init__.py
+  s_5b7dd73757c307::t_30a9c6feb70307 6-7
+frontend/app/src/entities/nodes/object/ui/filters/relationship-filter-form.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 6,38,68,78
+backend/tests/component/api/test_schema_load_null_clears.py
+  s_5b7dd73757c307::t_30a9c6feb70307 178-179,268-325,329-352,389-390,397
+backend/AGENTS.md
+  s_5b7dd73757c307::t_30a9c6feb70307 27,113
+backend/tests/component/graphql/mutations/test_ipam.py
+  s_5b7dd73757c307::t_30a9c6feb70307 1544,1546
+backend/tests/unit/task_manager/flow_run/test_service.py
+  s_5b7dd73757c307::t_30a9c6feb70307 11,23,139-170,199-210
+  s_5b7dd73757c307::t_fe2e550a44d195 211
+changelog/+task-overview-count-filters.fixed.md
+  s_5b7dd73757c307::t_30a9c6feb70307 1
+dev/specs/ifc-3105-honour-default-branch/tasks.md
+  s_5b7dd73757c307::t_30a9c6feb70307 202
+frontend/app/src/entities/repository/api/repository-commits.mappers.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 1-2
+backend/infrahub/core/node/node_property_attribute.py
+  s_5b7dd73757c307::t_30a9c6feb70307 74
+dev/guidelines/backend/typing.md
+  s_5b7dd73757c307::t_30a9c6feb70307 105,112,194-197,199,201-205,208,211-212,214-215,221-222,228,232-234
+backend/tests/adapters/workflow.py
+  s_5b7dd73757c307::t_30a9c6feb70307 15,99
+changelog/+object-permission-form-empty-save.fixed.md
+  s_5b7dd73757c307::t_30a9c6feb70307 1
+frontend/app/src/entities/resource-manager/ui/number-pool/details/number-pool-allocations-table.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 18,200,207
+REVIEW.md
+  s_5b7dd73757c307::t_30a9c6feb70307 13
+changelog/+task-list-limit-error.fixed.md
+  s_5b7dd73757c307::t_30a9c6feb70307 1
+backend/tests/unit/git/fingerprint/test_composer_artifact_definition.py
+  s_5b7dd73757c307::t_30a9c6feb70307 18
+frontend/app/src/shared/components/form/fields/radio-card.field.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 1-73
+backend/tests/unit/core/schema_change/test_candidate.py
+  s_5b7dd73757c307::t_30a9c6feb70307 8,28-29,33,55,57,101,262,275,280,414,419,624,641,663,1022,1071-1112,1134-1186,1247-1463
+backend/tests/unit/core/schema_change/test_cause_matrix.py
+  s_5b7dd73757c307::t_30a9c6feb70307 227-228
+dev/knowledge/backend/schema-load.md
+  s_5b7dd73757c307::t_30a9c6feb70307 67-71,86-87,90,94-100,166-167
+backend/tests/unit/task_manager/flow_run/test_tags.py
+  s_5b7dd73757c307::t_30a9c6feb70307 8,98-133,135-138
+frontend/app/src/entities/tasks/domain/use-cases/get-task-list.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 4,9-10
+frontend/app/src/entities/tasks/domain/use-cases/get-scheduled-workflows.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 1-12
+backend/tests/component/graphql/metadata/test_graphql_query_metadata.py
+  s_5b7dd73757c307::t_30a9c6feb70307 128,132,282,447,453,473
+backend/infrahub/graphql/error_formatter.py
+  s_5b7dd73757c307::t_30a9c6feb70307 175
+backend/tests/helpers/log.py
+  s_5b7dd73757c307::t_30a9c6feb70307 12,20
+changelog/+object-list-filter-prefix-match.fixed.md
+  s_5b7dd73757c307::t_30a9c6feb70307 1
+frontend/app/src/entities/tasks/domain/model/scheduled-workflow.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 1-19
+backend/tests/unit/git/test_transform_python_information.py
+  s_5b7dd73757c307::t_30a9c6feb70307 81,169
+.github/workflows/bug-agent-test.md
+  s_5b7dd73757c307::t_30a9c6feb70307 256
+backend/infrahub/graphql/types/task.py
+  s_5b7dd73757c307::t_30a9c6feb70307 6,11,19,73,125-148
+frontend/app/tests/fake/scheduled-workflow.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 1-59
+backend/tests/integration/git/test_repository_warm_up.py
+  s_5b7dd73757c307::t_30a9c6feb70307 36,58,70,83
+backend/tests/component/graphql/test_graphql_query_metadata.py
+  s_5b7dd73757c307::t_30a9c6feb70307 125,129,279,440,446,466
+frontend/app/src/entities/role-manager/ui/account-group-form.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 2,10,26,36,40-43,46-60,63,115,122,131,133,135-140,150,161
+backend/tests/component/cli/test_core_schema_update.py
+  s_5b7dd73757c307::t_30a9c6feb70307 17,25-29,45,144,146,202-203,230-231
+frontend/app/src/pages/tasks/layout.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 1-17
+backend/infrahub/api/schema.py
+  s_5b7dd73757c307::t_30a9c6feb70307 396
+backend/tests/unit/graphql/queries/test_task.py
+  s_5b7dd73757c307::t_30a9c6feb70307 19,70,88,169
+backend/infrahub/git/refs_check/gateway.py
+  s_5b7dd73757c307::t_30a9c6feb70307 10,76
+backend/tests/integration/proposed_change/test_merge_selective_regen.py
+  s_5b7dd73757c307::t_30a9c6feb70307 208-209
+backend/infrahub/core/query/relationship.py
+  s_5b7dd73757c307::t_30a9c6feb70307 176,400-402,562
+backend/tests/component/git/test_git_read_only_repository.py
+  s_5b7dd73757c307::t_30a9c6feb70307 5
+docs/docs/deploy-manage/run-observe/tasks.mdx
+  s_5b7dd73757c307::t_30a9c6feb70307 28-60
+backend/infrahub/task_manager/flow_run/scheduled.py
+  s_5b7dd73757c307::t_30a9c6feb70307 1-170
+.agents/commands/fix-ty-override.md
+  s_5b7dd73757c307::t_30a9c6feb70307 1-42
+frontend/app/src/entities/tasks/ui/task-list-table/get-task-list-columns.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 1-203
+backend/infrahub/graphql/mutations/convert_object_type.py
+  s_5b7dd73757c307::t_30a9c6feb70307 88
+backend/infrahub/core/relationship/model.py
+  s_5b7dd73757c307::t_30a9c6feb70307 635,1670,1673,1676
+backend/tests/unit/core/merge/selective_regen/definition_selector/test_base.py
+  s_5b7dd73757c307::t_30a9c6feb70307 100
+frontend/app/src/entities/triggers/ui/node-relationship-match-form.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 53,64-66,69,71-72
+backend/tests/conftest.py
+  s_5b7dd73757c307::t_30a9c6feb70307 157-164
+dev/knowledge/frontend/shared-components.md
+  s_5b7dd73757c307::t_30a9c6feb70307 65,144-146
+frontend/app/src/entities/tasks/domain/rules/get-summary-window-hours.test.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 1-47
+frontend/packages/ui/src/components/checkbox-card/checkbox-card.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 10,19,24
+backend/infrahub/core/file_processor.py
+  s_5b7dd73757c307::t_30a9c6feb70307 205
+backend/tests/unit/core/schema_change/test_applier_changed_target.py
+  s_5b7dd73757c307::t_30a9c6feb70307 9,34-38,65-69
+backend/infrahub/graphql/resolvers/single_relationship.py
+  s_5b7dd73757c307::t_30a9c6feb70307 100
+backend/infrahub/workflows/utils.py
+  s_5b7dd73757c307::t_30a9c6feb70307 15-16,19,70-71
+  s_5b7dd73757c307::t_1b32f2872e2f2d 72-73
+backend/tests/unit/git/test_bounded_command.py
+  s_5b7dd73757c307::t_30a9c6feb70307 17,27
+backend/tests/unit/event/test_account_action.py
+  s_5b7dd73757c307::t_30a9c6feb70307 96,151
+docs/docs/deploy-manage/install-configure/performance-tuning.mdx
+  s_5b7dd73757c307::t_30a9c6feb70307 95
+backend/tests/integration/services/adapters/workflow/test_workflow_execution.py
+  s_5b7dd73757c307::t_30a9c6feb70307 6,16,55-81
+  s_5b7dd73757c307::t_7c99ed031047cf 82
+backend/tests/helpers/repository_activity.py
+  s_5b7dd73757c307::t_30a9c6feb70307 14,26
+frontend/app/src/entities/tasks/domain/rules/describe-cron-schedule.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 1-45
+frontend/app/src/shared/api/graphql/date-time.mappers.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 1-11
+backend/infrahub/graphql/mutations/profile.py
+  s_5b7dd73757c307::t_30a9c6feb70307 69,102,201
+frontend/app/src/pages/tasks/scheduled.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 1-80
+backend/tests/helpers/trace.py
+  s_5b7dd73757c307::t_30a9c6feb70307 16,60
+backend/infrahub/core/schema/cleared_fields.py
+  s_5b7dd73757c307::t_30a9c6feb70307 460-461,465-467,469
+backend/tests/component/git/test_git_repository.py
+  s_5b7dd73757c307::t_30a9c6feb70307 15,1767,1783
+frontend/app/src/entities/tasks/ui/task-items.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 1-3,9-22,24,29-39,43-45,51-61,63,73-96,98-172,174-175,177-212,214-219,221
+dev/specs/infp-624-surface-background-flows/checklists/requirements.md
+  s_5b7dd73757c307::t_30a9c6feb70307 1-37
+frontend/app/src/entities/nodes/object/ui/filters/attribute-filter-form.test.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 85-122
+frontend/app/src/entities/nodes/columns/ui/columns-picker.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 29-44,52
+  s_5b7dd73757c307::t_950fb24c081683 28
+frontend/app/src/shared/components/form/utils/getFormFieldFromAttribute.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 12,18,64-66
+backend/tests/unit/git/fingerprint/test_composer_transformation.py
+  s_5b7dd73757c307::t_30a9c6feb70307 36,49
+tasks/backend.py
+  s_5b7dd73757c307::t_30a9c6feb70307 180
+frontend/app/src/entities/tasks/domain/use-cases/get-branch-tasks.test.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 31,53
+tasks/container_ops.py
+  s_5b7dd73757c307::t_30a9c6feb70307 270
+backend/infrahub/core/node/resource_manager/ip_prefix_pool.py
+  s_5b7dd73757c307::t_30a9c6feb70307 94,97,105,108,112,120,153
+frontend/app/src/entities/nodes/object/ui/filters/field-filter-form.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 24
+backend/infrahub/core/relationship/constraints/profiles_removal.py
+  s_5b7dd73757c307::t_30a9c6feb70307 270
+dev/knowledge/frontend/design-system.md
+  s_5b7dd73757c307::t_30a9c6feb70307 29,67
+backend/infrahub/core/manager.py
+  s_5b7dd73757c307::t_30a9c6feb70307 1271
+backend/tests/unit/computed_attribute/test_transform_recompute.py
+  s_5b7dd73757c307::t_30a9c6feb70307 57
+changelog/+object-permission-decision-cards.changed.md
+  s_5b7dd73757c307::t_30a9c6feb70307 1
+backend/infrahub/task_manager/flow_run/prefect_client.py
+  s_5b7dd73757c307::t_30a9c6feb70307 8,10,51-54,142-143
+  s_5b7dd73757c307::t_5e065d29283f04 144
+frontend/app/src/shared/components/errors/load-failed-screen.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 1-33
+frontend/app/src/entities/tasks/api/scheduled-workflows.mappers.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 1-29
+frontend/app/src/entities/nodes/object/domain/model/filter-definition.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 7-8
+backend/tests/helpers/task_wait.py
+  s_5b7dd73757c307::t_30a9c6feb70307 1-28
+frontend/app/src/shared/components/table/table.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 10-11,63,66,69,75,93-95
+  s_5b7dd73757c307::t_dcf074cb4f27e1 96-97
+frontend/app/src/entities/nodes/columns/ui/hooks/use-column-visibility.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 25,60-66
+backend/infrahub/git/writeback/service.py
+  s_5b7dd73757c307::t_30a9c6feb70307 16,76,606
+frontend/app/src/entities/tasks/api/get-task-count-from-api.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 11-14,21-24
+backend/tests/integration_docker/test_file_object.py
+  s_5b7dd73757c307::t_30a9c6feb70307 13
+backend/tests/unit/graphql/types/test_task.py
+  s_5b7dd73757c307::t_30a9c6feb70307 1-41
+backend/infrahub/core/schema_change/difference_builder.py
+  s_5b7dd73757c307::t_30a9c6feb70307 15,30,101,111-112,117-125
+  s_5b7dd73757c307::t_546d47564dce00 126
+backend/infrahub/core/schema_change/candidate.py
+  s_5b7dd73757c307::t_30a9c6feb70307 9,24,59,65,86-87,105-108,110,120,132,148,257-259
+backend/infrahub/services/adapters/message_bus/redis.py
+  s_5b7dd73757c307::t_30a9c6feb70307 6,758,1017
+frontend/app/src/shared/components/form/utils/getAttributeDefaultValue.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 1-270
+backend/infrahub/graphql/schema.py
+  s_5b7dd73757c307::t_30a9c6feb70307 77,125
+backend/tests/unit/core/test_model_hashable.py
+  s_5b7dd73757c307::t_30a9c6feb70307 247
+backend/tests/unit/event/test_node_action.py
+  s_5b7dd73757c307::t_30a9c6feb70307 86,123
+backend/tests/component/core/test_account.py
+  s_5b7dd73757c307::t_30a9c6feb70307 192-193,198-199
+backend/infrahub/types.py
+  s_5b7dd73757c307::t_30a9c6feb70307 374,376
+backend/infrahub/core/diff/coordinator.py
+  s_5b7dd73757c307::t_30a9c6feb70307 534,542
+backend/infrahub/actions/tasks.py
+  s_5b7dd73757c307::t_30a9c6feb70307 216-217
+backend/tests/helpers/workflow_override.py
+  s_5b7dd73757c307::t_30a9c6feb70307 13,23
+frontend/app/src/entities/schema/domain/rules/get-attribute-schema.test.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 1-44
+frontend/app/src/shared/components/form/type.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 196
+frontend/app/src/entities/role-manager/ui/account-form.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 2,9,20,30,34-36,39-51,54,110,123,134,145
+frontend/app/src/entities/nodes/object/ui/filters/user-metadata-filter-form.test.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 1-41
+frontend/app/src/pages/tasks/index.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 4
+dev/specs/infp-624-surface-background-flows/manual-checks-infp-624.md
+  s_5b7dd73757c307::t_30a9c6feb70307 1-105
+backend/infrahub/computed_attribute/models.py
+  s_5b7dd73757c307::t_30a9c6feb70307 43
+backend/infrahub/core/models.py
+  s_5b7dd73757c307::t_30a9c6feb70307 315,354
+backend/tests/helpers/query_benchmark/car_person_generators.py
+  s_5b7dd73757c307::t_30a9c6feb70307 32,46,94,123,131,134-135,139,143
+dev/guidelines/backend/prefect-payloads.md
+  s_5b7dd73757c307::t_30a9c6feb70307 17
+backend/infrahub/cli/db_commands/reset.py
+  s_5b7dd73757c307::t_30a9c6feb70307 22,117
+backend/tests/unit/task_manager/flow_run/test_filters.py
+  s_5b7dd73757c307::t_30a9c6feb70307 1,10,67-85,105-180
+  s_5b7dd73757c307::t_5e385a3e5ba6de 181
+frontend/app/src/entities/nodes/object/ui/filters/filter-search-input.test.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 1,46,111,119
+frontend/app/src/entities/tasks/ui/queries/get-task-list.query.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 1,3-4,12-15,17-24,28-29
+backend/tests/component/core/merge/helpers.py
+  s_5b7dd73757c307::t_30a9c6feb70307 62,182
+backend/infrahub/graphql/mutations/menu.py
+  s_5b7dd73757c307::t_30a9c6feb70307 83-84
+backend/tests/component/core/migrations/graph/test_043_044.py
+  s_5b7dd73757c307::t_30a9c6feb70307 580
+backend/infrahub/computed_attribute/tasks.py
+  s_5b7dd73757c307::t_30a9c6feb70307 147
+backend/infrahub/task_manager/flow_run/tags.py
+  s_5b7dd73757c307::t_30a9c6feb70307 3,9-13
+  s_5b7dd73757c307::t_d20b9cfcd41f0d 14
+backend/tests/unit/services/test_heartbeat.py
+  s_5b7dd73757c307::t_30a9c6feb70307 4,18,33,49-51,59,61,63-64,67-68,100,128-131,133,198,204-213
+frontend/app/src/entities/role-manager/ui/global-permissions-form.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 2,9,22,36,40-41,44-49,52,54-55,60,117,125-126,134
+frontend/app/src/shared/components/errors/retry-notice.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 1-20
+backend/infrahub/core/ipam/utilization.py
+  s_5b7dd73757c307::t_30a9c6feb70307 91,110
+backend/tests/component/conftest.py
+  s_5b7dd73757c307::t_30a9c6feb70307 2039
+frontend/app/src/entities/repository/api/repository-activity.mappers.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 1-2
+tests/e2e/test_search.py
+  s_5b7dd73757c307::t_30a9c6feb70307 108-109,113,124
+backend/infrahub/workers/infrahub_async.py
+  s_5b7dd73757c307::t_30a9c6feb70307 15,56,259-260
+backend/infrahub/core/initialization.py
+  s_5b7dd73757c307::t_30a9c6feb70307 536
+pyproject.toml
+  s_5b7dd73757c307::t_30a9c6feb70307 120,1009-1010,1025-1026,1036,1048-1050,1061-1062,1071-1073,1093-1094,1148,1158,1167,1185-1187,1210-1211,1271,1307,1387-1388,1404,1430-1431,1442-1443,1456-1457,1469-1470,1521-1523,1533-1534,1556,1560-1561,1572-1573,1586-1587,1602-1603,1615-1616,1628-1630,1641-1643,1654-1663,1673-1747
+frontend/app/src/entities/nodes/object/ui/filters/relationship-filter-form.test.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 1-46
+backend/infrahub/trigger/models.py
+  s_5b7dd73757c307::t_30a9c6feb70307 132
+frontend/app/src/shared/components/table/paged-table-card.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 4-5,101
+backend/infrahub/git/tasks.py
+  s_5b7dd73757c307::t_30a9c6feb70307 339,1316,2299
+frontend/app/src/entities/nodes/object/ui/filters/filter-condition-select.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 33,64,74-75
+frontend/app/src/entities/tasks/api/get-scheduled-workflows-from-api.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 1-32
+backend/tests/integration/git/fingerprint_base.py
+  s_5b7dd73757c307::t_30a9c6feb70307 78,94
+backend/infrahub/prefect_server/database.py
+  s_5b7dd73757c307::t_30a9c6feb70307 19-20
+backend/tests/component/graphql/test_websocket_authorization.py
+  s_5b7dd73757c307::t_30a9c6feb70307 22,57
+frontend/packages/ui/src/components/radio-card/radio-card.stories.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 1-80
+backend/tests/unit/services/adapters/workflow/test_run_follower.py
+  s_5b7dd73757c307::t_30a9c6feb70307 19,30,80,86-87
+backend/infrahub/core/integrity/object_conflict/conflict_recorder.py
+  s_5b7dd73757c307::t_30a9c6feb70307 33,42,69,143-144,150-151
+frontend/app/src/entities/tasks/domain/rules/get-cron-fields.test.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 1-33
+backend/tests/component/graphql/conftest.py
+  s_5b7dd73757c307::t_30a9c6feb70307 401-402
+backend/infrahub/core/diff/model/diff.py
+  s_5b7dd73757c307::t_30a9c6feb70307 32
+backend/tests/unit/task_manager/flow_run/test_models.py
+  s_5b7dd73757c307::t_30a9c6feb70307 1,4-7,112-121
+dev/specs/infp-624-surface-background-flows/research.md
+  s_5b7dd73757c307::t_30a9c6feb70307 1-124
+frontend/app/src/shared/api/graphql/generated/types.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 26752-26753,39399-39400,39410,40578-40610,40964,40990,41092,41094-41102
+frontend/app/src/entities/tasks/domain/model/task-list-item.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 1,9
+frontend/app/src/shared/components/form/utils/getRelationshipDefaultValue.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 43,52,64,66,69,146,148,153,183,185,188,247,249,254,256,259,307
+backend/infrahub/core/merge/failure_recoverer.py
+  s_5b7dd73757c307::t_30a9c6feb70307 389
+backend/infrahub/core/merge/schema_analyzer.py
+  s_5b7dd73757c307::t_30a9c6feb70307 106-108
+frontend/app/src/entities/nodes/filters/ui/active-filter-tags.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 271
+frontend/app/src/entities/tasks/api/scheduled-workflows.mappers.test.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 1-71
+frontend/app/src/shared/api/graphql/generated/graphql-cache.d.ts
+  s_5b7dd73757c307::t_0ce0554fbe15f4 29,32,35,38,41,44,47,50,53,56,59,62,65,68,71,74,77,80,83,86,89,92,95,98,101,104,107,110,113,116,119,122,125,128,131,134,137,140,143,146,149,152,155,158,161,164,167,170,173,176,179,182,185,188,191,194,197,200,203,206,209,212,215,218,221,224,227,230,233,236,239,242,245,248,251,254,257,260,263,266,269,272,275,278,281,284,287,290,293,296,299,302,305,308,311
+  s_5b7dd73757c307::t_30a9c6feb70307 222-223,228-229,234-235,300-301
+backend/tests/unit/test_lock.py
+  s_5b7dd73757c307::t_30a9c6feb70307 2,100-104,106-111,113-117,119-125,127,134,141,387-388,395-396,398-400,404-405,409
+backend/tests/component/core/diff/test_diff_task.py
+  s_5b7dd73757c307::t_30a9c6feb70307 1,23
+backend/infrahub/git/writeback/git_adapter.py
+  s_5b7dd73757c307::t_30a9c6feb70307 21,254
+frontend/app/src/entities/nodes/object/ui/filters/decision-filter-form.test.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 1-49
+backend/infrahub/task_manager/flow_run/service.py
+  s_5b7dd73757c307::t_30a9c6feb70307 4-5,8,45-55,104,115
+backend/tests/integration/proposed_change/test_proposed_change_conflict.py
+  s_5b7dd73757c307::t_30a9c6feb70307 271
+frontend/app/src/entities/tasks/ui/scheduled-workflows-table.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 1-139
+frontend/app/src/pages/tasks/scheduled.test.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 1-124
+backend/tests/component/core/constraint_validators/helpers.py
+  s_5b7dd73757c307::t_30a9c6feb70307 3,55,66
+frontend/app/tests/fake/task.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 1-16
+tests/e2e/data/topology.py
+  s_5b7dd73757c307::t_30a9c6feb70307 332
+frontend/app/src/entities/tasks/ui/task-items.test.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 1-241
+docs/docs/schema/migration.mdx
+  s_5b7dd73757c307::t_30a9c6feb70307 116
+dev/specs/infp-624-surface-background-flows/tasks.md
+  s_5b7dd73757c307::t_30a9c6feb70307 1-260
+tests/e2e/data/scenario_branches.py
+  s_5b7dd73757c307::t_30a9c6feb70307 161
+backend/infrahub/core/diff/ipam_diff_parser.py
+  s_5b7dd73757c307::t_30a9c6feb70307 116
+backend/infrahub/execution_priority.py
+  s_5b7dd73757c307::t_30a9c6feb70307 8,21
+backend/tests/integration/proposed_change/test_artifact_regen_watch.py
+  s_5b7dd73757c307::t_30a9c6feb70307 102-103,176-177
+backend/infrahub/core/node/resource_manager/ip_address_pool.py
+  s_5b7dd73757c307::t_30a9c6feb70307 88,91,97,108,143,153
+backend/tests/unit/api/test_api_exception_handler.py
+  s_5b7dd73757c307::t_30a9c6feb70307 245
+frontend/app/src/entities/nodes/object/ui/object-table/cells/table-column-header.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 64-67,77-78,96,113,126-127,138,147,167,286-287,298-299,379-381,402,440-449,453
+frontend/app/src/entities/schema/domain/rules/get-attribute-schema.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 1-13
+frontend/app/src/entities/role-manager/ui/object-permissions-form.test.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 1-205
+backend/infrahub/graphql/mutations/diff_conflict.py
+  s_5b7dd73757c307::t_30a9c6feb70307 79
+backend/tests/integration/proposed_change/test_artifact_regen_e2e.py
+  s_5b7dd73757c307::t_30a9c6feb70307 98-100
+frontend/app/src/entities/tasks/ui/tasks-table/tasks-table.test.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 17
+backend/tests/unit/core/schema_change/test_operation_builder.py
+  s_5b7dd73757c307::t_30a9c6feb70307 16,20-24,37,66,168-187,525,725
+frontend/app/src/entities/tasks/domain/model/task.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 29-53
+frontend/app/src/entities/tasks/ui/use-task-list-filters.test.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 1-110
+backend/infrahub/graphql/mutations/artifact_definition.py
+  s_5b7dd73757c307::t_30a9c6feb70307 63,90
+backend/infrahub/graphql/mutations/main.py
+  s_5b7dd73757c307::t_30a9c6feb70307 528
+backend/infrahub/git/activity/recorder.py
+  s_5b7dd73757c307::t_30a9c6feb70307 29,220
+backend/tests/unit/webhook/test_webhook_automation.py
+  s_5b7dd73757c307::t_30a9c6feb70307 55,59,64,99-101,117-119,134-136,150-152
+backend/infrahub/webhook/tasks/configure.py
+  s_5b7dd73757c307::t_30a9c6feb70307 182
+backend/tests/component/git/test_check_refs.py
+  s_5b7dd73757c307::t_30a9c6feb70307 1070,1430
+backend/infrahub/git/writeback/store.py
+  s_5b7dd73757c307::t_30a9c6feb70307 36,313
+dev/guidelines/backend/component-design.md
+  s_5b7dd73757c307::t_30a9c6feb70307 135
+frontend/app/src/shared/api/graphql/generated/graphql-env.d.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 1203,1252-1254,1294-1295,1307-1308
+backend/tests/unit/computed_attribute/test_tasks.py
+  s_5b7dd73757c307::t_30a9c6feb70307 6,29-31,228
+frontend/app/src/entities/tasks/api/get-scheduled-workflows-from-api.test.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 1-41
+dev/specs/ifc-3337-schema-null-clears/data-model.md
+  s_5b7dd73757c307::t_30a9c6feb70307 58,83-84,86
+dev/specs/infp-624-surface-background-flows/qa-checklist.md
+  s_5b7dd73757c307::t_30a9c6feb70307 1-142
+dev/README.md
+  s_5b7dd73757c307::t_30a9c6feb70307 137
+frontend/app/src/entities/tasks/ui/tasks-tabs.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 1-44
+backend/infrahub/task_manager/flow_run/models.py
+  s_5b7dd73757c307::t_30a9c6feb70307 2,8-11,20,51,74-76,80-92,115
+dev/specs/infp-624-surface-background-flows/quickstart.md
+  s_5b7dd73757c307::t_30a9c6feb70307 1-80
+frontend/app/src/entities/triggers/ui/node-relationship-match-form.test.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 1-333
+AGENTS.md
+  s_5b7dd73757c307::t_30a9c6feb70307 16,103
+backend/tests/unit/git/writeback/fakes.py
+  s_5b7dd73757c307::t_30a9c6feb70307 16,89
+backend/tests/integration/workers/test_infrahubasync.py
+  s_5b7dd73757c307::t_30a9c6feb70307 3,36
+dev/bug-pipeline/test-writing.md
+  s_5b7dd73757c307::t_30a9c6feb70307 113
+dev/knowledge/backend/schema-change-candidates.md
+  s_5b7dd73757c307::t_30a9c6feb70307 35-43,45-46,124
+backend/infrahub/proposed_change/action_checker.py
+  s_5b7dd73757c307::t_30a9c6feb70307 104
+backend/infrahub/task_manager/flow_run/constants.py
+  s_5b7dd73757c307::t_30a9c6feb70307 5-7
+.agents/skills/pre-ci/SKILL.md
+  s_5b7dd73757c307::t_30a9c6feb70307 39,209
+backend/infrahub/core/node/ipam.py
+  s_5b7dd73757c307::t_30a9c6feb70307 35
+frontend/app/tests/fake/object-permission.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 1-69
+backend/tests/unit/helpers/test_task_wait.py
+  s_5b7dd73757c307::t_30a9c6feb70307 1-48
+dev/guidelines/backend/python.md
+  s_5b7dd73757c307::t_30a9c6feb70307 112-114
+backend/infrahub/graphql/mutations/account.py
+  s_5b7dd73757c307::t_30a9c6feb70307 122,148,179
+backend/tests/unit/core/schema_change/test_rebase_updater.py
+  s_5b7dd73757c307::t_30a9c6feb70307 144
+frontend/app/src/entities/role-manager/domain/model/decision.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 5,10,15,20
+backend/infrahub/core/migrations/shared.py
+  s_5b7dd73757c307::t_30a9c6feb70307 27,51
+backend/infrahub/database/__init__.py
+  s_5b7dd73757c307::t_30a9c6feb70307 55,720
+dev/constitution.md
+  s_5b7dd73757c307::t_30a9c6feb70307 228,230-231,281
+dev/specs/infp-624-surface-background-flows/contracts/graphql.md
+  s_5b7dd73757c307::t_30a9c6feb70307 1-104
+backend/tests/unit/core/schema_change/replay/test_step_runner.py
+  s_5b7dd73757c307::t_30a9c6feb70307 155-156
+frontend/app/src/entities/triggers/ui/node-attribute-match-form.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 50,65-67
+dev/specs/ifc-3337-schema-null-clears/research.md
+  s_5b7dd73757c307::t_30a9c6feb70307 31,38,43,50,58,60
+dev/specs/infp-624-surface-background-flows/data-model.md
+  s_5b7dd73757c307::t_30a9c6feb70307 1-67
+backend/tests/unit/core/schema_change/test_difference_builder.py
+  s_5b7dd73757c307::t_30a9c6feb70307 55-57
+backend/infrahub/git/import_errors.py
+  s_5b7dd73757c307::t_30a9c6feb70307 23,110
+dev/specs/ifc-3337-schema-null-clears/tasks.md
+  s_5b7dd73757c307::t_30a9c6feb70307 139
+frontend/app/src/entities/nodes/object/ui/filters/decision-filter-form.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 7,30,36
+frontend/app/src/entities/nodes/relationships/ui/relationship-combobox-list.test.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 50-56,74-80,102-106,130-135
+frontend/app/src/entities/resource-manager/ui/ip-pool/details/ip-pool-allocations-table.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 19,123,130
+backend/tests/component/core/ipam/conftest.py
+  s_5b7dd73757c307::t_30a9c6feb70307 1,195
+frontend/app/src/entities/tasks/ui/task-item-details.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 17,80-83,129
+frontend/app/src/shared/components/form/utils/getAttributeDefaultValue.test.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 1-781
+frontend/app/src/app/router.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 278-288
+backend/infrahub/core/ipam/reconciler.py
+  s_5b7dd73757c307::t_30a9c6feb70307 75,77,161,163,171
+backend/infrahub/workers/suspension.py
+  s_5b7dd73757c307::t_30a9c6feb70307 1,16
+backend/tests/unit/task_manager/flow_run/test_scheduled.py
+  s_5b7dd73757c307::t_30a9c6feb70307 1-219
+backend/infrahub/proposed_change/tasks.py
+  s_5b7dd73757c307::t_30a9c6feb70307 188,314
+frontend/app/src/entities/role-manager/ui/account-role-form.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 2,10,26-27,36,40,43-51,54,110,127,146
+frontend/app/src/entities/tasks/ui/use-task-list-filters.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 1-49
+backend/infrahub/menu/repository.py
+  s_5b7dd73757c307::t_30a9c6feb70307 105
+backend/infrahub/core/node/create.py
+  s_5b7dd73757c307::t_30a9c6feb70307 287,298
+backend/infrahub/core/ipam/size.py
+  s_5b7dd73757c307::t_30a9c6feb70307 10,14-17
+backend/tests/component/git/writeback/test_enqueue.py
+  s_5b7dd73757c307::t_30a9c6feb70307 55,273,305,752,787
+tests/e2e/tasks/test_tasks_view.py
+  s_5b7dd73757c307::t_30a9c6feb70307 27
+frontend/app/src/entities/tasks/api/get-task-details-from-api.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 29
+models/infrastructure_edge.py
+  s_5b7dd73757c307::t_30a9c6feb70307 1577,1783
+backend/infrahub/core/migrations/schema/tasks.py
+  s_5b7dd73757c307::t_63ceb4d6bf01d2 131
+frontend/app/src/entities/nodes/object/ui/filters/user-metadata-filter-form.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 4,23,29,38
+backend/tests/unit/workflows/test_utils.py
+  s_5b7dd73757c307::t_30a9c6feb70307 1-38
+backend/infrahub/workers/metrics.py
+  s_5b7dd73757c307::t_30a9c6feb70307 9,47
+frontend/app/src/entities/tasks/ui/branch-tasks/branch-tasks-card.test.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 25,314,342
+frontend/app/src/entities/tasks/ui/routing/task-urls.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 5-11,29-51,54
+  s_5b7dd73757c307::t_3728abcb0d4b33 52-53
+frontend/app/.betterer.results
+  s_5b7dd73757c307::t_30a9c6feb70307 106-113,115-116,119-127,144-162,174,202,204-205,244-246
+tasks/__init__.py
+  s_5b7dd73757c307::t_30a9c6feb70307 37
+frontend/packages/ui/src/index.ts
+  s_5b7dd73757c307::t_30a9c6feb70307 64-68
+  s_5b7dd73757c307::t_104e42f63c851a 63
+backend/infrahub/webhook/models.py
+  s_5b7dd73757c307::t_30a9c6feb70307 321,424
+backend/tests/integration/git/test_git_live_remote.py
+  s_5b7dd73757c307::t_30a9c6feb70307 9,102,274
+frontend/app/src/entities/nodes/columns/ui/columns-editor.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 9-12,42,71-95,119,136
+frontend/app/src/entities/tasks/ui/scheduled-workflows-table.test.tsx
+  s_5b7dd73757c307::t_30a9c6feb70307 1-154
+tasks/sdk.py
+  s_5b7dd73757c307::t_30a9c6feb70307 55
+backend/infrahub/core/enums.py
+  s_5b7dd73757c307::t_30a9c6feb70307 17
+backend/infrahub/utils.py
+  s_5b7dd73757c307::t_30a9c6feb70307 11,20,59,61
+backend/tests/component/core/merge/test_recovery.py
+  s_5b7dd73757c307::t_30a9c6feb70307 461
+python_testcontainers/tests/conftest.py
+  s_5b7dd73757c307::t_30a9c6feb70307 6-7
+tests/e2e/data/sites.py
+  s_5b7dd73757c307::t_30a9c6feb70307 389,487,538,777,783
+backend/tests/component/core/test_node_query.py
+  s_5b7dd73757c307::t_30a9c6feb70307 67
+backend/infrahub/graphql/queries/task.py
+  s_5b7dd73757c307::t_30a9c6feb70307 3,6,13,21,24-25,68,117-119,136-138,164-166,183-185,194,207-215,224-236
+  s_5b7dd73757c307::t_866a9cd58af2c9 237-239
+backend/tests/integration_docker/test_computed_attributes.py
+  s_5b7dd73757c307::t_30a9c6feb70307 25
+backend/infrahub/core/schema_change/operation_builder.py
+  s_5b7dd73757c307::t_30a9c6feb70307 54-76,132,134,136,138-142,144-146,191
+  s_5b7dd73757c307::t_97f1538a3b60ba 53
+backend/tests/unit/api/test_schema_load_contract.py
+  s_5b7dd73757c307::t_30a9c6feb70307 286-301,308,317,364-379,382,392,394
+backend/tests/unit/git/fingerprint/test_composer_generator_definition.py
+  s_5b7dd73757c307::t_30a9c6feb70307 32
+dev/specs/ifc-3337-schema-null-clears/plan.md
+  s_5b7dd73757c307::t_30a9c6feb70307 12,57,59,88-90,145
+backend/tests/component/git/writeback/conftest.py
+  s_5b7dd73757c307::t_30a9c6feb70307 19,93
+backend/infrahub/git/integrator.py
+  s_5b7dd73757c307::t_30a9c6feb70307 99,678,2510,2522,2593,2602
+dev/specs/ifc-3621-stage-schema-changes/checklists/requirements.md
+  s_5b7dd73757c307::t_14abcf242621b8 1-46
+dev/specs/ifc-3621-stage-schema-changes/checklists/stage-a-schema-change.checks.md
+  s_5b7dd73757c307::t_b467a2f12c3cb7 1-80
+dev/specs/ifc-3621-stage-schema-changes/contracts/internal-interfaces.md
+  s_5b7dd73757c307::t_c954fc166bd4d7 1-703
+dev/specs/ifc-3621-stage-schema-changes/contracts/rest-api.md
+  s_5b7dd73757c307::t_0903b1a61c1cf0 1-97
+dev/specs/ifc-3621-stage-schema-changes/contracts/staged-schema-change.graphql
+  s_5b7dd73757c307::t_cb264e83ac3f1a 1-256
+dev/specs/ifc-3621-stage-schema-changes/critiques/critique-20261212-0041.md
+  s_5b7dd73757c307::t_c8f083c2499e64 1-223
+dev/specs/ifc-3621-stage-schema-changes/data-model.md
+  s_5b7dd73757c307::t_648445a1f4bd4b 1-246
+dev/specs/ifc-3621-stage-schema-changes/plan.md
+  s_5b7dd73757c307::t_b84a6d2099a74e 1-278
+dev/specs/ifc-3621-stage-schema-changes/quickstart.md
+  s_5b7dd73757c307::t_91b3b9380e1b79 1,3-6,8,10-13,15,17-21,23,25,27-29,32-34,37-60,63-149,152-202
+dev/specs/ifc-3621-stage-schema-changes/research.md
+  s_5b7dd73757c307::t_cea48fccef860a 1-1194
+dev/specs/ifc-3621-stage-schema-changes/spec.md
+  s_5b7dd73757c307::t_1f8d67b43c00b7 1-575
+dev/specs/ifc-3621-stage-schema-changes/tasks.md
+  s_5b7dd73757c307::t_7cff1900169864 1-462
+uv.lock
+  s_5b7dd73757c307::t_c8ea83b60d1006 2,1485,3671-3691
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3a2dd8e2a51f88068bdc9375096dad0f805303d5",
+  "prompts": {},
+  "sessions": {
+    "s_5b7dd73757c307": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "51aa95ce-5006-489d-8483-93cb80d904f1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

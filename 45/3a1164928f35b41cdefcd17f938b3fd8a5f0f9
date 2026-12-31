@@ -1,0 +1,29 @@
+dev/specs/infp-472-license-agreement/alignment-check.md
+  s_6c95c7b98dcf6d::t_8283ea7d9cce1a 1-14
+dev/specs/infp-472-license-agreement/critiques/critique-20261203-2319.md
+  s_6c95c7b98dcf6d::t_400a84a69420fb 1-112
+dev/specs/infp-472-license-agreement/opsmill-implement-report.md
+  s_6c95c7b98dcf6d::t_eba1426c41afb4 1-79
+dev/specs/infp-472-license-agreement/plan.md
+  s_6c95c7b98dcf6d::t_5f1da8e3eaa897 1-218
+dev/specs/infp-472-license-agreement/spec.md
+  s_6c95c7b98dcf6d::t_31735c60bd6e99 1-303
+dev/specs/infp-472-license-agreement/tasks.md
+  s_6c95c7b98dcf6d::t_df614b92e1b1ac 1-65
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "453a1164928f35b41cdefcd17f938b3fd8a5f0f9",
+  "prompts": {},
+  "sessions": {
+    "s_6c95c7b98dcf6d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7e52c963-26fe-4420-a7cd-46bc3283b1b1",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

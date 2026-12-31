@@ -1,0 +1,22 @@
+dev/knowledge/backend/computed-attributes.md
+  s_aea946e86abb59::t_3b96093e8dd6a1 17,36,44,46,48-56
+  s_aea946e86abb59::t_e18a8d3a5a0bc5 15,57-67,108-110,186-187
+dev/knowledge/backend/events.md
+  s_aea946e86abb59::t_aae5cfbd292685 157-161
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "af5058e7c6e86d912a60d16d81ea019bfa037e27",
+  "prompts": {},
+  "sessions": {
+    "s_aea946e86abb59": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "34bbc20f-32dc-4bef-86d4-b0b1f6ecd8f2",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

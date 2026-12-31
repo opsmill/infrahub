@@ -1,0 +1,21 @@
+backend/infrahub/lock.py
+  s_a35ddb2b8fd5df::t_0e7a7eb50f888e 205
+dev/knowledge/backend/schema-change-staging.md
+  s_a35ddb2b8fd5df::t_589b054e4b2e2e 36,38-45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "44d669b2bc683a57c6e6e8a9551713c0c32bfff8",
+  "prompts": {},
+  "sessions": {
+    "s_a35ddb2b8fd5df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5a784494-4a8f-46e1-9dc1-bafb7594d094",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

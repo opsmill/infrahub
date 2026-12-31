@@ -1,0 +1,27 @@
+backend/infrahub/graphql/mutations/branch.py
+  s_5835a37a87d0ae::t_e9cbf93c55eea8 18,191-196
+backend/tests/component/graphql/mutations/test_branch.py
+  s_5835a37a87d0ae::t_fb16c2bf355c23 32,462-464,529-553
+dev/knowledge/backend/branch-status.md
+  s_5835a37a87d0ae::t_bdf4856faaea4a 103
+dev/knowledge/backend/schema-change-apply.md
+  s_5835a37a87d0ae::t_bb3cf336e62b09 113-114
+docs/docs/schema/stage-a-schema-change.mdx
+  s_5835a37a87d0ae::t_b170297e2f14bb 330,402,448
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9f28b303025aab63576e4f0befb339e70d114a92",
+  "prompts": {},
+  "sessions": {
+    "s_5835a37a87d0ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "680d47fe-c34f-41d9-b730-3185e290ec5a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

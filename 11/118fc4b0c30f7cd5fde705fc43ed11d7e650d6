@@ -1,0 +1,27 @@
+backend/infrahub/core/merge/constraints.py
+  s_3faa8049e4532d::t_3411aaa7597f11 9,16,20,24,39,80-93,96,108-113,126-136,138-142,182-185,207-221,227
+backend/infrahub/core/merge/graph_merger.py
+  s_3faa8049e4532d::t_a2a84da83f6a38 107-111
+backend/tests/unit/core/merge/helpers.py
+  s_3faa8049e4532d::t_9fd42f9c8a37be 47,373-386
+backend/tests/unit/core/merge/test_constraint_validator.py
+  s_3faa8049e4532d::t_616a61278e61c6 8,10-11,14,17,112-115,144-149,171-273,284,302
+backend/tests/unit/core/merge/test_constraints.py
+  s_3faa8049e4532d::t_2fd654c99ccd07 7,87-90,107-111
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "11118fc4b0c30f7cd5fde705fc43ed11d7e650d6",
+  "prompts": {},
+  "sessions": {
+    "s_3faa8049e4532d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2849b-04d7-7ab3-ae84-7c5249c42e9f",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

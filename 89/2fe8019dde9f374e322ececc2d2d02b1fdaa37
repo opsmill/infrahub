@@ -1,0 +1,27 @@
+backend/tests/unit/core/schema_change/replay/test_step_runner.py
+  s_8dbb9ffbba1b10::t_4891e31ab49316 492,655
+backend/tests/component/core/schema_change/test_merge_application_repository.py
+  s_8dbb9ffbba1b10::t_d62e4c6b2d6621 1332-1351
+backend/infrahub/core/schema_change/merge_application_repository.py
+  s_8dbb9ffbba1b10::t_4891e31ab49316 148-151,163,167-168,182,857,873
+backend/infrahub/core/schema_change/replay/step_runner.py
+  s_8dbb9ffbba1b10::t_4891e31ab49316 92-93
+backend/infrahub/exceptions.py
+  s_8dbb9ffbba1b10::t_4891e31ab49316 596,601-603
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "892fe8019dde9f374e322ececc2d2d02b1fdaa37",
+  "prompts": {},
+  "sessions": {
+    "s_8dbb9ffbba1b10": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3caf9d3a-5caf-49b5-86bd-86acc92906d9",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+backend/tests/unit/core/ownership/test_models.py
+  s_78e6e3f6f75820::t_8af724c8efc6a6 11-14,62-83
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "21a1a420d0b769058a77683ff7ef0d7be642f473",
+  "prompts": {},
+  "sessions": {
+    "s_78e6e3f6f75820": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0134e93e-f624-46c2-a0ad-cafd11317360",
+        "model": "unknown"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

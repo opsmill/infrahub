@@ -1,0 +1,33 @@
+frontend/app/src/shared/api/graphql/generated/types.ts
+  s_5835a37a87d0ae::t_019921749e1c0c 18726,18730,18738,18918,22734,22741,22748,22755,26839
+frontend/app/src/shared/api/rest/types.generated.ts
+  s_5835a37a87d0ae::t_488bfa6e1f9b93 6072-6073
+schema/openapi.json
+  s_5835a37a87d0ae::t_d0da7c31c571c2 1650-1661
+schema/schema.graphql
+  s_5835a37a87d0ae::t_2e5198ea2413e3 9703,9711,9729,9947,11227-11250,27856
+backend/tests/unit/core/schema_change/staging/helpers.py
+  s_5835a37a87d0ae::t_1ec06185583eb1 46-48
+backend/AGENTS.md
+  s_5835a37a87d0ae::t_8182056857ae50 143
+backend/tests/component/core/schema_change/test_history_reader.py
+  s_5835a37a87d0ae::t_4b2c57797ba818 35,1537-1570
+backend/tests/component/core/merge/helpers.py
+  s_5835a37a87d0ae::t_d01e42733eda0a 530
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "007f37f91c2fe256b9bb83bdd12be59d2a60a40d",
+  "prompts": {},
+  "sessions": {
+    "s_5835a37a87d0ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "680d47fe-c34f-41d9-b730-3185e290ec5a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

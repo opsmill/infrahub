@@ -1,0 +1,27 @@
+backend/infrahub/graphql/auth/query_permission_checker/default_branch_checker.py
+  s_52d51c3620e8a6::t_546eb513c31611 29
+backend/infrahub/graphql/mutations/schema_change.py
+  s_52d51c3620e8a6::t_013f7c291ce8d2 5,10,21-26,28,204-243
+backend/infrahub/graphql/queries/__init__.py
+  s_52d51c3620e8a6::t_443818cfac6068 21-25,51
+backend/infrahub/graphql/queries/schema_change.py
+  s_52d51c3620e8a6::t_5101886c29df94 16,20-26,33,147-192
+backend/infrahub/graphql/schema.py
+  s_52d51c3620e8a6::t_0a67dc2a935fdc 45,72,96,129,194-199
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dc890e4c08bc2d00416d98242a7cd2e05a98ee62",
+  "prompts": {},
+  "sessions": {
+    "s_52d51c3620e8a6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1530a281-a02e-48eb-8674-498709893864",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

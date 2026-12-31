@@ -1,0 +1,27 @@
+docs/docs/schema/create-and-load.mdx
+  s_175f2a944dde1b::t_ce3100c8881366 77-78
+docs/docs/deploy-manage/run-observe/log-forwarding/overview.mdx
+  s_175f2a944dde1b::t_ce3100c8881366 73
+docs/docs/branches/merge.mdx
+  s_175f2a944dde1b::t_ce3100c8881366 27
+docs/docs/webhooks/overview.mdx
+  s_175f2a944dde1b::t_ce3100c8881366 75-76
+docs/docs/branches/rebase.mdx
+  s_175f2a944dde1b::t_ce3100c8881366 66
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bb04f7e5dd2997762eb858f2f7355b295fec9dfa",
+  "prompts": {},
+  "sessions": {
+    "s_175f2a944dde1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cfd7227e-12cf-4f14-80ed-818545506690",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

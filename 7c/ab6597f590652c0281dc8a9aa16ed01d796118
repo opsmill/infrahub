@@ -1,0 +1,21 @@
+backend/infrahub/core/schema_change/staging/apply_planner.py
+  s_175f2a944dde1b::t_ffb42cc5d7c416 31-32
+backend/tests/unit/core/schema_change/staging/test_staged_applier.py
+  s_175f2a944dde1b::t_ffb42cc5d7c416 579-582
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7cab6597f590652c0281dc8a9aa16ed01d796118",
+  "prompts": {},
+  "sessions": {
+    "s_175f2a944dde1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cfd7227e-12cf-4f14-80ed-818545506690",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

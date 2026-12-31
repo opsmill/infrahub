@@ -1,0 +1,35 @@
+dev/knowledge/backend/cypher-runtimes.md
+  s_17cae2393db88d::t_22a33b4c516d2e 132-133
+  s_17cae2393db88d::t_e6e1d76742d5e8 96,98-119,121,128,135-137
+  s_17cae2393db88d::t_e863531a623aa9 95,97,120,122-127,130-131
+  s_17cae2393db88d::t_39125c1dd45e79 138
+  s_17cae2393db88d::t_051932561bc667 129,134
+dev/guidelines/backend/checklist.md
+  s_17cae2393db88d::t_b487af947934c1 66
+  s_17cae2393db88d::t_e863531a623aa9 67
+dev/guides/backend/writing-benchmarks.md
+  s_17cae2393db88d::t_e863531a623aa9 83
+  s_17cae2393db88d::t_aec22dfe2c90f4 68-81,84-87
+  s_17cae2393db88d::t_22a33b4c516d2e 82
+dev/knowledge/backend/query-pattern.md
+  s_17cae2393db88d::t_e863531a623aa9 338
+  s_17cae2393db88d::t_d6e36c5d96e4f8 339
+backend/AGENTS.md
+  s_17cae2393db88d::t_e863531a623aa9 74-75,140
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "43afd5081d6ab542b6fb46e472e6af9888687917",
+  "prompts": {},
+  "sessions": {
+    "s_17cae2393db88d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4ae5add3-5c4b-4aa7-96b3-5703ef37c0f5",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": null
+    }
+  }
+}

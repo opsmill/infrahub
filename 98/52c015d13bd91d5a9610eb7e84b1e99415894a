@@ -1,0 +1,19 @@
+backend/tests/functional/schema_change/test_staged_schema_change.py
+  s_175f2a944dde1b::t_38a29609059b81 1293,1298-1300
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9852c015d13bd91d5a9610eb7e84b1e99415894a",
+  "prompts": {},
+  "sessions": {
+    "s_175f2a944dde1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cfd7227e-12cf-4f14-80ed-818545506690",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

@@ -1,0 +1,73 @@
+backend/tests/component/core/test_rebase_schema_change_records.py
+  s_d3791fa7e348a3::t_d377d86f46f3f5 39,268-270
+dev/knowledge/backend/branch-status.md
+  s_d3791fa7e348a3::t_c8bc5ba7efd8cf 144-161,165-171
+  s_d3791fa7e348a3::t_f8c09de4a7e7a0 162-164
+backend/infrahub/services/__init__.py
+  s_d3791fa7e348a3::t_3e69962a0c372e 15,102-104
+backend/infrahub/cli/db.py
+  s_d3791fa7e348a3::t_2970b658ed1328 1097,1099-1102
+  s_d3791fa7e348a3::t_6ec15ec3e1a427 3,120
+  s_d3791fa7e348a3::t_f8c09de4a7e7a0 1078
+  s_d3791fa7e348a3::t_7abf2dda75c6e3 1079-1087,1091-1092,1098,1104-1107,1109-1129
+backend/infrahub/services/heartbeat.py
+  s_d3791fa7e348a3::t_3e69962a0c372e 14,23-25,47,72,77,84,101,105-116,160-161
+docs/docs/deploy-manage/maintain-upgrade/upgrade/overview.mdx
+  s_d3791fa7e348a3::t_f8c09de4a7e7a0 132
+  s_d3791fa7e348a3::t_0914f7ebd7e630 117,119
+  s_d3791fa7e348a3::t_54fb5720c0d5ae 134
+  s_d3791fa7e348a3::t_fb2ae0eb7d205b 121-123,133,135
+  s_d3791fa7e348a3::t_8cf2aaa9e5853d 136
+  s_d3791fa7e348a3::t_b43dc78c3ab461 137
+backend/tests/component/core/schema_change/helpers.py
+  s_d3791fa7e348a3::t_2970b658ed1328 783-785,788-791,796
+backend/infrahub/services/protocols.py
+  s_d3791fa7e348a3::t_fa61749ff5fd63 1-6,11-25
+backend/infrahub/cli/upgrade.py
+  s_d3791fa7e348a3::t_6ec15ec3e1a427 33-34,183,197,260,263
+docs/docs/deploy-manage/maintain-upgrade/upgrade/community.mdx
+  s_d3791fa7e348a3::t_fb2ae0eb7d205b 142
+  s_d3791fa7e348a3::t_0914f7ebd7e630 42-43,79
+docs/docs/deploy-manage/maintain-upgrade/upgrade/enterprise.mdx
+  s_d3791fa7e348a3::t_0914f7ebd7e630 41-42,78
+backend/infrahub/services/component.py
+  s_d3791fa7e348a3::t_d32908cf296132 312
+  s_d3791fa7e348a3::t_3e69962a0c372e 15,32-38,84,144,248-274,276,287-288,310-311
+dev/knowledge/backend/async-tasks.md
+  s_d3791fa7e348a3::t_c8bc5ba7efd8cf 453,456-463,465-466
+backend/tests/unit/services/test_scheduler.py
+  s_d3791fa7e348a3::t_f8c09de4a7e7a0 95-97,119-121
+  s_d3791fa7e348a3::t_1d1da7ddd42653 80-82
+  s_d3791fa7e348a3::t_36d4c723773d27 8
+backend/tests/helpers/component.py
+  s_d3791fa7e348a3::t_d377d86f46f3f5 9-10,34-40
+  s_d3791fa7e348a3::t_fef39f31c02e20 41-42
+backend/tests/unit/services/test_heartbeat.py
+  s_d3791fa7e348a3::t_f8c09de4a7e7a0 96-99,189-192,250-253
+  s_d3791fa7e348a3::t_1d1da7ddd42653 12,164,262-295
+backend/tests/component/core/rebase/test_rebase_without_steps.py
+  s_d3791fa7e348a3::t_2970b658ed1328 66-69,126-129,735
+  s_d3791fa7e348a3::t_d377d86f46f3f5 11,34-38,47,52-65,72,78-82,85,215-227,564,600,665-667,678-682,689-708,710-721,726-734,736-753,755-762
+  s_d3791fa7e348a3::t_55822cfa592466 709,754
+  s_d3791fa7e348a3::t_d1f181d90312f7 722-725
+  s_d3791fa7e348a3::t_9ce78d49d80c41 763-765
+  s_d3791fa7e348a3::t_1225282b71a1a3 130,766-768
+backend/tests/unit/services/test_component.py
+  s_d3791fa7e348a3::t_e2247fab8bdfcd 19,38,174-213
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a9953403e1265d8cd8f2ce2a846007e7ccc55808",
+  "prompts": {},
+  "sessions": {
+    "s_d3791fa7e348a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3119d2fc-ef51-4c00-8fed-b3bdfc0b0d52",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

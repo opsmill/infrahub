@@ -1,0 +1,41 @@
+backend/AGENTS.md
+  s_61037806ed481c::t_3ea8cf3378ab39 99-101,107-108
+backend/infrahub/workers/read_cache.py
+  s_61037806ed481c::t_3ea8cf3378ab39 24,26,30,33-39
+.agents/skills/reviewing-pull-requests/SKILL.md
+  s_61037806ed481c::t_3ea8cf3378ab39 18-20,31-35
+AGENTS.md
+  s_61037806ed481c::t_3ea8cf3378ab39 154,201-202,206,222
+.agents/skills/harvesting-review/SKILL.md
+  s_61037806ed481c::t_3ea8cf3378ab39 183,248-250
+CONTRIBUTING.md
+  s_61037806ed481c::t_8bbe2e41dc0eb1 11-14
+REVIEW.md
+  s_61037806ed481c::t_782ebc5a11b707 3-6,8,10,12-25,29,32-36,39-121,127-130,136-141,147-161
+backend/tests/unit/workers/test_read_cache.py
+  s_61037806ed481c::t_5fce9f00338653 150-167
+cubic.yaml
+  s_61037806ed481c::t_1cbcaec9e622b7 1-29
+dev/README.md
+  s_61037806ed481c::t_b775f1296c880b 151-154
+dev/guides/backend/investigating-test-timeouts.md
+  s_61037806ed481c::t_7cce8569272823 19-20
+dev/knowledge/backend/task-workers.md
+  s_61037806ed481c::t_28423b6686e038 49-50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7849d6125dc942878a9732b7d54dbaa4fe648363",
+  "prompts": {},
+  "sessions": {
+    "s_61037806ed481c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b275b526-8cde-4dad-aa02-ecc0c95e9590",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

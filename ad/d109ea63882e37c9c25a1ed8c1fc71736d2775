@@ -1,0 +1,25 @@
+changelog/+attribute-kind-change-value-on-branch.fixed.md
+  s_0f3723c4de5b21::t_0cb698913c5a9e 1
+changelog/+attribute-rename-after-value-change.fixed.md
+  s_0f3723c4de5b21::t_e4bb006877b971 1
+changelog/+removed-kind-with-relationships-diff.fixed.md
+  s_0f3723c4de5b21::t_39d03b7086b045 1
+dev/knowledge/backend/ownership.md
+  s_0f3723c4de5b21::t_2b1c5fc0e94fce 357-363
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "add109ea63882e37c9c25a1ed8c1fc71736d2775",
+  "prompts": {},
+  "sessions": {
+    "s_0f3723c4de5b21": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b8b5220e-1667-4001-8682-74dfab2518e1",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

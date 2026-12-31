@@ -1,0 +1,22 @@
+backend/tests/component/core/rebase/test_rebase_validations.py
+  s_f95921530b966b::t_976df40333522c 33,37-38,41-51,64-65,73,79,81-85,95-97,165,172-173,180,183,185
+  s_f95921530b966b::t_b7745b881771d3 1-12,14-28,30-32,34-36,39-40,52,54-63,66-72,74-78,80,86-91,93-94,98-107,109,112-120,122-129,153,166-171,174-179,181-182,184,186-200,206-208
+  s_f95921530b966b::t_406128837e3e8d 13,29,53,108,110-111,121,130-133,139-152,154-164,201-205
+  s_f95921530b966b::t_494cd647880a0d 92,134-138
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9ecf7f1062bff0d607df8700d5dfb7dc84257c53",
+  "prompts": {},
+  "sessions": {
+    "s_f95921530b966b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "124843bf-5dcc-4dd0-ab4c-b1b83a7d2cef",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

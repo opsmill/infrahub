@@ -1,0 +1,40 @@
+backend/tests/unit/core/rebase/conftest.py
+  s_d3791fa7e348a3::t_005208974e1637 1-25
+backend/tests/unit/core/rebase/test_state_store.py
+  s_d3791fa7e348a3::t_005208974e1637 1-94
+backend/tests/unit/core/rebase/test_graph_rebaser.py
+  s_d3791fa7e348a3::t_005208974e1637 14
+backend/infrahub/core/merge/orchestrator.py
+  s_d3791fa7e348a3::t_f68622585ee3ba 12,208,275,522-526,532-533
+backend/infrahub/core/branch/enums.py
+  s_d3791fa7e348a3::t_f68622585ee3ba 15-20
+backend/tests/component/core/merge/test_orchestrator.py
+  s_d3791fa7e348a3::t_87fd3a12610985 46,407-430,572-617,1136-1137
+backend/tests/component/core/rebase/test_state_store.py
+  s_d3791fa7e348a3::t_87fd3a12610985 404-424
+backend/infrahub/core/query/branch.py
+  s_d3791fa7e348a3::t_f68622585ee3ba 6,617-619,627-629,638,642,644-647,655,666,778
+backend/infrahub/core/rebase/refusals.py
+  s_d3791fa7e348a3::t_f68622585ee3ba 28-35
+backend/infrahub/core/rebase/state_store.py
+  s_d3791fa7e348a3::t_f68622585ee3ba 17,20,25-29,69-70,77,85-88,148-152,187,213,223-226
+  s_d3791fa7e348a3::t_1e356456a2df91 227
+backend/infrahub/core/rebase/protocols.py
+  s_d3791fa7e348a3::t_f68622585ee3ba 49-50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f75571f62413510368fc7cdb9b36cd6d4ced1a4d",
+  "prompts": {},
+  "sessions": {
+    "s_d3791fa7e348a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3119d2fc-ef51-4c00-8fed-b3bdfc0b0d52",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

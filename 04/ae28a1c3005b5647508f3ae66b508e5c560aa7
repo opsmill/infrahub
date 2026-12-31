@@ -1,0 +1,52 @@
+backend/tests/unit/core/schema_change/helpers.py
+  s_175f2a944dde1b::t_6439df506e744c 1373
+  s_175f2a944dde1b::t_a7f4bccec1817b 71-73
+backend/tests/unit/core/schema_change/staging/helpers.py
+  s_175f2a944dde1b::t_a7f4bccec1817b 27
+  s_175f2a944dde1b::t_936937ad880639 305,311,316
+  s_175f2a944dde1b::t_ceb063893c913a 9,45,320-338
+  s_175f2a944dde1b::t_6439df506e744c 444,572,579-623,673,675,688-694,698,702,708,714,720-722,727
+  s_175f2a944dde1b::t_fbcf13cb51c28f 339-340
+backend/tests/component/core/schema_change/test_repository.py
+  s_175f2a944dde1b::t_d716f0f038d91b 1800-1803
+  s_175f2a944dde1b::t_c83cc7a5a51f5b 2181-2193,2197-2198,2202,2204-2213,2218-2219,2221-2236,2238-2321
+  s_175f2a944dde1b::t_efab85ae1e4486 5,33,2391-2392,2395-2419,2445,2452
+  s_175f2a944dde1b::t_05885ca7d7b35c 1553,1782-1784,1811-1813,1844,1893-1898
+backend/tests/component/api/test_schema_stage.py
+  s_175f2a944dde1b::t_b0ba16379f1862 39-40,300-303,306-309,312-313,316,322-332,336,339-341,345,350,352-353,423,436
+backend/tests/unit/events/test_schema_change_action.py
+  s_175f2a944dde1b::t_291ca9bf65ff1d 4,14,20-22,45,49-59,61-73,78,88,90
+backend/tests/unit/core/schema_change/staging/test_staged_applier.py
+  s_175f2a944dde1b::t_4b9aa3f08ec787 378-380,382,408,415-421,922,940,1043-1044
+  s_175f2a944dde1b::t_205026bbc43c26 81-83,86-88,139-141,264,266,333-339,422-423,453-459,509,511-512,523,527,601,617,636-644,663,691,695-696,701,707-710,726,749,797,830,916,924,942,1003-1005,1007,1032,1047,1061,1067,1069-1082,1095,1100,1102,1114,1118,1120,1130,1136,1138
+  s_175f2a944dde1b::t_0cdb23bb450a8a 923,926
+  s_175f2a944dde1b::t_936937ad880639 319
+backend/tests/unit/core/schema_change/staging/test_discarder.py
+  s_175f2a944dde1b::t_9887cda379834d 98
+backend/tests/component/graphql/mutations/test_schema_change_staged.py
+  s_175f2a944dde1b::t_63cf449c18220d 48-49,160,169-172,281-282,286,316-319,343-345,425,464,528
+  s_175f2a944dde1b::t_b0ba16379f1862 42,283-284
+  s_175f2a944dde1b::t_7c3e5282f362ae 285
+backend/tests/unit/core/schema_change/staging/test_apply_gate.py
+  s_175f2a944dde1b::t_ceb063893c913a 1-172
+backend/tests/unit/core/schema_change/staging/test_apply_state.py
+  s_175f2a944dde1b::t_679009565ec2cf 58,110,134-151,154-157,160-165,170-172
+backend/tests/component/core/schema_change/helpers.py
+  s_175f2a944dde1b::t_b0ba16379f1862 4,10,47,785-799
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "04ae28a1c3005b5647508f3ae66b508e5c560aa7",
+  "prompts": {},
+  "sessions": {
+    "s_175f2a944dde1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cfd7227e-12cf-4f14-80ed-818545506690",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

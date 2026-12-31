@@ -1,0 +1,55 @@
+dev/specs/ifc-2167-placeholder-automations/plan.md
+  s_d49c635e027b28::t_e24df99d55b92d 47
+  s_d49c635e027b28::t_b19d1bd02fb2ce 73-74,76-80
+  s_d49c635e027b28::t_67797fa459e823 165-168
+  s_d49c635e027b28::t_73f5b81fe3f757 26
+  s_d49c635e027b28::t_ab9fa1a7b951f2 58
+  s_d49c635e027b28::t_632278c3048c86 110
+  s_d49c635e027b28::t_3305d67f04582f 11
+  s_d49c635e027b28::t_0661878f4b9a2f 14
+  s_d49c635e027b28::t_e82dff29e27726 37-38
+  s_d49c635e027b28::t_928a96300bf722 138
+  s_d49c635e027b28::t_a2e9f71366502a 142
+  s_d49c635e027b28::t_00cd15fc8da311 114-115
+  s_d49c635e027b28::t_0d1fe69b99e7c0 153-155,157
+dev/specs/ifc-2167-placeholder-automations/quickstart.md
+  s_d49c635e027b28::t_0999f23675cdec 72
+dev/specs/ifc-2167-placeholder-automations/contracts/recompute-decision.md
+  s_d49c635e027b28::t_05d0d28f2df557 68-70
+  s_d49c635e027b28::t_74c0bf43ed4e38 48
+  s_d49c635e027b28::t_637e40bf6180bc 16-17
+dev/specs/ifc-2167-placeholder-automations/critiques/critique-20261213-2345.md
+  s_d49c635e027b28::t_96bbc6d23f6aa0 1-186
+dev/specs/ifc-2167-placeholder-automations/spec.md
+  s_d49c635e027b28::t_dbcc486798effb 135-136
+  s_d49c635e027b28::t_4e9603a5acad1f 162
+  s_d49c635e027b28::t_7bb9b74f49a12e 183
+  s_d49c635e027b28::t_ca5836c7955e24 179-180
+dev/specs/ifc-2167-placeholder-automations/research.md
+  s_d49c635e027b28::t_b7818226ff1f98 53-54
+  s_d49c635e027b28::t_c971cac0d98bc8 102-103
+  s_d49c635e027b28::t_984dc6461674a0 131-138
+  s_d49c635e027b28::t_00c497a380120b 97
+  s_d49c635e027b28::t_ec7a1b2ee491c5 122
+  s_d49c635e027b28::t_c7f898eaf28f2d 83
+dev/specs/ifc-2167-placeholder-automations/data-model.md
+  s_d49c635e027b28::t_3de9d5ab10d9b9 30
+  s_d49c635e027b28::t_334a8026ce992a 36
+  s_d49c635e027b28::t_f644c8837482eb 20-22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "65fd03b5e3bab0f43b779a058a941ba08894ff7e",
+  "prompts": {},
+  "sessions": {
+    "s_d49c635e027b28": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "19556975-4371-4d09-9aba-8832bf70a11a",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

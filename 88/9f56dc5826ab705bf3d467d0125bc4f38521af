@@ -1,0 +1,23 @@
+changelog/+merge-constraint-check-error-text.changed.md
+  s_f95921530b966b::t_393954a7a6d5c9 1
+backend/infrahub/core/merge/constraints.py
+  s_f95921530b966b::t_c6615c3088ca34 82-83,92
+backend/infrahub/core/validators/tasks.py
+  s_f95921530b966b::t_47ab3af1b957b8 63,76-79,117-119
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "889f56dc5826ab705bf3d467d0125bc4f38521af",
+  "prompts": {},
+  "sessions": {
+    "s_f95921530b966b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "124843bf-5dcc-4dd0-ab4c-b1b83a7d2cef",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

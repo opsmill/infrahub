@@ -1,0 +1,40 @@
+backend/infrahub/core/schema/manager.py
+  s_f95921530b966b::t_5396daf8178bda 61,415,491,589,661,699,774,901,1148
+backend/tests/unit/core/rebase/test_schema_difference_saver.py
+  s_f95921530b966b::t_cafb725fdd3697 176
+  s_f95921530b966b::t_ea22cad1c8e3d9 114,131-133
+  s_f95921530b966b::t_48b4edd386ef99 1-80,82-113,115-130,134-175,177-360
+  s_f95921530b966b::t_41e5fe484e253b 81
+backend/infrahub/core/rebase/schema_difference_saver.py
+  s_f95921530b966b::t_ea22cad1c8e3d9 97-99
+  s_f95921530b966b::t_c4c06882390b1c 1-94,96,100-110
+  s_f95921530b966b::t_41e5fe484e253b 95
+backend/tests/component/core/rebase/test_schema_difference_saver.py
+  s_f95921530b966b::t_a870cc4b41699b 20,26
+  s_f95921530b966b::t_a6e1068c631168 25,27,84-86,93-95
+  s_f95921530b966b::t_53d4207ae6e421 1-19,21-24,28-83,87-92,96-140
+backend/infrahub/core/rebase/stored_schema_updater.py
+  s_f95921530b966b::t_5759678cb73a23 8
+  s_f95921530b966b::t_c4c06882390b1c 12,159
+  s_f95921530b966b::t_5396daf8178bda 1-7,9-11,13-158,160-181,184-307
+  s_f95921530b966b::t_ea22cad1c8e3d9 182-183
+backend/infrahub/core/rebase/protocols.py
+  s_f95921530b966b::t_c4c06882390b1c 21,23,111-122
+  s_f95921530b966b::t_817d1a88d17ebf 123-124
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "51d31c3c9aa7f6708f0dbcfbbc183ba992ab90cb",
+  "prompts": {},
+  "sessions": {
+    "s_f95921530b966b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "124843bf-5dcc-4dd0-ab4c-b1b83a7d2cef",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+.github/bug-pipeline/profile.yml
+  s_5b2681a2e64c5a::t_be2eb15a9df539 3-6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1645e8588e709b387b5389a01e9b82ddbebf4504",
+  "prompts": {},
+  "sessions": {
+    "s_5b2681a2e64c5a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0851378c-bee1-4daa-80a7-3678dd189c1d",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

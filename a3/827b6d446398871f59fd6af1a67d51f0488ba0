@@ -1,0 +1,31 @@
+docs/docs/branches/merge.mdx
+  s_5835a37a87d0ae::t_806e0753f95269 15
+docs/docs/branches/overview.mdx
+  s_5835a37a87d0ae::t_d935f76c0a4e25 142-143
+docs/docs/branches/parallel-branches.mdx
+  s_5835a37a87d0ae::t_107396db473393 29
+docs/docs/git-integration/develop-changes.mdx
+  s_5835a37a87d0ae::t_eee7068674eff4 126-127
+docs/docs/proposed-changes/overview.mdx
+  s_5835a37a87d0ae::t_95f77a36cca8e5 42
+docs/docs/schema/stage-a-schema-change.mdx
+  s_5835a37a87d0ae::t_8a5de380769384 502-503,505,524,526-528,534-535,537
+docs/docs/schema/staged-schema-changes.mdx
+  s_5835a37a87d0ae::t_986d70dfa52f05 37-39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a3827b6d446398871f59fd6af1a67d51f0488ba0",
+  "prompts": {},
+  "sessions": {
+    "s_5835a37a87d0ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "680d47fe-c34f-41d9-b730-3185e290ec5a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

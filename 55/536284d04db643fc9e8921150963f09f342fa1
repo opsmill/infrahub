@@ -1,0 +1,24 @@
+backend/tests/unit/core/schema_change/staging/test_staged_applier.py
+  s_175f2a944dde1b::t_85118993b4eece 20
+  s_175f2a944dde1b::t_7ed50f92e3ea01 497,499-501
+  s_175f2a944dde1b::t_2a0c932c5130fc 495,498
+backend/infrahub/core/schema_change/staging/applier.py
+  s_175f2a944dde1b::t_b457c149187db9 277,292-293
+  s_175f2a944dde1b::t_18170deb427fa8 276
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "55536284d04db643fc9e8921150963f09f342fa1",
+  "prompts": {},
+  "sessions": {
+    "s_175f2a944dde1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cfd7227e-12cf-4f14-80ed-818545506690",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

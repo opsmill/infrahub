@@ -1,0 +1,193 @@
+.agents/skills/speckit-critique-run/SKILL.md
+  s_768c87ba8b21e9::t_5f2775f42c5dbc 8
+.agents/skills/speckit-git-commit/SKILL.md
+  s_1f6dfe11dae3e2::t_7a9c9a93f62362 8,25,28-34,39-40,42-45,52-55,70-71
+.agents/skills/speckit-git-feature/SKILL.md
+  s_1f6dfe11dae3e2::t_de4f631ca0517d 8,26,64
+.agents/skills/speckit-git-initialize/SKILL.md
+  s_1f6dfe11dae3e2::t_0592b0445c4735 8,46
+.agents/skills/speckit-git-remote/SKILL.md
+  s_1f6dfe11dae3e2::t_3301cb1d6d7f6f 8
+.agents/skills/speckit-git-validate/SKILL.md
+  s_1f6dfe11dae3e2::t_c2984781975692 8,33,35-36,43-44,50
+.agents/skills/speckit-opsmill-auto/SKILL.md
+  s_768c87ba8b21e9::t_64ca1b73ce4f8c 3,8,19,23,25,27,29,31-37,39,41-45,47,49-50,52-54,56,58,60,62-68,70,72,74-102,104,106,108-111,113,116-120,122
+.agents/skills/speckit-opsmill-extract/SKILL.md
+  s_768c87ba8b21e9::t_eaf006d56e7191 8,111,115-116
+.agents/skills/speckit-opsmill-implement-chunk/SKILL.md
+  s_768c87ba8b21e9::t_9d0e5db4047841 1-77
+.agents/skills/speckit-opsmill-implement-report/SKILL.md
+  s_768c87ba8b21e9::t_c440c8c8032802 1-74
+.agents/skills/speckit-opsmill-implement-review/SKILL.md
+  s_768c87ba8b21e9::t_340d79a07d7b5d 1-96
+.agents/skills/speckit-opsmill-implement/SKILL.md
+  s_768c87ba8b21e9::t_52a11dd61b7ddb 3,8,19,23,25,27,29,31-33,35,37,39,41,43-45,47,49,51,53,55,57-59,61,63,65,67,69-73,75,77,79,81-83,85,87,89-92,94,100-101,103,105
+.agents/skills/speckit-opsmill-prep-align/SKILL.md
+  s_768c87ba8b21e9::t_201b67ec443f7b 1-71
+.agents/skills/speckit-opsmill-prep-critique/SKILL.md
+  s_768c87ba8b21e9::t_933abe7c026b83 1-68
+.agents/skills/speckit-opsmill-prep-realign/SKILL.md
+  s_768c87ba8b21e9::t_1950dd47a88506 1-37
+.agents/skills/speckit-opsmill-prep/SKILL.md
+  s_768c87ba8b21e9::t_bf03099394704b 3,8,23,25,27,29,32,35,37,39,41-42,44-46,48,50,52,54,56,58-60,62,64,66,68,70-79,81,83,85,87,89-91,93,95,97-99,101,103,106-109,115-118,122
+.agents/skills/speckit-opsmill-qa/SKILL.md
+  s_768c87ba8b21e9::t_f4c40a5c6d8d05 8
+.agents/skills/speckit-opsmill-retrospect/SKILL.md
+  s_768c87ba8b21e9::t_00eda720d44940 8
+.agents/skills/speckit-opsmill-summary/SKILL.md
+  s_768c87ba8b21e9::t_ecf48e5026325a 8
+.agents/skills/speckit-reconcile-run/SKILL.md
+  s_1f6dfe11dae3e2::t_ef306613f6d4b0 1-239
+.agents/skills/speckit-taskstoissues/SKILL.md
+  s_1f6dfe11dae3e2::t_2735dcc672c048 1-207
+.gitignore
+  s_1f6dfe11dae3e2::t_f88450ba0b9c95 66-69
+.specify/bundle-catalogs.yml
+  s_1f6dfe11dae3e2::t_00a0a48e56434c 1-8
+.specify/bundle-records.json
+  s_1f6dfe11dae3e2::t_c965531792ee18 1-194
+.specify/extension-catalogs.yml
+  s_1f6dfe11dae3e2::t_0269ee31b7cd58 1-18
+.specify/extensions.yml
+  s_1f6dfe11dae3e2::t_3c06790def89a6 5,7,11-101,107,116,125,134,143,152,161,170,179,188,197,206,215,224
+.specify/extensions/.registry
+  s_1f6dfe11dae3e2::t_b85f29fd611599 4-11,15,19,21-27,32-44,48,52-55,65,67-68,71,73-74,78,82,84-102,104,109-113,117
+.specify/extensions/git/README.md
+  s_1f6dfe11dae3e2::t_72f749ef8e6442 10,13,56-65,69-73,83-86,116,118
+.specify/extensions/git/commands/speckit.git.commit.md
+  s_1f6dfe11dae3e2::t_3d599b44aa2daf 17,20-26,31-32,34-37,44-47,63
+.specify/extensions/git/commands/speckit.git.feature.md
+  s_1f6dfe11dae3e2::t_e6ffee0173de3d 7,22,34-49,60-63,70,81
+.specify/extensions/git/commands/speckit.git.initialize.md
+  s_1f6dfe11dae3e2::t_2a437297128130 38
+.specify/extensions/git/commands/speckit.git.validate.md
+  s_1f6dfe11dae3e2::t_a16d48435c7b7a 25,27-28,35-36,42
+.specify/extensions/git/config-template.yml
+  s_1f6dfe11dae3e2::t_dc1d839f50f135 7-16,20-26
+.specify/extensions/git/extension.yml
+  s_1f6dfe11dae3e2::t_78fc658ae03f69 6-7,22,140-141
+.specify/extensions/git/git-config.yml
+  s_1f6dfe11dae3e2::t_f4f6b95786698b 7-16,20-26
+.specify/extensions/git/scripts/bash/auto-commit.sh
+  s_1f6dfe11dae3e2::t_d53dfd9cbf4493 6-7,9-14,20,23-56,90,93-105,152-157,186-196,211
+.specify/extensions/git/scripts/bash/create-new-feature-branch.sh
+  s_1f6dfe11dae3e2::t_2d40a4b2b1b210 2-4,78-81,103,134-135,140,144-155,167,172,185,188-189,194-195,209-216,219-220,265-275,277,303-448,456-460,468-470,498-499,517,519,522,527,535,548-557,560-563
+.specify/extensions/git/scripts/bash/git-common.sh
+  s_1f6dfe11dae3e2::t_2fe6ecb7c27f6d 14-24,26-28,30,39-41,43-52,55
+.specify/extensions/git/scripts/bash/initialize-repo.sh
+  s_1f6dfe11dae3e2::t_5d79fbeb0b026b 54
+.specify/extensions/git/scripts/powershell/auto-commit.ps1
+  s_1f6dfe11dae3e2::t_fcef79a1101b43 6-7,9-14,17-25,29-46,49,52,64,72-75,78-82,91-108,115,162,168,177-186,193-203,214-217,226-227,230
+.specify/extensions/git/scripts/powershell/create-new-feature-branch.ps1
+  s_1f6dfe11dae3e2::t_1f9c42d20696cf 2-4,23,37-40,44-53,55,70-71,84-87,91-100,111,117,119,128-129,142,156-157,161-162,165,167,169-173,195,198,217,225,234-251,274,277-415,436-442,462,466,474-477,484,486-490,492,496,503,508,510-517,520-521,583-588,594-596,600,605,608-609
+.specify/extensions/git/scripts/powershell/git-common.ps1
+  s_1f6dfe11dae3e2::t_928da33aff6b5b 3,9,18-25,38-40,42-49,51-52,54-57
+.specify/extensions/git/scripts/powershell/initialize-repo.ps1
+  s_1f6dfe11dae3e2::t_64963426139936 4,11,14,26,31-32,57-61,72-73,76
+.specify/extensions/git/scripts/python/auto_commit.py
+  s_1f6dfe11dae3e2::t_1bfbc5104a04ce 1-218
+.specify/extensions/git/scripts/python/create_new_feature_branch.py
+  s_1f6dfe11dae3e2::t_e1be8995a32191 1-702
+.specify/extensions/git/scripts/python/git_common.py
+  s_1f6dfe11dae3e2::t_12b80e9aa6624b 1-88
+.specify/extensions/git/scripts/python/initialize_repo.py
+  s_1f6dfe11dae3e2::t_8ee8dc95047363 1-104
+.specify/extensions/opsmill/commands/auto.md
+  s_768c87ba8b21e9::t_f89a9d430cf177 2,11,15,17,19,21,23-29,31,33-37,39,41-42,44-46,48,50,52,54-60,62,64,66-94,96,98,100-103,105,108-112,114
+.specify/extensions/opsmill/commands/extract.md
+  s_768c87ba8b21e9::t_2fcd8376c1e010 103,107-108
+.specify/extensions/opsmill/commands/implement-chunk.md
+  s_768c87ba8b21e9::t_812748f3b41bde 1-69
+.specify/extensions/opsmill/commands/implement-report.md
+  s_768c87ba8b21e9::t_d4a2e204a2ccc6 1-66
+.specify/extensions/opsmill/commands/implement-review.md
+  s_768c87ba8b21e9::t_5d4abc49977bdc 1-88
+.specify/extensions/opsmill/commands/implement.md
+  s_768c87ba8b21e9::t_bf508f34cfd7e2 2,11,15,17,19,21,23-25,27,29,31,33,35-37,39,41,43,45,47,49-51,53,55,57,59,61-65,67,69,71,73-75,77,79,81-84,86,92-93,95,97
+.specify/extensions/opsmill/commands/prep-align.md
+  s_768c87ba8b21e9::t_4d21c164f0365b 1-63
+.specify/extensions/opsmill/commands/prep-critique.md
+  s_768c87ba8b21e9::t_79edaa9a5bcf56 1-60
+.specify/extensions/opsmill/commands/prep-realign.md
+  s_768c87ba8b21e9::t_0bd96b0732facf 1-29
+.specify/extensions/opsmill/commands/prep.md
+  s_768c87ba8b21e9::t_7450b98dfade8a 2,15,17,19,21,24,27,29,31,33-34,36-38,40,42,44,46,48,50-52,54,56,58,60,62-71,73,75,77,79,81-83,85,87,89-91,93,95,98-101,107-110,114
+.specify/extensions/opsmill/extension.yml
+  s_768c87ba8b21e9::t_d9cd4f8713144b 6,14,34,37-55,58
+.specify/extensions/opsmill/scripts/python/workflow_result.py
+  s_768c87ba8b21e9::t_a7d4fedbef2577 1-261
+.specify/extensions/reconcile/CHANGELOG.md
+  s_1f6dfe11dae3e2::t_6ce87e4710eaf7 1-365
+.specify/extensions/reconcile/LICENSE
+  s_1f6dfe11dae3e2::t_d7b714868afa2b 1-21
+.specify/extensions/reconcile/README.md
+  s_1f6dfe11dae3e2::t_5a4c38963e1ad1 1,3,5,7,9,11,13-25,27-29,32,34,36,38-39,42,44-46,48,50,52,55,58,60,62,64,66,68,70-73,75,77,79,81-85,87,89,91,93-99,101,103
+.specify/extensions/reconcile/commands/reconcile.md
+  s_1f6dfe11dae3e2::t_3c044ab6997633 1-620
+.specify/extensions/reconcile/extension.yml
+  s_1f6dfe11dae3e2::t_94f172e4974c67 1-53
+.specify/preset-catalogs.yml
+  s_1f6dfe11dae3e2::t_2273a54cee1256 1-18
+.specify/presets/.registry
+  s_1f6dfe11dae3e2::t_72b0f4a5497985 4-37,39-44,53,55-61,66,70
+.specify/presets/critique-opsmill/README.md
+  s_768c87ba8b21e9::t_b0fe7978c3fc88 7
+.specify/presets/critique-opsmill/preset.yml
+  s_768c87ba8b21e9::t_cb12e5dda1fa86 6,13
+.specify/presets/jira-branch/README.md
+  s_1f6dfe11dae3e2::t_24ee6f6f7bfd55 9
+.specify/presets/jira-branch/commands/speckit.git.feature.md
+  s_1f6dfe11dae3e2::t_3d2f77db583edb 18,56
+.specify/presets/jira-branch/preset.yml
+  s_1f6dfe11dae3e2::t_172934dc499b77 6,13
+.specify/presets/reconcile-opsmill/LICENSE
+  s_1f6dfe11dae3e2::t_ce191a40022c3c 1-21
+.specify/presets/reconcile-opsmill/README.md
+  s_1f6dfe11dae3e2::t_c0ef3d16e4b025 1-48
+.specify/presets/reconcile-opsmill/commands/speckit.reconcile.run.md
+  s_1f6dfe11dae3e2::t_27382fb18f1371 1-233
+.specify/presets/reconcile-opsmill/preset.yml
+  s_1f6dfe11dae3e2::t_f77c8829dcac88 1-28
+.specify/presets/taskstoissues-jira/README.md
+  s_1f6dfe11dae3e2::t_e61b2296322675 1-47
+.specify/presets/taskstoissues-jira/commands/speckit.taskstoissues.md
+  s_1f6dfe11dae3e2::t_407f03a17bb69d 1-198
+.specify/presets/taskstoissues-jira/preset.yml
+  s_1f6dfe11dae3e2::t_2b9099ab52a0a3 1-28
+.specify/presets/taskstoissues-jira/templates/jira.example.yml
+  s_1f6dfe11dae3e2::t_3bb9f2bf5d122c 1-38
+.specify/workflow-catalogs.yml
+  s_1f6dfe11dae3e2::t_621cc955089913 1-18
+.specify/workflows/opsmill-auto/workflow.yml
+  s_1f6dfe11dae3e2::t_0f1a9824e301ee 1-40
+.specify/workflows/opsmill-implement/workflow.yml
+  s_1f6dfe11dae3e2::t_0de59c7384a1c8 1-155
+.specify/workflows/opsmill-prep/workflow.yml
+  s_1f6dfe11dae3e2::t_8b1630d15082be 1-237
+.specify/workflows/workflow-registry.json
+  s_1f6dfe11dae3e2::t_e663298cc77b3b 11-40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b495983184689a1a8260e05b3bf4935025286954",
+  "prompts": {},
+  "sessions": {
+    "s_1f6dfe11dae3e2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01838f4f-e770-4418-b399-a6f4888cdbe4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    },
+    "s_768c87ba8b21e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "43b4b1f8-0665-474a-8bac-570ce4b8f6b2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

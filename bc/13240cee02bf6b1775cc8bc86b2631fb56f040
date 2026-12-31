@@ -1,0 +1,27 @@
+backend/infrahub/trigger/automation_store.py
+  s_ae03038a2f95ca::t_bffefdd513ecc0 1-27
+backend/infrahub/trigger/configurator.py
+  s_ae03038a2f95ca::t_7839b59cb9d25d 8,22-31,49-50,57-58,65,68,71
+backend/infrahub/trigger/tasks.py
+  s_ae03038a2f95ca::t_6828199b86dbc4 17,21-22,30,56-57
+backend/infrahub/trigger/template_triggers.py
+  s_ae03038a2f95ca::t_3bddb34e40ab05 1-16
+backend/tests/unit/trigger/test_configurator.py
+  s_ae03038a2f95ca::t_6207ba14148777 47-49,51,76-77,95,126
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bc13240cee02bf6b1775cc8bc86b2631fb56f040",
+  "prompts": {},
+  "sessions": {
+    "s_ae03038a2f95ca": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ce836af-6f0c-4589-a498-5f73a9ad29fa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

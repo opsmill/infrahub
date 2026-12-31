@@ -1,0 +1,48 @@
+backend/tests/helpers/schema_change.py
+  s_175f2a944dde1b::t_d7126c32ca27e4 272,274
+backend/infrahub/core/schema_change/history_reader.py
+  s_175f2a944dde1b::t_349c035e9552ed 44-49,318-322,338-344,354-356,375-386,401-402,419-430,562-563,579,591-592,645-651,725,733,924,931-939,981-989
+  s_175f2a944dde1b::t_ea2976b1f59e09 967
+  s_175f2a944dde1b::t_28a084edc47a0d 8,948-950,1041
+backend/infrahub/graphql/resolvers/schema_change.py
+  s_175f2a944dde1b::t_8ecb935aa2eca6 184,199,203,232,408,414,416,434,690,693,725,728,817-818,852
+  s_175f2a944dde1b::t_bf5a2585d1b9cf 46
+backend/tests/component/core/schema_change/staging/test_impact_calculation.py
+  s_175f2a944dde1b::t_d7126c32ca27e4 92
+backend/infrahub/core/schema_change/models.py
+  s_175f2a944dde1b::t_29d0f298248c39 14,288-305,312-313
+backend/tests/functional/schema_change/shared.py
+  s_175f2a944dde1b::t_d7126c32ca27e4 328,330
+backend/tests/component/graphql/queries/test_schema_change.py
+  s_175f2a944dde1b::t_a9f1f8b8e62882 1591-1606,1631,3749,3753-3759,3785
+backend/infrahub/core/schema_change/record_serializer.py
+  s_175f2a944dde1b::t_e8f49b33e6932b 8,524-527,529,541-564
+backend/tests/component/core/merge/helpers.py
+  s_175f2a944dde1b::t_d7126c32ca27e4 333
+  s_175f2a944dde1b::t_25713ac473f7e6 301-303,306
+backend/tests/component/core/schema_change/test_history_reader.py
+  s_175f2a944dde1b::t_dd5854fec052f2 1278-1280,1509-1510
+  s_175f2a944dde1b::t_f2049abd9d06d1 119-120,896-901,903,994,1004,1007-1009,1210-1214,1216,1244-1245,1248,1308,1311,1313-1314,1317-1320,1359-1365,1482-1487,1490,1497,1501-1508,1511
+backend/tests/unit/core/schema_change/test_record_serializer.py
+  s_175f2a944dde1b::t_c2670d58ed8f76 1344,1348-1361
+  s_175f2a944dde1b::t_b181bc3fec31b3 8,1362-1363
+dev/knowledge/backend/schema-changes.md
+  s_175f2a944dde1b::t_8b67070f018ac8 197-215
+  s_175f2a944dde1b::t_e59589a60d953d 112,123-124,682-683
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6009658b56f3150c22fc32b186ffe6eb27bb7b8b",
+  "prompts": {},
+  "sessions": {
+    "s_175f2a944dde1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cfd7227e-12cf-4f14-80ed-818545506690",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

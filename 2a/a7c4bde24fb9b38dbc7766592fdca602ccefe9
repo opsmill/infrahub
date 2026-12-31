@@ -1,0 +1,45 @@
+backend/infrahub/core/schema_change/history_reader.py
+  s_7034631c3e793b::t_5f06ac6f4283fa 9,209-223,298-299,563-564,584,595,606,627,644,698,864-865,1086-1087
+  s_f95921530b966b::t_757903aaad85af 864-865
+  s_f95921530b966b::t_eed27b97aab939 9,209-223,298-299,563-564,584,595,606,627,644,698,1086-1087
+backend/infrahub/graphql/types/schema_change.py
+  s_7034631c3e793b::t_82d16a4a19ca38 498-499,1004-1007
+  s_f95921530b966b::t_eed27b97aab939 498-499,1004-1007
+backend/tests/component/core/schema_change/test_history_reader.py
+  s_7034631c3e793b::t_ff974114b2fe50 201-203,210-212,292-294,647,669,675
+  s_f95921530b966b::t_eed27b97aab939 201-203,210-212,292-294,647,669,675
+backend/tests/component/graphql/queries/test_schema_change.py
+  s_7034631c3e793b::t_deb318e8503434 551,556,562,571,591-592,594,679,978,1091,1105,1109,1115,1171,1204,1291,1294,1765-1778,3240-3252,3296-3298,3394,3495-3528
+  s_f95921530b966b::t_89eee59411ca79 551,556,562,571,591-592,594,679,978,1091,1105,1109,1115,1171,1204,1291,1294,1765-1778,3240-3252,3296-3298,3394,3495-3527
+  s_f95921530b966b::t_4a8ec071d9b7d7 3528
+frontend/app/src/shared/api/graphql/generated/types.ts
+  s_7034631c3e793b::t_2a4632cf5c8875 20102,20131
+  s_f95921530b966b::t_06f4ccf03c92e2 20102,20131
+schema/schema.graphql
+  s_7034631c3e793b::t_5261fd2ef822d8 11042,11067
+  s_f95921530b966b::t_06f4ccf03c92e2 11042,11067
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2aa7c4bde24fb9b38dbc7766592fdca602ccefe9",
+  "prompts": {},
+  "sessions": {
+    "s_7034631c3e793b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07b2e00d-5f92-4c98-a8d0-1a63385dd897",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_f95921530b966b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "124843bf-5dcc-4dd0-ab4c-b1b83a7d2cef",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

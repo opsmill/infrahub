@@ -1,0 +1,21 @@
+dev/specs/ifc-2167-placeholder-automations/contracts/recompute-decision.md
+  s_ae03038a2f95ca::t_c1db11db338201 3,12
+dev/specs/ifc-2167-placeholder-automations/tasks.md
+  s_ae03038a2f95ca::t_c1db11db338201 82,91
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a9d79574f2ba02a5bf416f8c9b4f7b682cd974e7",
+  "prompts": {},
+  "sessions": {
+    "s_ae03038a2f95ca": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ce836af-6f0c-4589-a498-5f73a9ad29fa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

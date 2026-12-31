@@ -1,0 +1,19 @@
+backend/tests/component/graphql/queries/test_schema_change.py
+  s_a35ddb2b8fd5df::t_bf421a1de26810 58,2966,3105-3112,3980-4022
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9eb543e3dfc1c0fbedc30aa9a01297ffd3b164dd",
+  "prompts": {},
+  "sessions": {
+    "s_a35ddb2b8fd5df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5a784494-4a8f-46e1-9dc1-bafb7594d094",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

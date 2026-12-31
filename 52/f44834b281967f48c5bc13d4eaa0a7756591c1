@@ -1,0 +1,19 @@
+backend/infrahub/graphql/static_before_merge/scenarios.py
+  s_52d51c3620e8a6::t_70b7e792b495ea 1-572
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "52f44834b281967f48c5bc13d4eaa0a7756591c1",
+  "prompts": {},
+  "sessions": {
+    "s_52d51c3620e8a6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1530a281-a02e-48eb-8674-498709893864",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

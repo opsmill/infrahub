@@ -1,0 +1,19 @@
+backend/tests/component/core/test_branch_value_reads.py
+  s_0f3723c4de5b21::t_3bf88bb35f5898 1,10,29,32-34,36,38-39,44-50,54-57,60-61,63,73,76-82,84-94,98-111,116-118,120-130,132-133,135-137,139,141-144,146-149,151-153,155-158,161-165,167-168,170-174,177-178,181-186
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f29656b047634495346ee9eb1cbbadce728cc73a",
+  "prompts": {},
+  "sessions": {
+    "s_0f3723c4de5b21": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b8b5220e-1667-4001-8682-74dfab2518e1",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

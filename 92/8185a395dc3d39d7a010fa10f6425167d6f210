@@ -1,0 +1,23 @@
+backend/infrahub/core/branch/data_deleter.py
+  s_768c87ba8b21e9::t_df8f8b5ef56be2 118-119
+dev/specs/ifc-2167-placeholder-automations/contracts/fingerprint-store.md
+  s_768c87ba8b21e9::t_df8f8b5ef56be2 16
+dev/specs/ifc-2167-placeholder-automations/tasks.md
+  s_768c87ba8b21e9::t_df8f8b5ef56be2 72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "928185a395dc3d39d7a010fa10f6425167d6f210",
+  "prompts": {},
+  "sessions": {
+    "s_768c87ba8b21e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "43b4b1f8-0665-474a-8bac-570ce4b8f6b2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

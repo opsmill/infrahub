@@ -1,0 +1,26 @@
+backend/infrahub/core/rebase/state_store.py
+  s_f95921530b966b::t_7f2e69955b33a1 119,131,209-210,214,216,227
+  s_f95921530b966b::t_373800f55f846e 39-42
+backend/tests/unit/core/rebase/test_state_store.py
+  s_f95921530b966b::t_179d266a2309b6 84
+backend/tests/helpers/branch_state.py
+  s_f95921530b966b::t_74163a40436eb2 24,36
+backend/infrahub/core/query/branch.py
+  s_f95921530b966b::t_7f2e69955b33a1 468,503,520,666,676,685,691
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2b1ae8ee51cf70f5813bc2d51302b3eb3318a35a",
+  "prompts": {},
+  "sessions": {
+    "s_f95921530b966b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "124843bf-5dcc-4dd0-ab4c-b1b83a7d2cef",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

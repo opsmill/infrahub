@@ -1,0 +1,27 @@
+backend/infrahub/core/schema_change/staging/recorder.py
+  s_175f2a944dde1b::t_019d88e1255266 59
+backend/infrahub/core/schema_change/staging/apply_planner.py
+  s_175f2a944dde1b::t_019d88e1255266 91,94
+backend/infrahub/core/schema_change/repository.py
+  s_175f2a944dde1b::t_30e00ff9962c7e 80
+  s_175f2a944dde1b::t_bd00dc8252bf11 4,48-49,57-58,60,75-79,81,331,357,1251,1254,1301
+backend/infrahub/core/schema_change/staging/applier.py
+  s_175f2a944dde1b::t_0fe0983412e564 115
+  s_175f2a944dde1b::t_019d88e1255266 118-120,124-125
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fd3f575c225051eed527915905a59aefdcb0fdfe",
+  "prompts": {},
+  "sessions": {
+    "s_175f2a944dde1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cfd7227e-12cf-4f14-80ed-818545506690",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

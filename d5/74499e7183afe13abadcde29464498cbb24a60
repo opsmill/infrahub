@@ -1,0 +1,39 @@
+backend/infrahub/core/graph/__init__.py
+  s_3faa8049e4532d::t_fb1c403d583795 1
+backend/infrahub/core/migrations/graph/m087_delete_schema_validators.py
+  s_3faa8049e4532d::t_f6766f780858e1 1-120
+backend/infrahub/core/schema/definitions/deprecated.py
+  s_3faa8049e4532d::t_4a62271806dbcf 6-9,29
+backend/tests/component/core/migrations/graph/test_087_delete_schema_validators.py
+  s_3faa8049e4532d::t_ab8153e51676fa 1-156
+backend/tests/component/core/test_node_manager_delete.py
+  s_3faa8049e4532d::t_9058d4bb5972b5 811-813,847-851
+backend/tests/component/graphql/mutations/test_proposed_change.py
+  s_3faa8049e4532d::t_c4f74eb450cf3c 153,564-566,588,691
+backend/tests/component/graphql/ordering/test_validator_checks_order.py
+  s_3faa8049e4532d::t_dcc6aad1d03160 43,87-89,117-118,120,126,128,156,255,281,292-295
+backend/tests/integration_docker/test_telemetry_usage_counts.py
+  s_3faa8049e4532d::t_9d487ebbdc7410 110
+backend/tests/unit/core/schema/fixtures/processed_internal_and_core_schema.json
+  s_3faa8049e4532d::t_f0f74c02f1bb16 9,19,29,96-99
+backend/tests/unit/telemetry/test_task_manager.py
+  s_3faa8049e4532d::t_a1b8898ef36ab2 205,214,225
+changelog/+schema-integrity-check.removed.md
+  s_3faa8049e4532d::t_d0f49f75934f68 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d574499e7183afe13abadcde29464498cbb24a60",
+  "prompts": {},
+  "sessions": {
+    "s_3faa8049e4532d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2849b-04d7-7ab3-ae84-7c5249c42e9f",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

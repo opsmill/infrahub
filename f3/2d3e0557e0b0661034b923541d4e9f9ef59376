@@ -1,0 +1,57 @@
+backend/infrahub/cli/recover.py
+  s_5835a37a87d0ae::t_25dc10d4dfc3e9 38-40,255-270,293-294,320
+backend/infrahub/core/schema_change/constants.py
+  s_5835a37a87d0ae::t_d591fa840dea7d 93-94,96,98-99,102-103,111-120,122-123
+backend/infrahub/core/schema_change/factory.py
+  s_5835a37a87d0ae::t_227f0d9dc497a4 461
+backend/infrahub/core/schema_change/queries/staged_apply.py
+  s_5835a37a87d0ae::t_9fb16beac91cdf 277-327,337,344,382-383,397,410
+backend/infrahub/core/schema_change/repository.py
+  s_5835a37a87d0ae::t_e63b01f131e7e6 4,61,96-108,126-127,495-512,546
+backend/infrahub/core/schema_change/staging/apply_recoverer.py
+  s_5835a37a87d0ae::t_3587c3281c09b5 16,18,23,29-30,39,75,127-130,145,155,192-206,214-216,244-245,271-273,287,294-311,331,338,342,373-374,384-386
+backend/infrahub/locks/cleaner.py
+  s_5835a37a87d0ae::t_ce3e625884b801 9-10,36-44
+backend/tests/component/cli/test_recover_apply.py
+  s_5835a37a87d0ae::t_dd7d535d2b6403 11,31-32,50-54,156-207
+backend/tests/component/core/schema_change/staging/helpers.py
+  s_5835a37a87d0ae::t_9de327f24ee4b1 4,10,16,33,116-151
+backend/tests/component/core/schema_change/staging/test_apply_recoverer.py
+  s_5835a37a87d0ae::t_836debe67cdf52 6,29,31,47,89,91,101-103,106,254-279,294-316,534,538,540,555,561-562,565,567,579,584-618,717,724-742,744-761,772
+backend/tests/component/core/schema_change/staging/test_queued_apply_migrations.py
+  s_5835a37a87d0ae::t_479a4a421f915c 13,23-28,32-34,37-38,114-115,176,179,184,187-196,198-202
+backend/tests/component/core/schema_change/test_repository.py
+  s_5835a37a87d0ae::t_9b19d2240536ef 36,78,1845,1850,1892-1902,2064,2083,2093,2152,2428-2551,2694
+backend/tests/unit/locks/test_cleaner.py
+  s_5835a37a87d0ae::t_1a78060ea829d1 71-86
+dev/knowledge/backend/schema-change-apply.md
+  s_5835a37a87d0ae::t_c88b3fbd04a6b1 225-234,246-257,259-267,271-274,326-330,350-361,367,371-374,383-386,398-399
+dev/knowledge/backend/schema-change-recording.md
+  s_5835a37a87d0ae::t_4e532fa3e365f4 44-47,276-280
+dev/specs/ifc-3621-stage-schema-changes/contracts/internal-interfaces.md
+  s_5835a37a87d0ae::t_a30cb3a599daa2 402,419-422,425-428,431,433-434,436-441,444-451,454-457,503,509,514-516,525-526,528,530-532,535-544,555,557,576-591,768-769
+dev/specs/ifc-3621-stage-schema-changes/quickstart.md
+  s_5835a37a87d0ae::t_fce5c2a6a48443 240-250
+dev/specs/ifc-3621-stage-schema-changes/research.md
+  s_5835a37a87d0ae::t_892e299f187184 1181-1184,1196-1201,1208-1209
+docs/docs/reference/infrahub-cli/infrahub-recover.mdx
+  s_5835a37a87d0ae::t_3dce8e4aa4ffb9 58-59
+docs/docs/schema/stage-a-schema-change.mdx
+  s_5835a37a87d0ae::t_1f664462cce7ba 444-448,458,461,465-467,474,477,483
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f32d3e0557e0b0661034b923541d4e9f9ef59376",
+  "prompts": {},
+  "sessions": {
+    "s_5835a37a87d0ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "680d47fe-c34f-41d9-b730-3185e290ec5a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

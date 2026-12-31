@@ -1,0 +1,35 @@
+backend/tests/component/core/rebase/helpers.py
+  s_7034631c3e793b::t_a50cd34768b345 6,51-52,160,248-308,317-318,333-340,349,351-352,355-357
+backend/tests/component/core/rebase/test_rebase_flow.py
+  s_7034631c3e793b::t_8a94e97c1aa01e 5,31,36,66-83,142,296,302,304,310,312-315,317
+backend/tests/component/core/rebase/test_rebase_with_steps.py
+  s_7034631c3e793b::t_d8026e8d4e58b4 1-83
+backend/tests/component/core/rebase/test_steps_of_a_rebase.py
+  s_7034631c3e793b::t_197834c4ad8825 1,5,11,14,17-18,22,29-42,47,50-52,55-56,67,69-85,92,97-98,111-227,239-242,245-262,264-292,296-299,302,304-305,309-325,328-336,338,340-342,344-350,352-353,355,357-372,374-392,394-402,405-419,421-430,432,435-441,443-449,452-565,567
+backend/tests/component/core/rebase/test_stopped_rebase_ender.py
+  s_7034631c3e793b::t_a1541b438bf088 129,132,134-138,141-144,405
+backend/tests/functional/schemas/test_load_on_branch_and_main.py
+  s_7034631c3e793b::t_aa003325e3c79f 117-118,123-126
+backend/tests/integration/schema_lifecycle/test_schema_rebase.py
+  s_7034631c3e793b::t_063ce678769d8e 15,60
+backend/tests/integration/schema_lifecycle/test_schema_validator_generic_uniqueness.py
+  s_7034631c3e793b::t_de4110a6d2c306 326-330,413-417
+backend/tests/integration/schema_lifecycle/test_schema_validator_rebase.py
+  s_7034631c3e793b::t_9ea9aac6ecbc9d 158-160,190-192
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "480d6a9ea102cd15c26848cb17e16aa18ee5f2df",
+  "prompts": {},
+  "sessions": {
+    "s_7034631c3e793b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07b2e00d-5f92-4c98-a8d0-1a63385dd897",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

@@ -1,0 +1,38 @@
+backend/infrahub/core/template_fingerprint/constants.py
+  s_768c87ba8b21e9::t_69be984a012a96 1
+backend/tests/component/core/template_fingerprint/test_repository.py
+  s_768c87ba8b21e9::t_82fe3ad49f0214 8-124,200-233
+  s_768c87ba8b21e9::t_bb6bcd6f635e9a 3,125-144,164-197
+  s_768c87ba8b21e9::t_01c71c73173902 1-2,4-7
+  s_768c87ba8b21e9::t_76774cced1073e 145-163
+  s_768c87ba8b21e9::t_ffd7bf3a49c989 198-199
+backend/infrahub/core/template_fingerprint/models.py
+  s_768c87ba8b21e9::t_9daf912394e59b 18,25,29-34
+  s_768c87ba8b21e9::t_95edc5b27ca32a 1-17,19-24,26-28
+backend/infrahub/core/query/template_fingerprint.py
+  s_768c87ba8b21e9::t_a5c4fca33ef879 1-13,15-37,39-42,44-45
+  s_768c87ba8b21e9::t_6db075e34dffc6 14,46
+  s_768c87ba8b21e9::t_9daf912394e59b 38,43,47-59,69-137
+  s_768c87ba8b21e9::t_76774cced1073e 67-68
+  s_768c87ba8b21e9::t_14ffa6909a9088 60-66
+backend/infrahub/core/template_fingerprint/repository.py
+  s_768c87ba8b21e9::t_14ffa6909a9088 30,33,40-43
+  s_768c87ba8b21e9::t_9daf912394e59b 11-17,60-78
+  s_768c87ba8b21e9::t_1a6a96d3a5d638 1-10,18-29,31-32,34-39,44-59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9bf5c912decda2bb1cf9acaa9d35ad0f4c13008a",
+  "prompts": {},
+  "sessions": {
+    "s_768c87ba8b21e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "43b4b1f8-0665-474a-8bac-570ce4b8f6b2",
+        "model": "claude-fable-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

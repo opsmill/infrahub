@@ -1,0 +1,19 @@
+backend/tests/component/checks/test_check_instance_store.py
+  s_d3791fa7e348a3::t_647e7dd32a41cd 14,220
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "197085ed65b2acf9bedb016599fa1d98a3b6a3ea",
+  "prompts": {},
+  "sessions": {
+    "s_d3791fa7e348a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3119d2fc-ef51-4c00-8fed-b3bdfc0b0d52",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

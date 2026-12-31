@@ -1,0 +1,39 @@
+backend/infrahub/core/schema_change/staging/impact_builder.py
+  s_175f2a944dde1b::t_e08832d01bba68 37
+  s_175f2a944dde1b::t_27533f2f5b256d 149-152
+backend/infrahub/graphql/types/schema_change.py
+  s_175f2a944dde1b::t_08692a8f0f5480 252-253,260
+backend/infrahub/core/schema_change/staging/migration_dependency.py
+  s_175f2a944dde1b::t_d5eda06dd9caf7 6-10,15,23,30-31,33,35-36,41-54,58,83-88,90,92-95,103,108-110,113-122,124-125,129-130,147,149-151,153,155-169
+backend/infrahub/core/migrations/schema/phases.py
+  s_175f2a944dde1b::t_cfcde797b16d33 18-21
+backend/infrahub/core/migrations/schema/scheduler.py
+  s_175f2a944dde1b::t_a9e502029fc9c0 6,15-30,59-60
+dev/knowledge/backend/schema-change-staging.md
+  s_175f2a944dde1b::t_e08832d01bba68 106-114,118-122
+backend/tests/unit/core/schema_change/staging/test_migration_dependency.py
+  s_175f2a944dde1b::t_cfcde797b16d33 183
+  s_175f2a944dde1b::t_919cc9940bb94a 30-31,46,112-161
+docs/docs/schema/stage-a-schema-change.mdx
+  s_175f2a944dde1b::t_ea818ebf6fc2f6 316,318
+frontend/app/src/shared/api/graphql/generated/types.ts
+  s_175f2a944dde1b::t_79cafb012e2032 40753,40757
+schema/schema.graphql
+  s_175f2a944dde1b::t_db4f1c36040c05 29196,29203-29205
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b75cb70c6af3d87c3b7d7f7c4119750343daeca5",
+  "prompts": {},
+  "sessions": {
+    "s_175f2a944dde1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cfd7227e-12cf-4f14-80ed-818545506690",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

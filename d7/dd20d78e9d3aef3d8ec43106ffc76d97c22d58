@@ -1,0 +1,21 @@
+backend/infrahub/core/template_fingerprint/collector.py
+  s_ae03038a2f95ca::t_ff77f735ac5a23 8,10,37-48
+backend/tests/unit/core/template_fingerprint/test_collector.py
+  s_ae03038a2f95ca::t_ff77f735ac5a23 16,135,139-140,144-145,156-157
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d7dd20d78e9d3aef3d8ec43106ffc76d97c22d58",
+  "prompts": {},
+  "sessions": {
+    "s_ae03038a2f95ca": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ce836af-6f0c-4589-a498-5f73a9ad29fa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

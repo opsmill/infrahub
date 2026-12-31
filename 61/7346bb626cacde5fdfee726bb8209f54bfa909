@@ -1,0 +1,21 @@
+dev/knowledge/backend/schema-change-recording.md
+  s_a304fc459f08c8::t_a72f73db7c6903 90-93
+dev/knowledge/backend/schema-change-staging.md
+  s_a304fc459f08c8::t_afaf810f4a9794 107-111
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "617346bb626cacde5fdfee726bb8209f54bfa909",
+  "prompts": {},
+  "sessions": {
+    "s_a304fc459f08c8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29145-9eb3-7631-b8ac-cb2fe1665267",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

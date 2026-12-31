@@ -1,0 +1,23 @@
+backend/infrahub/core/query/template_fingerprint.py
+  s_768c87ba8b21e9::t_b679d9f144c63e 138-154
+backend/infrahub/core/template_fingerprint/repository.py
+  s_768c87ba8b21e9::t_4bcca839270cc7 8,80-85
+backend/tests/component/core/template_fingerprint/test_repository.py
+  s_768c87ba8b21e9::t_b86b5307c06c7c 224-239,246
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8a98709fdf8fea91ea8e07c2f934cc40fe36522c",
+  "prompts": {},
+  "sessions": {
+    "s_768c87ba8b21e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "43b4b1f8-0665-474a-8bac-570ce4b8f6b2",
+        "model": "claude-fable-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

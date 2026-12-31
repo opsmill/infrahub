@@ -1,0 +1,28 @@
+dev/specs/ifc-2167-placeholder-automations/research.md
+  s_aa65bfdab119ca::t_eaf6fabe3aa655 1-133
+dev/specs/ifc-2167-placeholder-automations/contracts/recompute-decision.md
+  s_aa65bfdab119ca::t_865a5fd6caad04 1-67
+dev/specs/ifc-2167-placeholder-automations/quickstart.md
+  s_aa65bfdab119ca::t_78144eb2b31ef8 71
+  s_aa65bfdab119ca::t_1f5aa410c447e3 1-70,72-74
+dev/specs/ifc-2167-placeholder-automations/data-model.md
+  s_aa65bfdab119ca::t_be545f230de631 1-69
+dev/specs/ifc-2167-placeholder-automations/plan.md
+  s_aa65bfdab119ca::t_92e02b19a3602f 1-165
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "81587e6e3989c6b9ea916ca0c6d1280c77d3cc8f",
+  "prompts": {},
+  "sessions": {
+    "s_aa65bfdab119ca": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0b036341-cacc-46be-8db8-aa95f62011cf",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

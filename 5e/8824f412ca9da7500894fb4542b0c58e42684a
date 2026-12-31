@@ -1,0 +1,44 @@
+backend/tests/unit/core/rebase/helpers.py
+  s_d3791fa7e348a3::t_a032cb70c8fdcc 18,24-30,272-290
+  s_d3791fa7e348a3::t_73803bec501803 45-46,293-314,317,326,330,335,339-341
+  s_d3791fa7e348a3::t_32a8a396c0e783 291-292
+backend/infrahub/core/rebase/combined_schema.py
+  s_d3791fa7e348a3::t_b338422c60e415 17,24
+  s_d3791fa7e348a3::t_07b81a53bc6c91 44,46-48,61,72,76-77,82,106,172-214
+backend/infrahub/core/rebase/factory.py
+  s_d3791fa7e348a3::t_07b81a53bc6c91 6,16,35,197,236-241
+backend/infrahub/core/rebase/protocols.py
+  s_d3791fa7e348a3::t_b338422c60e415 6-15,32-60
+backend/tests/unit/core/rebase/test_conflict_checker.py
+  s_d3791fa7e348a3::t_32c15ddb9bf0ff 1-92,94-104,106-112
+  s_d3791fa7e348a3::t_a032cb70c8fdcc 93,105
+dev/knowledge/backend/diff-conflicts.md
+  s_d3791fa7e348a3::t_c1e85119a2accf 29-30
+backend/infrahub/core/rebase/conflict_checker.py
+  s_d3791fa7e348a3::t_4399ba177d00f1 1-111
+backend/tests/unit/core/rebase/test_orchestrator.py
+  s_d3791fa7e348a3::t_73803bec501803 43,60,72,175,179,228,339-341,344,374,396,420-421,678-679,719-720
+dev/knowledge/backend/merge-schema-checks.md
+  s_d3791fa7e348a3::t_7671068cf6d308 75-76
+backend/tests/unit/core/rebase/test_combined_schema.py
+  s_d3791fa7e348a3::t_a032cb70c8fdcc 1,3-4,6-12,14-20,23-24,26-27,29-30,33-64,68-71,105
+backend/infrahub/core/rebase/orchestrator.py
+  s_d3791fa7e348a3::t_73803bec501803 32,77
+  s_d3791fa7e348a3::t_07b81a53bc6c91 104,169-170
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5e8824f412ca9da7500894fb4542b0c58e42684a",
+  "prompts": {},
+  "sessions": {
+    "s_d3791fa7e348a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3119d2fc-ef51-4c00-8fed-b3bdfc0b0d52",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

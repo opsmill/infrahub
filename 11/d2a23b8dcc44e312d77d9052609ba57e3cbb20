@@ -1,0 +1,37 @@
+backend/infrahub/core/schema_change/application_migration_recorder.py
+  s_5835a37a87d0ae::t_0204b763a8e75b 38-40,69,72-73,75-76,82-83,89-105,107,114-122
+backend/infrahub/core/schema_change/migration_recorder.py
+  s_5835a37a87d0ae::t_61a35134c9ff25 17-18
+backend/tests/adapters/migration_recorder.py
+  s_5835a37a87d0ae::t_28f8214d5c122a 46,53-54
+backend/tests/unit/core/migrations/schema/test_runner.py
+  s_5835a37a87d0ae::t_36b028e50f3d30 314,316,318-319,330
+backend/tests/unit/core/schema_change/conftest.py
+  s_5835a37a87d0ae::t_6c41203b4f1188 12
+backend/tests/unit/core/schema_change/helpers.py
+  s_5835a37a87d0ae::t_6cc90dfd663030 989-992
+backend/tests/unit/core/schema_change/test_migration_recorder.py
+  s_5835a37a87d0ae::t_3332446232fdff 8,22,117,121,234-241,245-246,249,252
+dev/knowledge/backend/schema-change-apply.md
+  s_5835a37a87d0ae::t_56294eea59854f 232-235
+dev/knowledge/backend/schema-change-merge.md
+  s_5835a37a87d0ae::t_8b9a33fc9bfd56 250-251
+dev/knowledge/backend/schema-change-recording.md
+  s_5835a37a87d0ae::t_d008c946be4c3e 21-24,62-66,275
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "11d2a23b8dcc44e312d77d9052609ba57e3cbb20",
+  "prompts": {},
+  "sessions": {
+    "s_5835a37a87d0ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "680d47fe-c34f-41d9-b730-3185e290ec5a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

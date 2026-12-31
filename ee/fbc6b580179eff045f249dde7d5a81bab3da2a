@@ -1,0 +1,19 @@
+backend/infrahub/graphql/queries/schema_change.py
+  s_6cc574ce4b090e::t_37da3a7241e1af 75,139,181
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "eefbc6b580179eff045f249dde7d5a81bab3da2a",
+  "prompts": {},
+  "sessions": {
+    "s_6cc574ce4b090e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1e925d07-4829-424e-adf5-393dbd868728",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

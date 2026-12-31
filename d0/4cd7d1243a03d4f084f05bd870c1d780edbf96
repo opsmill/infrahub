@@ -1,0 +1,34 @@
+backend/tests/unit/core/schema/test_schema_branch.py
+  s_10bc77a7897ba4::t_edfe072dbc18ac 3-4,1135-1138,1140-1147,1149-1175,1183-1187,1192,1194-1195
+backend/infrahub/core/schema/schema_branch.py
+  s_10bc77a7897ba4::t_8f196a6436bd30 829-832,835-844,849-852
+backend/infrahub/core/migrations/schema/attribute_name_update.py
+  s_10bc77a7897ba4::t_70e7be8d04e1f9 15,114
+backend/infrahub/core/migrations/shared.py
+  s_10bc77a7897ba4::t_70e7be8d04e1f9 20,186-216,233-253,255-264
+  s_10bc77a7897ba4::t_8ecc0dba878502 265
+backend/tests/component/core/migrations/schema/test_migration_second_run.py
+  s_10bc77a7897ba4::t_bc2e59cc13cde7 36
+backend/tests/component/core/migrations/schema/test_node_kind_update_generated_kinds.py
+  s_10bc77a7897ba4::t_bc29d1c12acc90 17
+backend/tests/component/core/migrations/schema/selection_dataset.py
+  s_10bc77a7897ba4::t_bc29d1c12acc90 38
+backend/infrahub/core/migrations/schema/tasks.py
+  s_10bc77a7897ba4::t_6267cb75bd210a 10,18,136,161-162,166,185
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d04cd7d1243a03d4f084f05bd870c1d780edbf96",
+  "prompts": {},
+  "sessions": {
+    "s_10bc77a7897ba4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0f01907b-274a-47a2-8923-aa27cb1793d2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

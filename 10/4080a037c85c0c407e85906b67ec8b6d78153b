@@ -1,0 +1,23 @@
+backend/infrahub/core/template_fingerprint/seeder.py
+  s_ae03038a2f95ca::t_0ea514acab0139 11,21,23,32
+backend/infrahub/services/adapters/workflow/worker.py
+  s_ae03038a2f95ca::t_d76a0b49bfbf25 16,67
+backend/tests/component/core/template_fingerprint/test_seeder.py
+  s_ae03038a2f95ca::t_c8fb02791a5b57 12,26,36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "104080a037c85c0c407e85906b67ec8b6d78153b",
+  "prompts": {},
+  "sessions": {
+    "s_ae03038a2f95ca": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ce836af-6f0c-4589-a498-5f73a9ad29fa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

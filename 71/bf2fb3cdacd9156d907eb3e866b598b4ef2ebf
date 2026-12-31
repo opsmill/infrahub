@@ -1,0 +1,35 @@
+backend/infrahub/core/schema_change/staging/stager.py
+  s_5835a37a87d0ae::t_51c5e6807a2ac8 117
+dev/knowledge/backend/branch-status.md
+  s_5835a37a87d0ae::t_7c25acd685747f 105
+dev/knowledge/backend/schema-change-apply.md
+  s_5835a37a87d0ae::t_ac76002da207fc 16,105-109
+dev/specs/ifc-3621-stage-schema-changes/contracts/internal-interfaces.md
+  s_5835a37a87d0ae::t_fbeec48b6d89fa 674-675
+docs/docs/branches/merge.mdx
+  s_5835a37a87d0ae::t_1853d8634392fb 24-25,30,327
+docs/docs/branches/rebase.mdx
+  s_5835a37a87d0ae::t_857f648272ad91 105
+docs/docs/schema/create-and-load.mdx
+  s_5835a37a87d0ae::t_a6e415b10ff755 77
+docs/docs/schema/stage-a-schema-change.mdx
+  s_5835a37a87d0ae::t_7dec147655bafc 107,283,328-334,356,369,404,412,430,448,467,489
+docs/docs/schema/staged-schema-changes.mdx
+  s_5835a37a87d0ae::t_64f7017445f887 29-31,36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "71bf2fb3cdacd9156d907eb3e866b598b4ef2ebf",
+  "prompts": {},
+  "sessions": {
+    "s_5835a37a87d0ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "680d47fe-c34f-41d9-b730-3185e290ec5a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

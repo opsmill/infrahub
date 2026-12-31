@@ -1,0 +1,27 @@
+backend/infrahub/computed_attribute/gather.py
+  s_aea946e86abb59::t_5d698882303686 140-141,145
+backend/tests/component/computed_attribute/test_gather.py
+  s_aea946e86abb59::t_cea9a71ef2b9b5 195-198,200,218-219,223,225,227-228
+backend/tests/component/computed_attribute/test_placeholder_removal.py
+  s_aea946e86abb59::t_ab2a85ef10c942 1-115
+backend/tests/functional/computed_attributes/test_local_computation.py
+  s_aea946e86abb59::t_5eb496d501fb46 40,46,48-49,54,62,64,69,71
+changelog/+ifc-2167-jinja2.changed.md
+  s_aea946e86abb59::t_1020622f6c63e2 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c44275fbf503a41d04c32ba9e23bf498eaf4a267",
+  "prompts": {},
+  "sessions": {
+    "s_aea946e86abb59": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "34bbc20f-32dc-4bef-86d4-b0b1f6ecd8f2",
+        "model": "unknown"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

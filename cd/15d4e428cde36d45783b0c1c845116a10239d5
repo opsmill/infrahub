@@ -1,0 +1,19 @@
+.github/CODEOWNERS
+  s_fed7115a4015cf::t_84dcd8b9677c0e 5-6,8-10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "cd15d4e428cde36d45783b0c1c845116a10239d5",
+  "prompts": {},
+  "sessions": {
+    "s_fed7115a4015cf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bc95902a-0ebb-420d-8a76-16329349d5e2",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Benoit Kohler <Kohler.benoit@bearchitek.com>"
+    }
+  }
+}

@@ -1,0 +1,44 @@
+dev/knowledge/backend/branch-status.md
+  s_d3791fa7e348a3::t_a01853fbef2c8a 48-51,72-82,177-180
+backend/tests/component/core/rebase/test_state_store.py
+  s_d3791fa7e348a3::t_b2444f1eef44d2 3,24-27,57-58,70,308
+  s_d3791fa7e348a3::t_fcf502a66374b9 17,33,226-297
+  s_d3791fa7e348a3::t_7ab03c98691004 298-299
+backend/infrahub/core/query/branch.py
+  s_d3791fa7e348a3::t_8c38880086f9ce 18
+  s_d3791fa7e348a3::t_c74506fb3b9bc1 15,457-699
+  s_d3791fa7e348a3::t_c24169288695cf 700-701
+backend/infrahub/core/rebase/state_store.py
+  s_d3791fa7e348a3::t_a5097b24ab2289 35-37,182-183,206-208,213
+  s_d3791fa7e348a3::t_8c38880086f9ce 7-19,22-24,33-34,38-41,63-66,69-76,78,80-83,90-91,94-104,110-113,115,121-126,128-132,138-144,146-153,171-181,184-185,187-192,194-205,211-212,214-218
+  s_d3791fa7e348a3::t_c8eb6af53c92c8 219
+backend/tests/component/core/rebase/test_rollback_parts.py
+  s_d3791fa7e348a3::t_b2444f1eef44d2 98-99,101,106-107
+backend/infrahub/core/rebase/rollback_parts.py
+  s_d3791fa7e348a3::t_a5097b24ab2289 6,49,51-52,55,58-60
+backend/infrahub/core/rebase/orchestrator.py
+  s_d3791fa7e348a3::t_924333c21aab5c 137-140
+backend/infrahub/core/rebase/refusals.py
+  s_d3791fa7e348a3::t_a5097b24ab2289 34-41
+backend/tests/unit/core/rebase/helpers.py
+  s_d3791fa7e348a3::t_924333c21aab5c 133-138,179,206-210
+  s_d3791fa7e348a3::t_086f5fdd9f86b4 132,211-213
+backend/infrahub/core/rebase/protocols.py
+  s_d3791fa7e348a3::t_a5097b24ab2289 193-200,207-216
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "418b3bb132f7689ed8c91ebab27be66e63c881f2",
+  "prompts": {},
+  "sessions": {
+    "s_d3791fa7e348a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3119d2fc-ef51-4c00-8fed-b3bdfc0b0d52",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

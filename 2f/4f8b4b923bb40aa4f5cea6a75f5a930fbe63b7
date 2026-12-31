@@ -1,0 +1,27 @@
+dev/specs/ifc-3692-replay-migrations-on-rebase/contracts/internal-interfaces.md
+  s_0984608ab71ef0::t_c1d6e8a53e8db9 208-210,522-524,533-537,558-561
+dev/specs/ifc-3692-replay-migrations-on-rebase/data-model.md
+  s_0984608ab71ef0::t_e0132adb521b17 167-168
+dev/specs/ifc-3692-replay-migrations-on-rebase/plan.md
+  s_0984608ab71ef0::t_e268e3740eb8ae 464,610-615
+dev/specs/ifc-3692-replay-migrations-on-rebase/research.md
+  s_0984608ab71ef0::t_1979602bbba4ab 337-343,370-372,494-499
+dev/specs/ifc-3692-replay-migrations-on-rebase/tasks.md
+  s_0984608ab71ef0::t_47a1f609e761d2 21-22,58-62,114-149,621,623,628,645-646,716,718,725-726,728-729,732,734-735,741,743,777,793-798,804,834-835,841-842,854,857,861
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2f4f8b4b923bb40aa4f5cea6a75f5a930fbe63b7",
+  "prompts": {},
+  "sessions": {
+    "s_0984608ab71ef0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8eacd6d6-d992-4d0e-b2fe-aef4df37eb1e",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

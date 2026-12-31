@@ -1,0 +1,21 @@
+dev/guidelines/backend/supported-python-versions.md
+  s_dc8a0f8ba6567c::t_0c47eecf5e6826 19-20,22
+dev/guidelines/backend/typing.md
+  s_dc8a0f8ba6567c::t_0c47eecf5e6826 16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "33b63b4c78461018f985c267905456e4864be725",
+  "prompts": {},
+  "sessions": {
+    "s_dc8a0f8ba6567c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ced26ae7-489b-441f-9b9e-b4a5c286e551",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

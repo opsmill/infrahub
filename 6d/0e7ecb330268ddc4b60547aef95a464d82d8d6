@@ -1,0 +1,24 @@
+backend/tests/unit/core/schema_change/staging/test_discarder.py
+  s_175f2a944dde1b::t_3a088f44f96e40 116-120
+  s_175f2a944dde1b::t_7aa31469fd48eb 115
+backend/infrahub/core/schema_change/staging/discarder.py
+  s_175f2a944dde1b::t_9447f62cf0856c 27,37-39,41-42
+dev/knowledge/backend/schema-change-staging.md
+  s_175f2a944dde1b::t_fa278089dbed2d 239-242
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6d0e7ecb330268ddc4b60547aef95a464d82d8d6",
+  "prompts": {},
+  "sessions": {
+    "s_175f2a944dde1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cfd7227e-12cf-4f14-80ed-818545506690",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

@@ -1,0 +1,27 @@
+backend/infrahub/core/rebase/errors.py
+  s_8dbb9ffbba1b10::t_a810189d181ede 28
+backend/infrahub/core/rebase/orchestrator.py
+  s_8dbb9ffbba1b10::t_a9dae62355b0f7 20,394-396
+backend/infrahub/core/rebase/refusals.py
+  s_8dbb9ffbba1b10::t_516eb1190ec0c2 108-114
+backend/tests/component/core/rebase/test_steps_of_a_rebase.py
+  s_8dbb9ffbba1b10::t_7ba4be734b5b99 559
+backend/tests/unit/core/rebase/test_orchestrator.py
+  s_8dbb9ffbba1b10::t_e90208e49a5e42 1144-1145
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1127ee6da9e9aeeb162f9c754971028e30bdc134",
+  "prompts": {},
+  "sessions": {
+    "s_8dbb9ffbba1b10": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3caf9d3a-5caf-49b5-86bd-86acc92906d9",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

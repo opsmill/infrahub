@@ -1,0 +1,19 @@
+backend/tests/component/git/test_import_schema_staged_change.py
+  s_5835a37a87d0ae::t_554ec24ca0abfd 9,15,68,73-75,96
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e3f597733d301d41ba89654c56f2aaa41f2a9d90",
+  "prompts": {},
+  "sessions": {
+    "s_5835a37a87d0ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "680d47fe-c34f-41d9-b730-3185e290ec5a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+backend/infrahub/core/schema_change/staging/tasks.py
+  s_ecbd2b665dcbe2::t_fc5110d9221ddb 8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "146a283228b9b85c3a9a1b510c57d0cc0ef202f9",
+  "prompts": {},
+  "sessions": {
+    "s_ecbd2b665dcbe2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "98dc1ded-df58-48fe-8a21-6d114e94b3f4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

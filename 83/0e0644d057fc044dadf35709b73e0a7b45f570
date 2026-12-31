@@ -1,0 +1,21 @@
+backend/infrahub/core/schema_change/before_merge/selection_hash.py
+  s_eb18aacbe0eb78::t_9ab2b48b089032 1-75
+backend/tests/component/core/schema_change/before_merge/test_selection_hash.py
+  s_eb18aacbe0eb78::t_b799cdd71d5c3a 1-123
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "830e0644d057fc044dadf35709b73e0a7b45f570",
+  "prompts": {},
+  "sessions": {
+    "s_eb18aacbe0eb78": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28255-b885-7663-b724-42183d7e5250",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

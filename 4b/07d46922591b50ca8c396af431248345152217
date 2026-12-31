@@ -1,0 +1,33 @@
+backend/tests/component/trigger/test_placeholder_fingerprint_recorder.py
+  s_ae03038a2f95ca::t_84f6e2aaf461f4 96
+backend/tests/unit/trigger/test_placeholder_fingerprint_recorder.py
+  s_ae03038a2f95ca::t_87691f60e89117 83-86,92-95,231-243
+  s_ae03038a2f95ca::t_0f1c9577f6cdd7 244
+backend/infrahub/trigger/placeholder_fingerprint_recorder.py
+  s_ae03038a2f95ca::t_8e8094e58101c1 35
+  s_ae03038a2f95ca::t_87691f60e89117 7,27-30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4b07d46922591b50ca8c396af431248345152217",
+  "prompts": {},
+  "sessions": {
+    "s_00812db4b09761": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "43b4bb0b-3873-47e0-a0db-54642d0ade86",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    },
+    "s_ae03038a2f95ca": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ce836af-6f0c-4589-a498-5f73a9ad29fa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
