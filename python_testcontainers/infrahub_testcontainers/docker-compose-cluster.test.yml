@@ -367,6 +367,9 @@ services:
       <<: *ci-labels
 
   cadvisor:
+    deploy:
+      mode: replicated
+      replicas: ${INFRAHUB_TESTING_MONITORING_REPLICAS:-1}
     image: "${CADVISOR_DOCKER_IMAGE:-ghcr.io/google/cadvisor:v0.60.5}"
     command:
       - -disable_root_cgroup_stats=true
@@ -386,6 +389,9 @@ services:
       <<: *ci-labels
 
   scraper:
+    deploy:
+      mode: replicated
+      replicas: ${INFRAHUB_TESTING_MONITORING_REPLICAS:-1}
     image: "${SCRAPER_DOCKER_IMAGE:-victoriametrics/victoria-metrics:v1.110.0}"
     volumes:
       - vmdata:/victoria-metrics-data
