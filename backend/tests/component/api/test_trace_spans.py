@@ -105,10 +105,9 @@ async def test_stored_query_span_names_the_stored_query(
     create_test_admin: Node,
     car_person_data: dict[str, Node],
 ) -> None:
-    stored_query_id = car_person_data["q1"].id
     with client:
         with recorded_spans() as exported:
-            response = client.get(f"/api/query/{stored_query_id}", headers=admin_headers)
+            response = client.get("/api/query/query01", headers=admin_headers)
             spans = exported.get_finished_spans()
 
     assert response.status_code == 200
@@ -117,7 +116,7 @@ async def test_stored_query_span_names_the_stored_query(
         "branch": "main",
         "operation": "",
         "name": "query01",
-        "query_id": stored_query_id,
+        "query_id": car_person_data["q1"].id,
     }
 
     (graphql_span,) = [span for span in spans if span.name == "execute_graphql"]

@@ -10,7 +10,7 @@ from infrahub.core.protocols import CoreGraphQLQuery
 from infrahub.core.timestamp import Timestamp
 from infrahub.graphql.analyzer import InfrahubGraphQLQueryAnalyzer
 from infrahub.graphql.api.dependencies import build_graphql_query_permission_checker
-from infrahub.graphql.execution import cached_parse, execute_graphql_query
+from infrahub.graphql.execution import cached_parse, execute_graphql_query, stored_query_span_attributes
 from infrahub.graphql.initialization import prepare_graphql_params
 from infrahub.graphql.middleware import raise_on_mutation_for_branch_status
 from infrahub.log import get_logger
@@ -83,11 +83,7 @@ async def resolver_graphql_query(
                 root_value=None,
                 variable_values=params or {},
                 middleware=[raise_on_mutation_for_branch_status],
-                span_attributes={
-                    "branch": graphql_context.branch.name,
-                    "name": graphql_query.name.value,
-                    "query_id": graphql_query.id,
-                },
+                span_attributes=stored_query_span_attributes(query=graphql_query, branch=graphql_context.branch),
             )
             if result.data:
                 yield result.data

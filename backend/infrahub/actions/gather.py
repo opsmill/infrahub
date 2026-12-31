@@ -101,6 +101,7 @@ async def gather_trigger_action_rules(db: InfrahubDatabase) -> list[ActionTrigge
         context_value=gql_params.context,
         root_value=None,
         variable_values={},
+        span_attributes={"branch": registry.default_branch, "name": InfrahubKind.TRIGGERRULE},
     )
 
     data = response.data or {}

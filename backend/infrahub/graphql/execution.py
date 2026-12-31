@@ -21,6 +21,9 @@ if TYPE_CHECKING:
     from graphql.language import Source
     from graphql.language.ast import DocumentNode
 
+    from infrahub.core.branch import Branch
+    from infrahub.core.protocols import CoreGraphQLQuery
+
 
 @lru_cache(maxsize=1024)
 def _cached_parse(query: str) -> DocumentNode:
@@ -71,6 +74,11 @@ def cached_validate(schema: GraphQLSchema, document_ast: DocumentNode) -> list[G
     return errors
 
 
+def stored_query_span_attributes(query: CoreGraphQLQuery, branch: Branch) -> dict[str, str]:
+    """Return the span attributes that identify the run of a stored query on a branch."""
+    return {"branch": branch.name, "name": query.name.value, "query_id": query.id}
+
+
 def _operation_span_attributes(document: DocumentNode, operation_name: str | None) -> dict[str, str]:
     if operation_name is None:
         operation = get_operation_ast(document)
@@ -99,8 +107,9 @@ async def execute_graphql_query(
     """Execute a query inside an `execute_graphql` span.
 
     Args:
-        span_attributes: Attributes that identify the query, such as the name of a stored query. The `type` and
-            `operation` attributes are read from the document and replace the ones given here.
+        span_attributes: Attributes that identify the query, such as the name of a stored query. Two attributes
+            replace the ones given here: `type`, read from the document, and `operation`, which is
+            `operation_name` or, when that is None, the name of the only operation in the document.
 
     """
     with trace.get_tracer(__name__).start_as_current_span("execute_graphql") as span:
