@@ -552,6 +552,7 @@ const sidebars: SidebarsConfig = {
             { type: 'link', label: 'Python SDK ↗', href: 'https://docs.infrahub.app/python-sdk' },
             { type: 'link', label: 'Infrahubctl CLI ↗', href: 'https://docs.infrahub.app/infrahubctl' },
             { type: 'link', label: 'MCP Server ↗', href: 'https://docs.infrahub.app/mcp' },
+            { type: 'link', label: 'Infrahub Skills ↗', href: 'https://docs.infrahub.app/skills' },
           ],
         },
       ],

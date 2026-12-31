@@ -35,6 +35,30 @@ Claude Code detects the skills and loads the relevant one on its own. On the oth
 
 ## 2. Install the Infrahub Skills
 
+There are two ways to install the skills. On Claude Code, install the Infrahub plugin. Use `npx` on any other assistant, or when your team uses several assistants and commits the skill files to a repository.
+
+### Install the plugin
+
+OpsMill publishes the Infrahub plugin in the [Claude plugin directory](https://claude.com/marketplace/plugins/infrahub). Run this command in a Claude Code session:
+
+```text
+/plugin install infrahub@anthropic-plugin-directory
+```
+
+Claude Code includes this directory by default, so the command works without adding a marketplace. Claude Code shows the plugin details and asks for the installation scope:
+
+- **User scope**: the skills are available in every project you open.
+- **Project scope**: the plugin is set up for everyone who works in the repository with Claude Code.
+- **Local scope**: the skills are available to you in this repository only.
+
+Confirm from your shell that `infrahub@anthropic-plugin-directory` is listed as enabled:
+
+```bash
+claude plugin list
+```
+
+### Install with `npx`
+
 The installer copies the skills into your project by default, so run it from the repository where your Infrahub schema, object files, and Python components are kept. It detects your assistant and places the skills in the directory it reads from — `.claude/skills/` for Claude Code, `.agents/skills/` for most other supported assistants:
 
 ```bash
@@ -47,9 +71,9 @@ Confirm where it landed, and that `infrahub-common` is among them:
 npx skills list
 ```
 
-If you cannot run `npx`, or want Claude Code's plugin marketplace for a global install, see [other installation methods](https://docs.infrahub.app/skills/installation-setup#installation).
-
 Keep the `infrahub-common` skill directory, wherever your installer placed it. It holds the shared reference material the other skills depend on.
+
+If you cannot run `npx`, [copy the skills manually](https://docs.infrahub.app/skills/installation-setup#installation).
 
 ## 3. Connect the MCP server
 
@@ -84,7 +108,7 @@ List the node kinds in my Infrahub instance, then add a boolean attribute
 called `monitored` to the device kind and validate the schema before loading it.
 ```
 
-Reading the kinds back requires the MCP connection. Producing a valid schema file for the change, and validating it with `infrahubctl schema check`, requires the skills. If your assistant names your actual kinds but produces a schema file that fails validation, the MCP server is connected and the skills are not installed in this project.
+Reading the kinds back requires the MCP connection. Producing a valid schema file for the change, and validating it with `infrahubctl schema check`, requires the skills. If your assistant names your actual kinds but produces a schema file that fails validation, the MCP server is connected and your assistant does not have the skills. Repeat the check in step 2 for the installation method you used.
 
 If your assistant reports no kinds, check `INFRAHUB_ADDRESS` and `INFRAHUB_API_TOKEN`, and that your instance is reachable from where the server runs.
 
