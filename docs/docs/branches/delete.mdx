@@ -35,6 +35,8 @@ Once deleted, a branch no longer exists and cannot be interacted with.
 
 If the branch was linked to a Git repository, the deletion is propagated to Git. If the remote deletion fails, a log entry is available under the repository view in Infrahub.
 
+The tasks of the branch that finished before its deletion stay in the [task list](../deploy-manage/run-observe/tasks.mdx) until the [task history retention](../deploy-manage/run-observe/tasks.mdx#task-history-retention) deletes them. To view them, remove the **Branch** filter. A branch that you create later with the same name does not list them.
+
 Deleting a branch can also release branch-agnostic values that the branch was the last to read — including [resource pool](../resource-manager/overview.mdx) allocations, which return to the pool. See [Branch-agnostic data](./branch-agnostic-data.mdx).
 
 ## Related
