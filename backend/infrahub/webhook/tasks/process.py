@@ -10,7 +10,7 @@ import ujson
 from infrahub_sdk import InfrahubClient  # noqa: TC002  needed for prefect flow
 from infrahub_sdk.protocols import CoreTransformPython, CoreWebhook
 from opentelemetry import trace
-from prefect import flow, task
+from prefect import flow, tags, task
 from prefect.cache_policies import NONE
 from prefect.client.orchestration import get_client as get_prefect_client
 from prefect.logging import get_run_logger
@@ -18,11 +18,13 @@ from prefect.runtime import flow_run
 from prefect.states import Cancelled, Failed
 
 from infrahub.core.constants import InfrahubKind
+from infrahub.events import BranchDeletedEvent
 from infrahub.events.models import EventContext as InfrahubEventContext
 from infrahub.message_bus.types import KVTTL
 from infrahub.task_manager.flow_run.constants import WEBHOOK_HTTP_ARTIFACT_KEY, WEBHOOK_HTTP_ARTIFACT_TYPE
 from infrahub.task_manager.flow_run.prefect_client import PrefectClientAdapter
 from infrahub.workers.dependencies import get_cache, get_client, get_http
+from infrahub.workflows.constants import WorkflowTag
 from infrahub.workflows.utils import add_tags
 
 from ..capture import CapturedHttp, build_http_capture
@@ -191,7 +193,9 @@ async def webhook_send(
     if await _cancellation_requested():
         log.info("Delivery cancellation was requested; ending the run without sending.")
         return Cancelled(message="The delivery was cancelled.")
-    await add_tags(nodes=[webhook_id], branches=[branch_name] if branch_name else None)
+    # A run created with the tag of a deleted branch must not be listed under a branch re-created with the same name.
+    branch_is_deleted = WorkflowTag.DELETED_BRANCH.render(identifier=branch_name) in flow_run.tags
+    await add_tags(nodes=[webhook_id], branches=[branch_name] if branch_name and not branch_is_deleted else None)
     # flow_run.run_count is the 1-based attempt number within a flow run; it is None outside one, where
     # there is no retry sequence to report.
     attempt = flow_run.run_count
@@ -337,14 +341,20 @@ async def webhook_process(
     )
     event_data = event_payload.get("data", {})
     payload = await webhook.compute_payload(data=event_data, context=webhook_context, client=client)
-    state = await webhook_send(
-        webhook_id=webhook_id,
-        webhook_kind=webhook_kind,
-        webhook_name=webhook_name,
-        payload=payload,
-        branch_name=branch_name,
-        return_state=True,
+    delivery_tags = (
+        [WorkflowTag.DELETED_BRANCH.render(identifier=branch_name)]
+        if branch_name and event_type == BranchDeletedEvent.event_name
+        else []
     )
+    with tags(*delivery_tags):
+        state = await webhook_send(
+            webhook_id=webhook_id,
+            webhook_kind=webhook_kind,
+            webhook_name=webhook_name,
+            payload=payload,
+            branch_name=branch_name,
+            return_state=True,
+        )
     if state.is_completed():
         return None
 
