@@ -156,12 +156,12 @@ class TestErrorCatalogue(TestInfrahubApp):
         caplog: pytest.LogCaptureFixture,
     ) -> None:
         # A graphql-core validation error (unknown field) has no original_error — the formatter
-        # should still emit UNDEFINED_ERROR with a 500 fallback.
+        # should still emit UNDEFINED_ERROR, with a status that marks a mistake in the request.
         query = "query { ThisFieldDoesNotExist { id } }"
         caplog.set_level("INFO", logger="infrahub")
         body = await _post_graphql(client=test_client, query=query, headers=_admin_headers(api_admin_token))
         assert body["errors"], "expected at least one error"
         error = body["errors"][0]
         assert error["extensions"]["code"] == "UNDEFINED_ERROR"
-        assert error["extensions"]["http_status"] == 500
+        assert error["extensions"]["http_status"] == 422
         assert error["extensions"]["data"] == {}
