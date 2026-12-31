@@ -127,9 +127,11 @@ from the database does not keep the order in which they were loaded. Nodes and g
 ## A generated relationship is written when processing gives it other values
 
 A schema owner can write a relationship with the kind, name and identifier of a generated one, for example
-`parent` with `optional: true` and a label of their own. A load keeps those values: processing adds `parent`,
-`children`, `member_of_groups` and `subscriber_of_groups` only when the element has no relationship with that
-name, and otherwise changes only the peer of `parent`. On `profiles` and `object_template`, processing sets
+`parent` with `optional: true` and a label of their own. A load keeps those values while the parent kind stays
+the same: processing adds `parent`, `children`, `member_of_groups` and `subscriber_of_groups` only when the
+element has no relationship with that name. It changes the peer of an existing `parent` or `children` when the
+node names another kind on that side, and calculates `optional` and `min_count` of `parent` again when that peer
+changes or when the node inherits `parent` from its generic. On `profiles` and `object_template`, processing sets
 the fields it generates and keeps the others. The stored schema does not record who wrote the relationship,
 so the exporter compares instead:
 

@@ -62,6 +62,37 @@ nodes:
 
 When `parent` or `children` is not set, any node inheriting from the main `Generic` is allowed on that side. An empty string allows no node: in the example, a `Region` has no parent and a `City` has no children.
 
+### When a parent is mandatory
+
+In the example above, every `City` must have a `Country` as its parent. Infrahub refuses to create a `City` without a `Country`, and refuses to delete a `Country` that still has a `City`.
+
+`parent` stays optional on a node kind that can be at the top of the tree, because the first level has no parent. This is the case when:
+
+- You do not set `parent` on the node kind, or you set it to an empty string.
+- You set `parent` to the node kind itself, for example so that a `Region` can contain other regions.
+- You set `parent` to a `Generic` that the node kind inherits from.
+
+With any other kind, `parent` is mandatory. This includes a `Generic` that the node kind does not inherit from.
+
+You can use a mandatory `parent` in a [uniqueness constraint](./nodes-and-attributes#uniqueness-constraints). With the constraint below, the name of a `City` is unique in its `Country`, so Spain and Venezuela can both have a `City` named `Valencia`:
+
+```yaml {7-8} showLineNumbers
+nodes:
+  - name: City
+    namespace: Location
+    inherit_from: ["LocationGeneric"]
+    parent: "LocationCountry"
+    children: ""
+    uniqueness_constraints:
+      - ["name__value", "parent"]
+```
+
+If `parent` is optional, Infrahub refuses this constraint with the error `cannot use parent relationship, relationship must be mandatory`. The same applies when you use `parent` in a [human-friendly identifier](./nodes-and-attributes#human-friendly-identifier-hfid).
+
+If you define the `parent` relationship yourself on a node kind, Infrahub keeps the `optional` value you set, as long as the `peer` of the relationship is the kind set in `parent`.
+
+These rules apply to the `parent` relationship of a hierarchy. A relationship of kind [`Parent`](./relationships#relationship-kinds) is a different relationship, and it must always be mandatory.
+
 ## Change the hierarchy of an existing schema
 
 You can add a hierarchy to node kinds that already have objects, for example by setting `hierarchical: true` on a `Generic` they already inherit from. Infrahub checks the change against the stored objects and refuses it when:
@@ -118,4 +149,5 @@ query {
 ## Related concepts
 
 - [Generics & inheritance](./generics-and-inheritance) — How generics and `inherit_from` work
+- [Nodes & attributes](./nodes-and-attributes) — Uniqueness constraints and human-friendly identifiers
 - [Groups](../groups/overview) — Groups use hierarchy to enable nested member queries
