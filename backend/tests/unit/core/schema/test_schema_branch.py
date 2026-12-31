@@ -436,3 +436,33 @@ def test_malformed_hfid_is_not_propagated_to_constraints(car_person_schema_root:
         match=r"^TestCar\.human_friendly_id: name__value__color__value has too many segments on schema TestCar$",
     ):
         schema_branch.validate_human_friendly_id()
+
+
+def _generic_with_attribute_kind(kind: str) -> SchemaRoot:
+    return SchemaRoot(
+        generics=[
+            {
+                "name": "Adapter",
+                "namespace": "Test",
+                "attributes": [{"name": "name", "kind": "Text"}, {"name": "choice", "kind": kind, "optional": True}],
+            }
+        ],
+        nodes=[{"name": "Widget", "namespace": "Test", "inherit_from": ["TestAdapter"]}],
+    )
+
+
+def test_process_inheritance_accepts_kind_change_of_generic_attribute_already_inherited() -> None:
+    """The kind change on a generic's attribute applies to the nodes that inherited it in an earlier load."""
+    first = SchemaBranch(cache={}, name="test")
+    first.load_schema(schema=_generic_with_attribute_kind("Text"))
+    first.process_inheritance()
+    stored_widget = first.get_node(name="TestWidget", duplicate=True)
+    assert stored_widget.get_attribute(name="choice").inherited
+    assert stored_widget.get_attribute(name="choice").kind == "Text"
+
+    updated = SchemaBranch(cache={}, name="test")
+    updated.load_schema(schema=_generic_with_attribute_kind("Number"))
+    updated.set(name=stored_widget.kind, schema=stored_widget)
+    updated.process_inheritance()
+
+    assert updated.get_node(name="TestWidget").get_attribute(name="choice").kind == "Number"

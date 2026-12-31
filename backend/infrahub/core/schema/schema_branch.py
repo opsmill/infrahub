@@ -2043,6 +2043,7 @@ class SchemaBranch:
                 )
 
             generic_with_hierarchical_support = []
+            previous_generics: list[GenericSchema] = []
             for generic_kind in node.inherit_from:
                 if generic_kind not in self.generics.keys():
                     # TODO add a proper exception for all schema related issue
@@ -2053,7 +2054,8 @@ class SchemaBranch:
                     generic_with_hierarchical_support.append(generic_kind)
 
                 # Perform checks to validate that the node is not breaking inheritance rules
-                node.validate_inheritance(interface=generic_kind_schema)
+                node.validate_inheritance(interface=generic_kind_schema, previous_interfaces=previous_generics)
+                previous_generics.append(generic_kind_schema)
 
                 # Store the list of node referencing a specific generics
                 if node.namespace != "Internal":
