@@ -1,10 +1,13 @@
 import gc
 import weakref
+from dataclasses import dataclass
 from typing import Any
 
+import pytest
 from graphql import ExecutionContext, GraphQLError, GraphQLResolveInfo, build_schema
 
-from infrahub.graphql.execution import execute_graphql_query
+from infrahub.graphql.execution import QueryIdentity, execute_graphql_query
+from tests.helpers.trace import recorded_spans
 
 SCHEMA = build_schema(
     """
@@ -125,3 +128,72 @@ async def test_truncated_escape_sequence_returns_syntax_error() -> None:
     assert [error.message for error in result.errors or []] == [
         "Syntax Error: Invalid character escape sequence: '\\'."
     ]
+
+
+@dataclass
+class ExecutionSpanTestCase:
+    name: str
+    source: str
+    requested_operation: str | None
+    expected_type: str
+    expected_operation: str
+
+
+EXECUTION_SPAN_TEST_CASES: list[ExecutionSpanTestCase] = [
+    ExecutionSpanTestCase(
+        name="only_operation_of_the_document",
+        source="query Greet { greeting }",
+        requested_operation=None,
+        expected_type="query",
+        expected_operation="Greet",
+    ),
+    ExecutionSpanTestCase(
+        name="named_mutation",
+        source="mutation Rename { rename(value: 1) }",
+        requested_operation=None,
+        expected_type="mutation",
+        expected_operation="Rename",
+    ),
+    ExecutionSpanTestCase(
+        name="requested_operation_of_several",
+        source="query Greet { greeting } query GreetAgain { greeting }",
+        requested_operation="GreetAgain",
+        expected_type="query",
+        expected_operation="GreetAgain",
+    ),
+    ExecutionSpanTestCase(
+        name="several_operations_and_none_requested",
+        source="query Greet { greeting } query GreetAgain { greeting }",
+        requested_operation=None,
+        expected_type="query",
+        expected_operation="",
+    ),
+    ExecutionSpanTestCase(
+        name="anonymous_operation",
+        source="{ greeting }",
+        requested_operation=None,
+        expected_type="query",
+        expected_operation="",
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in EXECUTION_SPAN_TEST_CASES])
+async def test_execution_span_names_the_operation(test_case: ExecutionSpanTestCase) -> None:
+    with recorded_spans() as exporter:
+        await execute_graphql_query(
+            schema=SCHEMA,
+            source=test_case.source,
+            operation_name=test_case.requested_operation,
+            query_identity=QueryIdentity(name="stored-query", branch="main", query_id="stored-query-id"),
+        )
+        (span,) = exporter.get_finished_spans()
+
+    assert span.name == "execute_graphql"
+    assert dict(span.attributes or {}) == {
+        "name": "stored-query",
+        "branch": "main",
+        "query_id": "stored-query-id",
+        "type": test_case.expected_type,
+        "operation": test_case.expected_operation,
+    }

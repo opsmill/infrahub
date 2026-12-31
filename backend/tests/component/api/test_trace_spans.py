@@ -7,6 +7,8 @@ from opentelemetry.trace import SpanKind
 from tests.helpers.trace import recorded_spans
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from fastapi.testclient import TestClient
     from opentelemetry.sdk.trace import ReadableSpan
 
@@ -65,3 +67,64 @@ async def test_database_query_spans_descend_from_the_request_span(
     for query_span in query_spans:
         assert query_span.context.trace_id == server_span.context.trace_id
         assert server_span.context.span_id in _ancestor_span_ids(query_span, spans_by_id)
+
+
+def _graphql_span_attributes(spans: Sequence[ReadableSpan]) -> dict[str, object]:
+    (graphql_span,) = [span for span in spans if span.name == "execute_graphql"]
+    return dict(graphql_span.attributes or {})
+
+
+async def test_graphql_request_span_names_the_operation_of_the_document(
+    client: TestClient,
+    admin_headers: dict[str, str],
+    default_branch: Branch,
+    create_test_admin: Node,
+    car_person_data: dict[str, Node],
+) -> None:
+    with client:
+        with recorded_spans() as exported:
+            response = client.post(
+                "/graphql", json={"query": "query CountPeople { TestPerson { count } }"}, headers=admin_headers
+            )
+            spans = exported.get_finished_spans()
+
+    assert response.json() == {"data": {"TestPerson": {"count": 2}}}
+    assert _graphql_span_attributes(spans) == {
+        "type": "query",
+        "branch": "main",
+        "operation": "CountPeople",
+        "name": "TestPerson",
+        "query_id": "",
+    }
+
+
+async def test_stored_query_span_names_the_stored_query(
+    client: TestClient,
+    admin_headers: dict[str, str],
+    default_branch: Branch,
+    create_test_admin: Node,
+    car_person_data: dict[str, Node],
+) -> None:
+    with client:
+        with recorded_spans() as exported:
+            response = client.get("/api/query/query01", headers=admin_headers)
+            spans = exported.get_finished_spans()
+
+    assert response.status_code == 200
+    assert _graphql_span_attributes(spans) == {
+        "type": "query",
+        "branch": "main",
+        "operation": "",
+        "name": "query01",
+        "query_id": car_person_data["q1"].id,
+    }
+
+    (graphql_span,) = [span for span in spans if span.name == "execute_graphql"]
+    (server_span,) = [span for span in spans if span.kind is SpanKind.SERVER]
+    spans_by_id = {span.context.span_id: span for span in spans}
+    assert server_span.context.span_id in _ancestor_span_ids(graphql_span, spans_by_id)
+    assert any(
+        graphql_span.context.span_id in _ancestor_span_ids(span, spans_by_id)
+        for span in spans
+        if span.name == "execute_db_query_with_metadata"
+    )

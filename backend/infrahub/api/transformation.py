@@ -19,7 +19,7 @@ from infrahub.core.protocols import (
 )
 from infrahub.database import InfrahubDatabase  # noqa: TC001
 from infrahub.exceptions import TransformError
-from infrahub.graphql.execution import execute_graphql_query
+from infrahub.graphql.execution import QueryIdentity, execute_graphql_query
 from infrahub.graphql.initialization import prepare_graphql_params
 from infrahub.graphql.utils import extract_data
 from infrahub.transformations.models import TransformJinjaTemplateData, TransformPythonData
@@ -74,6 +74,7 @@ async def transform_python(
             context_value=gql_params.context,
             root_value=None,
             variable_values=params,
+            query_identity=QueryIdentity.from_stored_query(query=query, branch=branch_params.branch),
         )
 
     data = extract_data(query_name=query.name.value, result=result)
@@ -142,6 +143,7 @@ async def transform_jinja2(
             context_value=gql_params.context,
             root_value=None,
             variable_values=params,
+            query_identity=QueryIdentity.from_stored_query(query=query, branch=branch_params.branch),
         )
 
     data = extract_data(query_name=query.name.value, result=result)

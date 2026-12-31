@@ -13,7 +13,7 @@ from infrahub.core.protocols import CoreGraphQLQuery
 from infrahub.database import InfrahubDatabase  # noqa: TC001
 from infrahub.graphql.analyzer import InfrahubGraphQLQueryAnalyzer
 from infrahub.graphql.api.dependencies import get_graphql_query_permission_checker
-from infrahub.graphql.execution import cached_parse, execute_graphql_query
+from infrahub.graphql.execution import QueryIdentity, cached_parse, execute_graphql_query
 from infrahub.graphql.initialization import prepare_graphql_params
 from infrahub.graphql.metrics import (
     GRAPHQL_DURATION_METRICS,
@@ -101,6 +101,7 @@ async def execute_query(
             root_value=None,
             variable_values=params,
             middleware=branch_status_middleware(analyzed_query.document),
+            query_identity=QueryIdentity.from_stored_query(query=gql_query, branch=branch_params.branch),
         )
 
     data = extract_data(query_name=gql_query.name.value, result=result)
