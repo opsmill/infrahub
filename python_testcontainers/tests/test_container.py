@@ -5,6 +5,7 @@ import subprocess  # noqa: S404
 from typing import TYPE_CHECKING
 
 import pytest
+import yaml
 from testcontainers.core.config import testcontainers_config
 from testcontainers.core.exceptions import ContainerIsNotRunning
 
@@ -105,3 +106,13 @@ def test_services_port_reports_a_monitoring_service_that_should_run_but_does_not
 
     with pytest.raises(ContainerIsNotRunning, match=r"^scraper is not running in the compose context$"):
         compose.get_services_port()
+
+
+@pytest.mark.parametrize("deployment_type", [None, "cluster"])
+def test_one_variable_turns_off_both_monitoring_services(tmp_path: Path, deployment_type: str | None) -> None:
+    InfrahubDockerCompose.init(directory=tmp_path, version="local", deployment_type=deployment_type)
+
+    services = yaml.safe_load((tmp_path / "docker-compose.yml").read_text(encoding="utf-8"))["services"]
+
+    assert services["scraper"]["deploy"]["replicas"] == "${INFRAHUB_TESTING_MONITORING_REPLICAS:-1}"
+    assert services["cadvisor"]["deploy"]["replicas"] == "${INFRAHUB_TESTING_MONITORING_REPLICAS:-1}"
