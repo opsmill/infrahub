@@ -20,16 +20,16 @@ Relationships follow the same `order_weight` rules as attributes. This includes:
 ## Prerequisites
 
 - An existing Infrahub schema loaded into your instance
-- Access to the schema explorer under Object Management > Schemas
+- Access to the Schema Viewer under **Schema > Schema Viewer**
 - Understanding of [schema basics](../topics/schema.mdx)
 
 ## Step 1: Check current field ordering
 
 Before making changes, examine how your fields are currently ordered.
 
-### View in the schema explorer
+### View in the Schema Viewer
 
-1. Navigate to your Infrahub instance's schema explorer: Object Management > Schemas
+1. Open **Schema > Schema Viewer**
 2. Make sure the **List** view is selected using the toggle at the top-right of the page (the alternative **Graph** view shows relationships between models but does not display individual field weights)
 3. Find your node type in the list
 4. Click on the node to see its attributes and relationships
@@ -223,9 +223,9 @@ infrahubctl schema load /path/to/schema.yml --branch my-feature-branch
 2. View both the list view and detailed view of objects
 3. Confirm fields appear in your desired order
 
-### Verify in schema explorer
+### Verify in the Schema Viewer
 
-1. Return to the schema explorer
+1. Return to **Schema > Schema Viewer**
 2. Check that your `order_weight` values were applied correctly
 3. Ensure no conflicts or unexpected ordering occurred
 
@@ -430,7 +430,7 @@ relationships:
 **Check for conflicting weights:**
 
 ```shell
-# Use schema explorer to find all current weights
+# Use the Schema Viewer to find all current weights
 # Look for duplicate or unexpected values
 ```
 
