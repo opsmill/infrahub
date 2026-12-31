@@ -5,6 +5,9 @@ compatibility: Requires spec-kit project structure with .specify/ directory
 metadata:
   author: opsmill
   source: opsmill:commands/extract.md
+  version: 1.5.3
+user-invocable: true
+disable-model-invocation: false
 ---
 
 ## User Input
@@ -105,11 +108,11 @@ For each finding, map it to a specific existing knowledge file and section. If n
 Scan `research.md` for implementation patterns that establish **repeatable, prescriptive conventions** for future code:
 
 - New parameter patterns → `dev/guidelines/backend/python.md` or `dev/guidelines/cyclopts.md`
-- New error handling conventions → `dev/guidelines/backend/exceptions.md`
+- New error handling conventions → `dev/guidelines/backend/exceptions.md` when it exists, otherwise `dev/guidelines/backend/python.md`
 - New API design conventions → `dev/guidelines/backend/graphql.md` (create if needed)
 - New testing patterns → relevant guidelines file
 
-These targets are routing examples, not a fixed map — content moves as files split, so confirm the section still lives in the named file before writing to it.
+Read the target file before you choose it: when it sends a topic to another guideline file, put the convention in that file.
 
 Only extract patterns that are **prescriptive** (should be followed in future code). Do NOT extract patterns that are merely **descriptive** of how this specific feature works — those belong in knowledge.
 
@@ -148,7 +151,7 @@ Use this format:
 
 | # | Target File | Section | Change | Summary |
 |---|-------------|---------|--------|---------|
-| 4 | dev/guidelines/backend/exceptions.md | Error Handling | UPDATE | <what changes> |
+| 4 | dev/guidelines/backend/python.md | Error Handling | UPDATE | <what changes> |
 
 #### Skipped (with reasons)
 
