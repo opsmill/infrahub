@@ -72,8 +72,12 @@ Infrahub rejects the load while objects still use the removed value, and when re
 choice would leave the attribute with no choices.
 
 On an attribute that a node inherits from a generic, set `state: absent` on the choice in the
-generic. Changes to an inherited attribute in the node section of a schema file have no effect,
-because the node takes the attribute from the generic.
+generic. This removes the choice from every node that inherits the attribute. If you define the
+attribute on the node instead, the node
+[overrides the inherited attribute](../../schema/generics-and-inheritance#override): the change
+applies to that node only, and later changes to the attribute on the generic do not apply to
+that node. Infrahub rejects the load when the generic sets `allow_override: none` on the
+attribute.
 
 `infrahubctl schema load` and `infrahubctl schema check` print these warnings after loading;
 `infrahubctl validate schema` prints them without contacting a server.
