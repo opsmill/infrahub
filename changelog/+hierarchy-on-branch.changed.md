@@ -1,0 +1,1 @@
+Reduced the time to read and count the `ancestors` and `descendants` of an object on a branch other than the default branch, for example the number of descendants that the IPAM tree shows for each prefix. On the default branch, counting them is faster too when the kind is sorted by an `order_by`, such as IP prefixes and groups.

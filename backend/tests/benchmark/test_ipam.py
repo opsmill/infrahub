@@ -9,8 +9,9 @@ import pytest
 
 from infrahub.core import registry
 from infrahub.core.branch import Branch
-from infrahub.core.constants import BranchSupportType, InfrahubKind
-from infrahub.core.initialization import create_ipam_namespace
+from infrahub.core.constants import BranchSupportType, InfrahubKind, RelationshipHierarchyDirection
+from infrahub.core.initialization import create_branch, create_ipam_namespace
+from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
 from infrahub.core.node.resource_manager.ip_address_pool import CoreIPAddressPool
 from infrahub.core.schema import SchemaRoot
@@ -18,6 +19,7 @@ from infrahub.database import InfrahubDatabase
 from tests.benchmark.conftest import NBR_WARMUP, reset_database
 
 SUBNET_COUNT = 100
+DELETED_SUBNET_COUNT = 10
 ADDRESS_COUNT = 100
 PAGE_SIZE = 20
 ROOT_PREFIX = "10.0.0.0/8"
@@ -30,6 +32,8 @@ class IpamData:
     branch: Branch
     namespace_id: str
     pool: CoreIPAddressPool
+    root_id: str
+    subnet_ids: list[str]
 
 
 @pytest.fixture(scope="module")
@@ -100,7 +104,23 @@ async def ipam(db: InfrahubDatabase) -> IpamData:
     )
     await pool.save(db=db)
 
-    return IpamData(branch=branch, namespace_id=namespace.id, pool=pool)
+    return IpamData(
+        branch=branch,
+        namespace_id=namespace.id,
+        pool=pool,
+        root_id=root.id,
+        subnet_ids=[prefix.id for prefix in parents.values()],
+    )
+
+
+@pytest.fixture(scope="module")
+async def branch_with_deleted_subnets(db: InfrahubDatabase, ipam: IpamData) -> Branch:
+    """A branch that deletes the last `DELETED_SUBNET_COUNT` subnets of the /8."""
+    branch = await create_branch(db=db, branch_name="deleted-subnets")
+    for subnet_id in ipam.subnet_ids[-DELETED_SUBNET_COUNT:]:
+        subnet = await NodeManager.get_one(db=db, id=subnet_id, branch=branch, raise_on_error=True)
+        await subnet.delete(db=db)
+    return branch
 
 
 @pytest.fixture
@@ -151,3 +171,26 @@ def test_next_available_address(
         exec_async(ipam.pool.get_next, **kwargs)
 
     aio_benchmark(ipam.pool.get_next, **kwargs)
+
+
+def test_count_of_descendants_on_a_branch(
+    exec_async: Callable[..., Any],
+    aio_benchmark: Callable[..., Any],
+    db: InfrahubDatabase,
+    ipam: IpamData,
+    branch_with_deleted_subnets: Branch,
+) -> None:
+    """Count the prefixes below the /8 on a branch that deleted some of them."""
+    kwargs = {
+        "db": db,
+        "id": ipam.root_id,
+        "direction": RelationshipHierarchyDirection.DESCENDANTS,
+        "node_schema": registry.schema.get_node_schema(name="IpamIPPrefix", branch=branch_with_deleted_subnets),
+        "filters": {},
+        "branch": branch_with_deleted_subnets,
+    }
+    assert exec_async(NodeManager.count_hierarchy, **kwargs) == SUBNET_COUNT + 1 - DELETED_SUBNET_COUNT
+    for _ in range(NBR_WARMUP):
+        exec_async(NodeManager.count_hierarchy, **kwargs)
+
+    aio_benchmark(NodeManager.count_hierarchy, **kwargs)
