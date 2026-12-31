@@ -72,18 +72,23 @@ Check how long Infrahub keeps task runs and activities, how operators clean up a
 
 ### 4. Check the maintenance tool and run native cleanup
 
-**What this verifies**: The standalone tool honors the requested retention on 1.12. On 1.13, it directs the operator to Infrahub without deleting anything.
+**What this verifies**: The standalone tool honors the requested retention on 1.12. On 1.13, it directs the operator to Infrahub without deleting anything. The native command asks before shortening retention for one cleanup.
 
 **Steps**:
 
-- [ ] Use separate disposable 1.12 and 1.13 Compose copies with finished runs aged 5, 10 and 20 days. On 1.13, verify 12-day task retention and run this check between hourly cleanups.
+- [ ] Use separate disposable 1.12 and 1.13 Compose copies with finished runs aged 5, 10 and 20 days. On 1.13, verify 12-day task retention and check that `infrahub tasks flush flow-runs --help` lists `--days-to-keep` and `--rewrite`. Run between hourly cleanups with no cleanup already in progress.
 - [ ] On 1.12, run `infrahub-taskmanager flush flow-runs 7 100`. Check that it uses 7 days and batches of 100. Only the 5-day-old example should remain.
 - [ ] On 1.13, run `infrahub-taskmanager flush flow-runs 7 100` and then `infrahub-taskmanager flush flow-runs`. Both calls should warn, name `INFRAHUB_TASK_MANAGER_RETENTION_TASK_HISTORY`, point to `infrahub tasks flush flow-runs` and exit successfully. Verify all three runs remain and neither call reports a completed cleanup.
 - [ ] On the same 1.13 copy, run `docker compose exec infrahub-server infrahub tasks flush flow-runs`. Check the totals and repeat. Only the 20-day-old example should disappear.
-- [ ] Repeat the 1.13 warning and cleanup checks on a split Kubernetes deployment. For native cleanup, run `kubectl exec <server-pod> -- infrahub tasks flush flow-runs` with the server pod name.
+- [ ] On a fresh 1.13 copy, run `docker compose exec infrahub-server infrahub tasks flush flow-runs --days-to-keep 7`. Check that the prompt shows the configured 12 days and the requested 7 days. Answer `n`. All three runs, their logs and artifacts must remain.
+- [ ] Repeat the command and answer `y`. Only the 10- and 20-day-old finished runs and their logs and artifacts should disappear. The 5-day-old run, the unfinished run and the activities must remain.
+- [ ] Without restarting, run `infrahub tasks flush flow-runs` in the same server container. Check that the reported UTC cutoff is 12 days ago and no more runs disappear.
+- [ ] On another fresh 1.13 copy, run `docker compose exec infrahub-server infrahub tasks flush flow-runs --days-to-keep 30`. Expect no prompt, a cutoff 30 days ago and all three runs intact.
+- [ ] On that same copy, immediately repeat without `--days-to-keep 30`. Check that the cutoff returns to 12 days ago. Only the 20-day-old run should disappear.
+- [ ] Repeat the 1.13 warning and cleanup checks on a split Kubernetes deployment. For native cleanup, run `kubectl exec <server-pod> -- infrahub tasks flush flow-runs` with the server pod name. Use `kubectl exec -it` for the confirmation prompt.
 - [ ] During a maintenance window with room for a copy of the largest table and its indexes, run `docker compose exec infrahub-server infrahub tasks flush flow-runs --rewrite` on 1.13. Record space reclaimed, skipped tables and any failures.
 
-**Expected result**: On 1.13, only the native command starts manual cleanup. Recent and unfinished runs survive. Repeated cleanup is safe. Only the native command offers `--rewrite` to reclaim disk space.
+**Expected result**: On 1.13, only the native command starts manual cleanup. Declining leaves all data intact. An override applies once. The next cleanup uses the configured 12 days. Recent and unfinished runs survive. Repeated cleanup is safe. Only the native command offers `--rewrite` to reclaim disk space.
 
 ### 5. Upgrade with and without immediate cleanup
 
