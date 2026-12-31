@@ -421,8 +421,10 @@ async def ipam_paginated_list_resolver(  # noqa: PLR0915
                 order=order_model,
             )
 
-            if fetch_first_node_context and len(objs) > 2:
-                first_node_context = objs[0]
+            if fetch_first_node_context and objs:
+                # A page past the last node has no node to place available prefixes or ranges around, so it gets no context.
+                if len(objs) > 1:
+                    first_node_context = objs[0]
                 objs = objs[1:]
             if fetch_last_node_context and len(objs) >= limit >= 2:
                 last_node_context = objs[-1]

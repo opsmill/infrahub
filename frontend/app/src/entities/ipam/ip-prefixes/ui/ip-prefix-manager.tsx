@@ -1,4 +1,5 @@
 import {
+  IP_PREFIX_TABLE_COLUMN_ORDER,
   IpPrefixTable,
   type IpPrefixTableProps,
 } from "@/entities/ipam/ip-prefixes/ui/ip-prefix-table";
@@ -19,7 +20,7 @@ export function IpPrefixManager({ schema: prefixSchema, baseFilters }: IpPrefixM
       columnSurface={IP_PREFIX_COLUMN_SURFACE}
       supportsColumnVisibility
     >
-      <ObjectsManagerToolbar />
+      <ObjectsManagerToolbar baseFilters={baseFilters} columnOrder={IP_PREFIX_TABLE_COLUMN_ORDER} />
       <IpPrefixTable baseFilters={baseFilters} />
     </ObjectTableProvider>
   );

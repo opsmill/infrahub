@@ -8,6 +8,7 @@ import { ToolbarAddToGroupsAction } from "@/entities/nodes/object/ui/object-tabl
 import { ToolbarRemoveFromGroupsAction } from "@/entities/nodes/object/ui/object-table/toolbar/actions/groups/toolbar-remove-from-groups-action";
 import { ToolbarDeleteAction } from "@/entities/nodes/object/ui/object-table/toolbar/actions/objects/toolbar-delete-action";
 import { ToolbarEditAction } from "@/entities/nodes/object/ui/object-table/toolbar/actions/objects/toolbar-edit-action";
+import { ToolbarExportAction } from "@/entities/nodes/object/ui/object-table/toolbar/actions/objects/toolbar-export-action";
 import { ToolbarDivider } from "@/entities/nodes/object/ui/object-table/toolbar/toolbar-divider";
 
 export interface ObjectTableSelectionToolbarProps {
@@ -42,6 +43,7 @@ export function ObjectTableToolbar({
       <ToolbarEditAction selectedRows={selectedRows} />
       <ToolbarAddToGroupsAction selectedRows={selectedRows} />
       <ToolbarRemoveFromGroupsAction selectedRows={selectedRows} />
+      <ToolbarExportAction selectedRows={selectedRows} />
       <ToolbarDeleteAction selectedRows={selectedRows} />
 
       {renderMore && (

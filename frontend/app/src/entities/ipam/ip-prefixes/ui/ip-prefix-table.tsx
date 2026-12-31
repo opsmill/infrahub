@@ -13,7 +13,7 @@ import { getObjectActionsColumn } from "@/entities/nodes/object/ui/object-table/
 import { useObjectsCount } from "@/entities/nodes/object/ui/queries/get-objects-count.query";
 import { useSort } from "@/entities/nodes/sort/ui/hooks/use-sort";
 
-const IP_PREFIX_TABLE_COLUMN_ORDER = [
+export const IP_PREFIX_TABLE_COLUMN_ORDER = [
   "id",
   "objectKind",
   "member_type",
