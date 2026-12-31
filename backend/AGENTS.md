@@ -88,7 +88,7 @@ already exists.
 - Use Pydantic models for data structures
 - Use Query class pattern for database operations
 - Make sure a CodSpeed benchmark covers a change that adds or alters a database query or changes how much work a request does: `dev/guides/backend/writing-benchmarks.md`
-- Create changelog fragments with `towncrier create` — never hand-write the file. Use the `creating-changelog-entries` skill.
+- Create changelog fragments with `towncrier create` — never hand-write the file. Use the `opsmill-product-creating-changelog-entries` skill.
 - Declare a new `INFRAHUB_*` environment setting in the `environment:` blocks of both `docker-compose.yml` and `development/docker-compose.yml` — compose forwards only declared variables, so a missing entry silently ignores the setting in that stack
 
 ### Ask First
@@ -119,7 +119,7 @@ already exists.
 - `dev/guidelines/backend/component-design.md` - Component design and dependency injection — load before adding a backend class, adding a loop or a filter over data to a `@flow` or endpoint, reshaping responsibilities, or reviewing a change that does; construct collaborators at the entry point and inject them, including the node manager and the repository
 - `dev/guidelines/backend/supported-python-versions.md` - Supported Python versions — load before changing the Python versions a package supports, writing code that `python_testcontainers` uses, or writing a Python version into a doc, a skill or a comment
 - `dev/guidelines/backend/checklist.md` - feature checklist — walk when planning, implementing or reviewing a backend feature (migrations, query efficiency, permissions)
-- Use the `creating-changelog-entries` skill - Changelog fragment creation
+- `dev/guidelines/changelog.md` - Changelog fragments — load before writing or reviewing a fragment
 
 ### Knowledge (How the system works)
 

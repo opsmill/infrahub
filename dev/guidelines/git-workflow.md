@@ -52,6 +52,24 @@ git diff HEAD origin/develop -- <failing file>
 A fix that exists on `develop` is cherry-picked onto the stack, not documented as a known
 failure.
 
+### CI Failures the Pull Request May Not Have Caused
+
+When CI fails in a file or configuration the pull request does not touch, the failure can come from
+the base branch. Before you report it as inherited, or push a fix for it:
+
+- **Fetch and count again.** The base can receive the fix while you wait, so a count from earlier in
+  the session proves nothing: `git fetch origin && git rev-list --count HEAD..origin/<base-branch>`.
+  The same applies when a reviewer says the branch needs a rebase: count again before you disagree
+- **Reproduce the failure on the current tip of the base**, not on the commit the branch started from.
+  When the tip does not fail, update the branch from its base
+- **Name the run that proves it.** Find a `CI` run on the base branch in which the same job failed the
+  same way, and give its ID. List the failed runs with
+  `gh run list --branch <base-branch> --workflow ci.yml --status failure --json databaseId,headSha,createdAt`,
+  and the failed jobs of one run with
+  `gh run view <run-id> --json jobs --jq '.jobs[] | select(.conclusion=="failure") | .name'`
+- **Run the failed job again on the same commit before you push a fix**, to find out whether it fails
+  every time: `gh run rerun <run-id> --failed`. A push cancels the run in progress
+
 ## Versioning
 
 `infrahub-server` and `infrahub-testcontainers` derive their version from the `infrahub-v*` git tags
@@ -140,7 +158,8 @@ fix: resolve sidebar collapse issue [IFC-2847]
 
 ## Changelog
 
-Add changelog fragments to `changelog/` using Towncrier. Use the `creating-changelog-entries` skill for change types and examples.
+Add changelog fragments to `changelog/` with the `opsmill-product-creating-changelog-entries` skill, following
+[Changelog Fragments](changelog.md).
 
 ## Pull Requests
 
@@ -148,8 +167,8 @@ Write the title and description as [Pull Request Descriptions](pull-requests.md)
 
 **Scope to match the change.** A trivial, code-only fix with no behavior change ships as just the
 code diff — no spec-kit design record (`dev/specs/<feature>/`, see
-[Repository Organization](repository-organization.md)), no changelog fragment (see the
-`creating-changelog-entries` skill). Trim both before opening the PR if the workflow that produced
+[Repository Organization](repository-organization.md)), no changelog fragment (see
+[Changelog Fragments](changelog.md)). Trim both before opening the PR if the workflow that produced
 the change generated them by default.
 
 **A lint- or rule-suppression PR ships the suppression only.** If resolving a lint violation
@@ -171,6 +190,7 @@ gh variable set DRAFT_CI_SKIP_USERS --repo opsmill/infrahub --body "DharmaBytesX
 - **Effect:** on draft pull requests authored by a listed user, the `CI` workflow skips all its
   jobs (no runner starts and trace export skips). Matching is case-insensitive. Users not listed,
   or when the variable is unset, keep CI enabled on drafts.
+- **A skipped `CI` run is not a pass:** no test ran on that commit. Report it as not run.
 - **Getting CI back:** mark the pull request as ready for review. The `CI` workflow triggers on
   `ready_for_review` and runs directly with its normal check names, replacing the skipped draft
   checks without needing a new commit.
@@ -208,5 +228,5 @@ commit of the stack, so one run there covers all levels.
 
 ## See Also
 
-- Use the `creating-changelog-entries` skill - Changelog entry guidelines
+- [Changelog Fragments](changelog.md) - When a change gets a fragment, and what it says
 - `docs/docs/development/git-best-practices.mdx` - Comprehensive Git guide (submodules, troubleshooting, advanced workflows)

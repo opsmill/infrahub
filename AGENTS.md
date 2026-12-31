@@ -147,9 +147,10 @@ checkout.
 - Backend: `dev/guidelines/backend/python.md` (load before writing or reviewing backend Python — imports, data structures), `dev/guidelines/backend/naming.md` (load when naming a variable, a parameter, an attribute or a method, or reviewing code that does), `dev/guidelines/backend/typing.md` (load when a type checker flags your change, or when you narrow a type or review code that does), `dev/guidelines/backend/exceptions.md` (load when writing or reviewing a `try`/`except`), `dev/guidelines/backend/testing.md` (load before writing, changing or reviewing backend tests), `dev/guidelines/backend/component-design.md` (load before adding a backend class, adding a loop or a filter over data to a `@flow` or endpoint, reshaping responsibilities, or reviewing a change that does), `dev/guidelines/backend/prefect-payloads.md` (load when adding, changing or reviewing a `@flow`/`@task`, or passing data across one), `dev/guidelines/backend/supported-python-versions.md` (load before changing the Python versions a package supports, writing code that `python_testcontainers` uses, or writing a Python version into a doc, a skill or a comment) and `dev/guidelines/backend/checklist.md` (feature-planning checklist)
 - Frontend: `frontend/app/AGENTS.md`
 - Docstrings and comments: `dev/guidelines/code-doc-style.md` — load before writing or reviewing a docstring or comment
-- Git workflow: `dev/guidelines/git-workflow.md`
+- Git workflow: `dev/guidelines/git-workflow.md` — load before choosing a base branch, and before deciding that a CI failure does not come from the pull request
 - Code review: `REVIEW.md` — what a reviewer reports and how it rates each finding; Cubic applies it through the custom agent in `cubic.yaml`, and the `reviewing-pull-requests` skill reads it. Add a review rule there, not in this file
-- Pull request title and description: `dev/guidelines/pull-requests.md` — load before writing or updating a PR description, by hand or with the `pr` skill; it takes precedence over a skill's own PR body template
+- Pull request title and description: `dev/guidelines/pull-requests.md` — load before writing or updating a PR description, by hand or with the `opsmill-product-pr` skill; it takes precedence over a skill's own PR body template
+- Changelog fragments: `dev/guidelines/changelog.md` — load before writing or reviewing a fragment; it takes precedence over the `opsmill-product-creating-changelog-entries` skill
 - Markdown formatting: `dev/guidelines/markdown.md`
 - Internal docs (`dev/`, the `AGENTS.md` files, `.agents/`): `dev/guidelines/documentation.md` — load *Writing Style → For Internal Docs* and the *Don't* list before writing, editing or reviewing one
 
@@ -186,7 +187,7 @@ CI validates that all generated files are committed — the `validate-generated-
 - Make sure a CodSpeed benchmark covers any change that adds or alters a database query, or changes how much work a request does; [Writing benchmarks](dev/guides/backend/writing-benchmarks.md) says when an existing benchmark is enough, which changes are excluded, where a new benchmark goes and how to write it
 - Run formatters before committing (`uv run invoke format`, `pnpm biome:fix`)
 - Write tests for new functionality
-- Add a towncrier changelog fragment for any user-visible change, UI styling included (use the `creating-changelog-entries` skill). `housekeeping` is not a catch-all: internal maintenance gets a fragment only when a user could still notice the change (the skill draws the boundary on user visibility) — agent-doc, CI-config, and test-only tweaks are the typical cases a user never notices, so they get none
+- Add a towncrier changelog fragment for any user-visible change, UI styling included (use the `opsmill-product-creating-changelog-entries` skill). `housekeeping` is not a catch-all: internal maintenance gets a fragment only when a user could still notice the change (`dev/guidelines/changelog.md` draws the boundary on user visibility) — agent-doc, CI-config, and test-only tweaks are the typical cases a user never notices, so they get none
 - Use type hints for Python (backend) and TypeScript types (frontend)
 - In `tasks/*.py`, use the shared helpers for project-scoped Docker Compose operations rather than hard-coding `docker compose` or service names: build the command with `get_compose_cmd` (it selects the required `--profile`/`--ansi never` options) plus `get_env_vars`, run it through `execute_command` (which handles `sudo`), and reference named services via the shared constants (e.g. `SERVICE_WORKER_NAME`). Literal `docker compose` is acceptable only for genuinely global, project-agnostic discovery commands.
 - Before pushing, run the lint commands under *Linting & Formatting* for the areas you changed and `uv run invoke docs.validate` (CI fails if a generated doc is stale), then remind the user to run `/pre-ci` (`$pre-ci` in Codex): it runs the locally-executable CI checks for the areas you changed, and only the user can start it
@@ -215,7 +216,7 @@ CI validates that all generated files are committed — the `validate-generated-
 | What are we building? | `dev/specs/` |
 | How should I write code? | `dev/guidelines/` |
 | What commands are available? | `.agents/commands/` |
-| What skills are available (`/pre-ci`, `creating-changelog-entries`, ...)? | `.agents/skills/` |
+| What skills are available (`/pre-ci`, `opsmill-product-creating-changelog-entries`, ...)? | `.agents/skills/` |
 | What does a reviewer check? | `REVIEW.md` |
 
 ## Component Maps

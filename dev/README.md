@@ -56,6 +56,7 @@ Mark deprecated docs clearly. Don't delete—update with pointers to replacement
 - **TypeScript Frontend**: [guidelines/frontend/typescript.md](guidelines/frontend/typescript.md)
 - **Git Workflow**: [guidelines/git-workflow.md](guidelines/git-workflow.md)
 - **Pull Request Descriptions**: [guidelines/pull-requests.md](guidelines/pull-requests.md) - What a PR title and description hold
+- **Changelog Fragments**: [guidelines/changelog.md](guidelines/changelog.md) - When a change gets a fragment, and what it says
 - **Markdown Formatting**: [guidelines/markdown.md](guidelines/markdown.md)
 - **Writing Documentation**: [guidelines/documentation.md](guidelines/documentation.md) - How to write user-facing documentation
 

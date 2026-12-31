@@ -6,7 +6,7 @@ description: >-
   TRIGGER when: the user wants to upgrade or bump one of these services, the prefect package, or
   the Neo4j image or Helm chart, or to check or finish such an upgrade. DO NOT TRIGGER when:
   bumping an ordinary Python or JavaScript package that is not one of these services; analyzing
-  what a dependency-bump pull request breaks → analyzing-dependency-bumps.
+  what a dependency-bump pull request breaks → opsmill-product-analyzing-dependency-bumps.
 argument-hint: <service and target version, for example "neo4j 2026.09.0">
 compatibility: Requires push access to opsmill/infrahub, opsmill/infrahub-private and opsmill/infrahub-helm, GitHub access to open pull requests, and network access to the release notes and Docker Hub.
 metadata:
@@ -66,12 +66,13 @@ git grep -nF '<old tag>' -- ':!CHANGELOG.md' ':!changelog' ':!docs/docs/release-
 ```
 
 The service notes give a better search for Neo4j and Prefect. Add a changelog fragment of type
-`changed` with the `creating-changelog-entries` skill, and run the checks that `AGENTS.md` lists
-before you push.
+`changed`, or `security` when the upgrade fixes a published vulnerability, with the
+`opsmill-product-creating-changelog-entries` skill, and run the checks that `AGENTS.md` lists before
+you push.
 
 ## 5. Open the Infrahub pull request
 
-Open it as a draft against `develop` with the `pr` skill, with the title
+Open it as a draft against `develop` with the `opsmill-product-pr` skill, with the title
 `chore(deps): upgrade <service> from <old version> to <new version>`. In the description, write
 the release it ships in, each change in the release notes that can reach Infrahub and how you
 checked it, what you did not test, the pull requests in the other repositories, and the test

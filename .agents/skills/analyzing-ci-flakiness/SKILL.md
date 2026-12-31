@@ -6,7 +6,7 @@ description: >-
   longitudinal ledger so flakiness can be tracked over time. TRIGGER when: the user wants to find
   flaky tests, correlate recent CI failures, check which tests fail across PRs or recover on
   retry, or refresh the flakiness trend report. DO NOT TRIGGER when: babysitting a single PR's CI
-  until green → monitoring-pull-requests; diagnosing or fixing one specific failing test → the
+  until green → opsmill-product-monitoring-pull-requests; diagnosing or fixing one specific failing test → the
   bug-analysis skills.
 argument-hint: "Optional base-branch glob(s) and window, e.g. `release-1.11 14` (default: all bases, last 7 days)"
 allowed-tools:
