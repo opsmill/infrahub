@@ -27,7 +27,14 @@ from infrahub.core.metadata.interface import MetadataInterface
 from infrahub.core.metadata.model import MetadataInfo
 from infrahub.core.mutation_context import NodeMutationContext
 from infrahub.core.protocols_base import CoreNode
-from infrahub.core.query.node import NodeCheckIDQuery, NodeCreateAllQuery, NodeDeleteQuery, NodeUpdateMetadataQuery
+from infrahub.core.query.node import (
+    AttributeFromDB,
+    NodeCheckIDQuery,
+    NodeCreateAllQuery,
+    NodeDeleteQuery,
+    NodeListGetAttributeQuery,
+    NodeUpdateMetadataQuery,
+)
 from infrahub.core.query.node_agnostic_retirement import RetireNodeAgnosticFieldsQuery
 from infrahub.core.query.resource_manager import TrackingPool
 from infrahub.core.schema import (
@@ -1313,13 +1320,42 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
         update_at = Timestamp(at)
         node_changelog = NodeChangelog(node_id=self.get_id(), node_kind=self.get_kind(), display_label="")
 
+        attrs_to_update = [
+            self.get_attribute(name=name) for name in self._attributes if (fields and name in fields) or not fields
+        ]
+        prefetched_attrs: dict[str, AttributeFromDB] = {}
+        attrs_by_branch: dict[str, tuple[Branch, list[str]]] = {}
+        for attr in attrs_to_update:
+            if not attr.id:
+                continue
+            entry = attrs_by_branch.get(attr.branch.name)
+            if entry is None:
+                attrs_by_branch[attr.branch.name] = (attr.branch, [attr.name])
+            else:
+                entry[1].append(attr.name)
+        for attr_branch, attr_names in attrs_by_branch.values():
+            if len(attr_names) <= 1:
+                continue
+            attr_query = await NodeListGetAttributeQuery.init(
+                db=db,
+                ids=[self.id],
+                fields=dict.fromkeys(attr_names, True),
+                branch=attr_branch,
+                at=update_at,
+                include_metadata=MetadataOptions.LINKED_NODES,
+            )
+            await attr_query.execute(db=db)
+            attrs_by_node = attr_query.get_attributes_group_by_node()
+            if self.id in attrs_by_node:
+                prefetched_attrs.update(attrs_by_node[self.id].attrs)
+
         # Go over the list of Attribute and update them one by one
-        for name in self._attributes:
-            if (fields and name in fields) or not fields:
-                attr = self.get_attribute(name=name)
-                updated_attribute = await attr.save(db=db, user_id=user_id, at=update_at)
-                if updated_attribute:
-                    node_changelog.add_attribute(attribute=updated_attribute)
+        for attr in attrs_to_update:
+            updated_attribute = await attr.save(
+                db=db, user_id=user_id, at=update_at, current_attr_data=prefetched_attrs.get(attr.name)
+            )
+            if updated_attribute:
+                node_changelog.add_attribute(attribute=updated_attribute)
 
         # Go over the list of relationships and update them one by one
         processed_relationships: list[str] = []
