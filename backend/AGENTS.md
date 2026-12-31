@@ -87,7 +87,7 @@ already exists.
 - Type hint all function parameters and returns
 - Use Pydantic models for data structures
 - Use Query class pattern for database operations
-- Make sure a CodSpeed benchmark covers a change that adds or alters a database query or changes how much work a request does: `dev/guides/backend/writing-benchmarks.md`
+- Make sure a benchmark covers a change that adds or alters a database query or changes how much work a request does: `dev/guides/backend/writing-benchmarks.md`
 - Create changelog fragments with `towncrier create` — never hand-write the file. Use the `creating-changelog-entries` skill.
 - Declare a new `INFRAHUB_*` environment setting in the `environment:` blocks of both `docker-compose.yml` and `development/docker-compose.yml` — compose forwards only declared variables, so a missing entry silently ignores the setting in that stack
 
