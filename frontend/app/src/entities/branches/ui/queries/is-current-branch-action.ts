@@ -1,7 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 
-// Signing out clears the mutation cache, but a pending request still calls onSuccess.
-// The original variables identify this submission even after the button unmounts.
+// The submission can outlive its button, but signing out removes it from the mutation cache.
 export function isCurrentBranchAction(client: QueryClient, variables: object) {
   return client
     .getMutationCache()

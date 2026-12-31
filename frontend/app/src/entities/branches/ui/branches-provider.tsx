@@ -83,6 +83,7 @@ export const BranchesProvider = ({ children }: { children?: React.ReactNode }) =
 
   if (goneBranchName !== null) {
     // replace, not push: Back must not land on the gone-branch URL and bounce here forever
+    // biome-ignore lint/plugin: Clear the missing branch and start on the default branch.
     return <Navigate to="/" replace />;
   }
 

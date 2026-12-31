@@ -10,7 +10,6 @@ import NoDataFound from "@/shared/components/errors/no-data-found";
 import { RetryNotice } from "@/shared/components/errors/retry-notice";
 import { DataTable } from "@/shared/components/table/data-table";
 import { InfiniteScroll } from "@/shared/components/utils/infinite-scroll";
-import { useAppHref } from "@/shared/routing/use-app-href";
 
 import { listedBranchesState } from "@/entities/branches/ui/stores/listed-branches.atom";
 import { ColumnsChecklist } from "@/entities/nodes/columns/ui/columns-editor";
@@ -49,7 +48,6 @@ interface TaskItemsProps {
 
 export function TaskItems({ relatedNodeId }: TaskItemsProps) {
   const taskUrls = useTaskUrls();
-  const appHref = useAppHref();
 
   const { pathname } = useLocation();
   const branches = useAtomValue(listedBranchesState);
@@ -62,15 +60,6 @@ export function TaskItems({ relatedNodeId }: TaskItemsProps) {
   const columns = useCandidateColumnVisibility(
     getTaskColumnCandidates(fields, { showRelatedNodes })
   );
-
-  const getTaskUrl = (id: string) => {
-    if (!relatedNodeId) {
-      return taskUrls.details(id);
-    }
-
-    // pathname already ends in /tasks (parent route is the tasks tab); append /:taskId
-    return appHref(`${pathname.replace(/\/$/, "")}/${id}`);
-  };
 
   return (
     <>
@@ -104,7 +93,7 @@ export function TaskItems({ relatedNodeId }: TaskItemsProps) {
         requestFilters={requestFilters}
         columns={getTaskListColumns({
           fields,
-          getTaskUrl,
+          getTaskUrl: (id) => taskUrls.details(id, relatedNodeId ? pathname : undefined),
           showRelatedNodes,
           hideColumn: columns.hideColumn,
         })}

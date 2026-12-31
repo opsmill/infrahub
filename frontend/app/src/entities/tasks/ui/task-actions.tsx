@@ -2,7 +2,7 @@ import { Button } from "@infrahub/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRightIcon } from "lucide-react";
 import { useState } from "react";
-import { useLocation } from "react-router";
+import { useResolvedPath } from "react-router";
 import { toast } from "react-toastify";
 
 import { Row } from "@/shared/components/container";
@@ -11,11 +11,11 @@ import { ModalConfirm } from "@/shared/components/modals/modal-confirm";
 import { ModalDanger } from "@/shared/components/modals/modal-danger";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 import { Link } from "@/shared/components/ui/link";
-import { useAppHref } from "@/shared/routing/use-app-href";
 
 import { useCancelTaskMutation } from "@/entities/tasks/ui/queries/cancel-task.mutation";
 import { useRetryTaskMutation } from "@/entities/tasks/ui/queries/retry-task.mutation";
 import { tasksQueryKeys } from "@/entities/tasks/ui/queries/tasks.query-keys";
+import { useTaskUrls } from "@/entities/tasks/ui/routing/task-urls";
 
 type TaskAction = {
   action: string;
@@ -39,24 +39,23 @@ const isActionAvailable = (task: TaskActionsTask, action: string) =>
   task.available_actions.some((entry) => entry.action === action && entry.available);
 
 export const TaskActions = ({ task, className }: { task: TaskActionsTask; className?: string }) => {
-  const appHref = useAppHref();
+  const taskUrls = useTaskUrls();
+  const listPath = useResolvedPath("..", { relative: "path" }).pathname;
 
   const queryClient = useQueryClient();
-  const { pathname } = useLocation();
   const [isRetryConfirmOpen, setIsRetryConfirmOpen] = useState(false);
   const [isCancelConfirmOpen, setIsCancelConfirmOpen] = useState(false);
 
   const retryMutation = useRetryTaskMutation({
     onSuccess: async (result) => {
       setIsRetryConfirmOpen(false);
-      // The new run is a sibling of the current one, so swap the task id in the path we are
-      // already on. This keeps the link pointing at whichever task view the retry was triggered
-      // from — the standalone task page or an object's task tab.
-      const newRunPath = appHref(`${pathname.replace(/\/[^/]+\/?$/, "")}/${result}`);
       const message = result ? (
         <>
           Task retried.{" "}
-          <Link to={newRunPath} className="inline-flex items-center gap-1 underline">
+          <Link
+            to={taskUrls.details(result, listPath)}
+            className="inline-flex items-center gap-1 underline"
+          >
             View new run <ArrowUpRightIcon className="size-3.5" />
           </Link>
         </>

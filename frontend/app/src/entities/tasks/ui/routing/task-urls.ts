@@ -1,5 +1,6 @@
 import { useAtomValue } from "jotai";
 import React from "react";
+import { resolvePath } from "react-router";
 
 import { QSP } from "@/shared/config/qsp";
 import { SelectionNavigationContext } from "@/shared/routing/navigation";
@@ -17,17 +18,19 @@ import {
 
 type TaskFilter = { name: string; value: string };
 
-export function getTaskPath(id: string) {
-  return `/tasks/${id}`;
+export const TASK_LIST_PATH = "/tasks";
+
+export function getTaskPath(id: string, listPath = TASK_LIST_PATH) {
+  return resolvePath(id, listPath).pathname;
 }
 
 export function useTaskUrls() {
   const href = useAppHref();
-  const list = (options?: AppHrefOptions) => href("/tasks", options);
+  const list = (options?: AppHrefOptions) => href(TASK_LIST_PATH, options);
   return {
     list,
-    details: (id: string) => href(getTaskPath(id)),
-    scheduled: () => href("/tasks/scheduled"),
+    details: (id: string, listPath?: string) => href(getTaskPath(id, listPath)),
+    scheduled: () => href(`${TASK_LIST_PATH}/scheduled`),
     scheduledRuns(workflowName: string, since: string, until: string) {
       return list({
         query: {

@@ -13,10 +13,12 @@ type BranchContext = {
 
 export const BranchContext = React.createContext<BranchContext | null>(null);
 
-export function CurrentBranchProvider({
-  value,
-  children,
-}: React.PropsWithChildren<{ value: BranchContext }>) {
+interface CurrentBranchProviderProps {
+  value: BranchContext;
+  children?: React.ReactNode;
+}
+
+export function CurrentBranchProvider({ value, children }: CurrentBranchProviderProps) {
   const { currentBranch } = value;
   return (
     <BranchContext value={value}>

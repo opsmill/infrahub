@@ -10,6 +10,7 @@ type Edits = Partial<Record<SelectionKey, string | null>>;
 
 export const SelectionNavigationContext = React.createContext<{
   edits: Edits | undefined;
+  getLocationKey: () => string;
   isPending: () => boolean;
   waitForIdle: () => Promise<void>;
   selectPending: (key: SelectionKey, value: string | null) => boolean;
@@ -46,8 +47,7 @@ export function SelectionNavigationProvider({
         const pending = navigation.location;
         if (!previous || previous.key === pending?.key) return;
 
-        // Another slow link can inherit a selection before either route commits.
-        // Login carries the selection in its return path.
+        // A second pending link can inherit the selection, including in the login return path.
         const params = new URLSearchParams(
           hasReturnPath(pending?.state) ? pending.state.from.search : pending?.search
         );
@@ -104,6 +104,7 @@ export function SelectionNavigationProvider({
         edits,
         selectPending,
         waitForIdle,
+        getLocationKey: () => router.state.location.key,
         isPending: () => !!router.state.navigation.location,
       }}
     >

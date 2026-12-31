@@ -16,6 +16,7 @@ import { BreadcrumbSearchResults } from "@/entities/navigation/ui/breadcrumbs/br
 import { BreadcrumbTasks } from "@/entities/navigation/ui/breadcrumbs/breadcrumb-tasks";
 import { ROLE_MANAGEMENT_PATH } from "@/entities/role-manager/ui/routing/role-management-tabs";
 import { SEARCH_RESULTS_PATH } from "@/entities/search/ui/routing/search-results-urls";
+import { TASK_LIST_PATH } from "@/entities/tasks/ui/routing/task-urls";
 
 export function BreadcrumbNavigation() {
   const { pathname } = useLocation();
@@ -44,7 +45,7 @@ export function BreadcrumbNavigation() {
     return <BreadcrumbProposedChanges />;
   }
 
-  if (matchPath({ path: "/tasks", end: false }, pathname)) {
+  if (matchPath({ path: TASK_LIST_PATH, end: false }, pathname)) {
     return <BreadcrumbTasks />;
   }
 

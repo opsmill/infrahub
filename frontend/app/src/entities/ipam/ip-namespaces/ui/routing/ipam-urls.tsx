@@ -9,7 +9,11 @@ const IpamUrlContext = React.createContext<{ namespace: string | null; kind: str
   kind: null,
 });
 
-export function IpamUrlProvider({ children }: { children: React.ReactNode }) {
+interface IpamUrlProviderProps {
+  children: React.ReactNode;
+}
+
+export function IpamUrlProvider({ children }: IpamUrlProviderProps) {
   const [{ namespace, kind }] = useQueryStates({
     [QSP.IPAM_NAMESPACE]: parseAsString,
     [QSP.KIND]: parseAsString,

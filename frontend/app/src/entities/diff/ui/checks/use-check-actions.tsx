@@ -62,7 +62,11 @@ const runOfType = (checkType: CheckType): RunEntry => ({
   scope: { checkTypes: [checkType], checkCount: 0, failedOnly: false },
 });
 
-function ProposedChangeTasksLink({ id }: { id: string }) {
+interface ProposedChangeTasksLinkProps {
+  id: string;
+}
+
+function ProposedChangeTasksLink({ id }: ProposedChangeTasksLinkProps) {
   const urls = useProposedChangeUrls();
   return (
     <Link to={urls.details(id, "tasks")} className="underline">

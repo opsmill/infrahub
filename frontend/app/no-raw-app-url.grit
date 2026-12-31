@@ -1,0 +1,23 @@
+or {
+  `navigate($target, $...)`,
+  `redirect($target, $...)`,
+  JsxAttribute(name=$attr, initializer=JsxAttributeInitializerClause(value=or {
+    JsxExpressionAttributeValue(expression=$target),
+    $target
+  })) where {
+    $attr <: or {
+      "to",
+      "href",
+      "redirectTo"
+    },
+    $attr <: not within JsxSelfClosingElement(name="AppRedirect")
+  }
+} where {
+  $target <: or {
+    `{ $..., pathname: $path, $... }`,
+    $path
+  },
+  $path <: r"[\"'`]/[^/].*",
+  $path <: not r"[\"'`]/login[\"'`]",
+  register_diagnostic(span=$path, message="Use an entity URL hook or useAppHref to preserve the selected branch and time.", severity="error")
+}

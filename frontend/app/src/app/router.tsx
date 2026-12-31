@@ -16,6 +16,7 @@ import {
   STAGED_SCHEMA_PATH,
 } from "@/entities/schema-changes/ui/routing/schema-migrations-urls";
 import { SEARCH_RESULTS_PATH } from "@/entities/search/ui/routing/search-results-urls";
+import { TASK_LIST_PATH } from "@/entities/tasks/ui/routing/task-urls";
 
 export const router = createBrowserRouter([
   {
@@ -287,7 +288,7 @@ export const router = createBrowserRouter([
                 ],
               },
               {
-                path: "/tasks",
+                path: TASK_LIST_PATH,
                 children: [
                   {
                     lazy: () => import("@/pages/tasks/layout"),

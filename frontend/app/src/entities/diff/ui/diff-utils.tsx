@@ -94,7 +94,12 @@ export const getThreadTitle = (thread?: any, label?: string) => {
   );
 };
 
-function ThreadObjectLink({ nodeId, children }: { nodeId: string; children: ReactNode }) {
+interface ThreadObjectLinkProps {
+  nodeId: string;
+  children: ReactNode;
+}
+
+function ThreadObjectLink({ nodeId, children }: ThreadObjectLinkProps) {
   const { proposedChangeId } = useParams();
   const proposedChangeUrls = useProposedChangeUrls();
   if (!proposedChangeId) return <div className="flex items-center gap-2 px-1">{children}</div>;

@@ -24,7 +24,11 @@ export function useTimeFrameQuery() {
   return [frame, setDate] as const;
 }
 
-export function TimeFrameProvider({ children }: { children: React.ReactNode }) {
+interface TimeFrameProviderProps {
+  children: React.ReactNode;
+}
+
+export function TimeFrameProvider({ children }: TimeFrameProviderProps) {
   const [frame] = useTimeFrameQuery();
   return <TimeFrameContext value={frame}>{children}</TimeFrameContext>;
 }

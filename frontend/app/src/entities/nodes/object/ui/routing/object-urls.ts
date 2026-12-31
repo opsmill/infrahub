@@ -21,6 +21,7 @@ import {
   profileSchemasAtom,
   templateSchemasAtom,
 } from "@/entities/schema/stores/schema.atom";
+import { TASK_LIST_PATH } from "@/entities/tasks/ui/routing/task-urls";
 
 const schemasByKindAtom = atom((get) => {
   const schemas = [
@@ -94,7 +95,7 @@ function useObjectUrlsForBranch(sourceBranch?: string | null) {
   }
 
   function tasks(objectId: string) {
-    return href("/tasks", {
+    return href(TASK_LIST_PATH, {
       query: { [QSP.FILTER]: JSON.stringify([{ name: "node__value", value: objectId }]) },
     });
   }

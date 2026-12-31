@@ -7,7 +7,7 @@ import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 import { Link } from "@/shared/components/ui/link";
 
 import { useObjectUrls } from "@/entities/nodes/object/ui/routing/object-urls";
-import { useTaskUrls } from "@/entities/tasks/ui/routing/task-urls";
+import { getTaskPath, useTaskUrls } from "@/entities/tasks/ui/routing/task-urls";
 
 interface RunStartedAlertProps {
   message: React.ReactNode;
@@ -42,7 +42,7 @@ export function useShowDefinitionRunStartedAlert() {
   return (message: React.ReactNode, taskId: string) => {
     const taskUrl =
       objectKind && objectId
-        ? objectUrls.details(objectKind, objectId, { tab: `tasks/${taskId}` })
+        ? objectUrls.details(objectKind, objectId, { tab: getTaskPath(taskId, "tasks") })
         : taskUrls.details(taskId);
 
     toast(

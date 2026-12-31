@@ -4,7 +4,11 @@ import type { BeforeMergeResult } from "@/entities/schema-changes/domain/model/b
 import type { MergeNotice } from "@/entities/schema-changes/ui/merge-overview";
 import { useSchemaMigrationUrls } from "@/entities/schema-changes/ui/routing/schema-migrations-urls";
 
-function StagedSchemaLink({ branchName }: { branchName: string }) {
+interface StagedSchemaLinkProps {
+  branchName: string;
+}
+
+function StagedSchemaLink({ branchName }: StagedSchemaLinkProps) {
   const urls = useSchemaMigrationUrls();
   return (
     <Link className="font-medium" to={urls.staged(branchName)}>

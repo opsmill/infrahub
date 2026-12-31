@@ -9,11 +9,19 @@ export function useCheckInstancesUrl() {
     objectUrls.details(kind, id, { branch, at: null, tab: "instances" });
 }
 
-export function CheckInstancesLink({ url }: { url: string }) {
+interface CheckInstancesLinkProps {
+  url: string;
+}
+
+export function CheckInstancesLink({ url }: CheckInstancesLinkProps) {
   return <Link to={url}>View latest instances</Link>;
 }
 
-export function CheckRunStartedMessage({ children, url }: { children: string; url: string }) {
+interface CheckRunStartedMessageProps extends CheckInstancesLinkProps {
+  children: string;
+}
+
+export function CheckRunStartedMessage({ children, url }: CheckRunStartedMessageProps) {
   return (
     <>
       <span>{children}</span>

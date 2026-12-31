@@ -10,7 +10,10 @@ export const UrlBranchContext = React.createContext<string | null>(null);
 export interface AppHrefOptions {
   branch?: string | null;
   at?: Date | null;
-  query?: Record<string, string | null | undefined>;
+  query?: Record<string, string | null | undefined> & {
+    [QSP.BRANCH]?: never;
+    [QSP.DATETIME]?: never;
+  };
 }
 
 export function useAppHref(extraDefaults?: AppHrefOptions["query"]) {

@@ -2,6 +2,13 @@
   "$schema": "../node_modules/@biomejs/biome/configuration_schema.json",
   // Shared formatter, assist and lint configuration lives in ../biome.jsonc.
   "extends": "//",
+  "plugins": [
+    {
+      "path": "./no-raw-app-url.grit",
+      "resolutionKind": "config",
+      "includes": ["src/**/*.{ts,tsx}", "!src/**/*.test.{ts,tsx}"]
+    }
+  ],
   "overrides": [
     {
       "includes": [
