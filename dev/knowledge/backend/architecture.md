@@ -59,9 +59,6 @@ The API server sets `Cache-Control` so that a browser reuses what did not change
 - **Files under `/assets` with a content hash in their name** are reused for one year, because the name changes with the content.
 - **`index.html` and the schema (`GET /api/schema`)** are checked with the server before each reuse. The schema has an entity tag, so the server answers 304 while it is unchanged.
 
-An upgrade removes the files of the previous build. When an open page needs one of them, the web interface reloads to get the new version
-(`load-new-version.ts` and an inline script in `index.html`).
-
 ## See Also
 
 ### Related Knowledge

@@ -17,7 +17,7 @@ trusted, and why the header is stamped at the transport boundary instead of at c
 - `type RequestPriority = 'high' | 'low'` — the only two values the frontend may emit.
   `'medium'` is the backend's fallback and is deliberately unrepresentable here.
 - `DEFAULT_PRIORITY = 'high'` — every transport applies this unconditionally, so no
-  request sent through a transport is ever emitted `medium` or unheadered.
+  frontend-origin request is ever emitted `medium` or unheadered.
 - `PRIORITY_HEADER = 'X-Priority'`.
 - `resolvePriority(value)` — normalizes an untyped per-request value: returns `'low'`
   only for exactly `'low'`, everything else (`'medium'`, `undefined`, garbage) → `'high'`.
@@ -40,9 +40,6 @@ The header is stamped at each transport entry, not at call sites:
    never leaks to a non-Infrahub host (FR-007).
 4. **GraphiQL fetcher** — `shared/libs/graphiql/use-graphiql-fetcher.ts` sets
    `X-Priority: high` on its raw sandbox fetch.
-
-One request uses none of these transports: `shared/utils/load-new-version.ts` asks for `/` with `Accept: text/html`. The admission
-layer treats it as a page load and never sheds it.
 
 The header survives both 401-refresh replay paths (urql's `authExchange` replays the operation
 with its context, including `fetchOptions`; REST replays a stored clone) and the file-upload

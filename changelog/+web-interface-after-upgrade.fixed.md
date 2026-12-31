@@ -1,1 +1,0 @@
-Fixed the error page that appeared after an upgrade when a user opened another page from a tab that was open before the upgrade, reached with the Back button or restored by the browser: the web interface now loads the new version instead, starting with the first upgrade after this release.
