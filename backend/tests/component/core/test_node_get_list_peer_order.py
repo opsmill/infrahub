@@ -78,6 +78,8 @@ SCHEMA = SchemaRoot(
                         DropdownChoice(name="maintenance", label="Out of service"),
                     ],
                 ),
+                AttributeSchema(name="address", kind="IPHost", optional=True),
+                AttributeSchema(name="network", kind="IPNetwork", optional=True),
             ],
             relationships=[
                 RelationshipSchema(
@@ -138,6 +140,18 @@ PEER_ORDER_CASES = [
     PeerOrderCase(name="number_with_nulls", kind=PORT_KIND, relationship="device", order_by="rack_unit__value"),
     PeerOrderCase(name="text_too_large_for_an_index", kind=PORT_KIND, relationship="device", order_by="notes__value"),
     PeerOrderCase(name="label_of_a_dropdown", kind=PORT_KIND, relationship="device", order_by="status__label"),
+    PeerOrderCase(
+        name="binary_address_of_an_address", kind=PORT_KIND, relationship="device", order_by="address__binary_address"
+    ),
+    PeerOrderCase(
+        name="prefix_length_of_an_address", kind=PORT_KIND, relationship="device", order_by="address__prefixlen"
+    ),
+    PeerOrderCase(
+        name="binary_address_of_a_network", kind=PORT_KIND, relationship="device", order_by="network__binary_address"
+    ),
+    PeerOrderCase(
+        name="prefix_length_of_a_network", kind=PORT_KIND, relationship="device", order_by="network__prefixlen"
+    ),
     PeerOrderCase(name="peer_of_the_same_kind", kind=PORT_KIND, relationship="neighbor", order_by="name__value"),
     PeerOrderCase(name="several_peers_per_node", kind=DEVICE_KIND, relationship="ports", order_by="name__value"),
     PeerOrderCase(
@@ -302,16 +316,25 @@ class TestOrderByPeerAttribute:
     ) -> PeerOrderDataset:
         main = default_branch_scope_class
         devices: dict[str, Node] = {}
-        for name, rack_unit, status in (
-            ("leaf1", 7, "maintenance"),
-            ("leaf2", None, "active"),
-            ("spine1", 3, "maintenance"),
-            ("spine2", 9, "active"),
-            ("unused", 1, None),
-            ("retired", 2, None),
+        # The text, the binary address and the prefix length each give another order of the addresses and the networks.
+        for name, rack_unit, status, address, network in (
+            ("leaf1", 7, "maintenance", "10.0.0.10/24", "10.0.0.0/24"),
+            ("leaf2", None, "active", "10.0.0.2/32", "10.64.0.0/10"),
+            ("spine1", 3, "maintenance", None, None),
+            ("spine2", 9, "active", "9.0.0.1/8", "9.0.0.0/16"),
+            ("unused", 1, None, None, None),
+            ("retired", 2, None, None, None),
         ):
             device = await Node.init(db=db, schema=DEVICE_KIND, branch=main)
-            await device.new(db=db, name=name, rack_unit=rack_unit, notes=f"notes of {name}", status=status)
+            await device.new(
+                db=db,
+                name=name,
+                rack_unit=rack_unit,
+                notes=f"notes of {name}",
+                status=status,
+                address=address,
+                network=network,
+            )
             await device.save(db=db)
             devices[name] = device
 
