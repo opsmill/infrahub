@@ -23,7 +23,7 @@ from infrahub.core.schema import (
     SchemaRoot,
 )
 from infrahub.core.timestamp import Timestamp
-from tests.helpers.query_plan import explain_plan_operators
+from tests.helpers.query_plan import explain_plan_operators, operators_comparing
 
 if TYPE_CHECKING:
     from infrahub.core.branch import Branch
@@ -151,7 +151,8 @@ PEER_ORDER_CASES = [
 class SortKeysCase:
     name: str
     fields: tuple[str, ...]
-    groups_nodes: bool
+    groups_nodes_on_default_branch: bool
+    groups_nodes_on_another_branch: bool
     filters: dict[str, Any] = field(default_factory=dict)
 
 
@@ -181,30 +182,54 @@ FILTER_CASES = [
 
 
 SORT_KEYS_CASES = [
-    SortKeysCase(name="peer_first", fields=("device__name__value", "name__value"), groups_nodes=True),
-    SortKeysCase(name="label_of_a_peer_first", fields=("device__status__label", "name__value"), groups_nodes=False),
-    SortKeysCase(name="attribute_first", fields=("name__value", "device__name__value"), groups_nodes=False),
     SortKeysCase(
-        name="creation_time_first", fields=("node_metadata__created_at", "device__name__value"), groups_nodes=False
+        name="peer_first",
+        fields=("device__name__value", "name__value"),
+        groups_nodes_on_default_branch=True,
+        groups_nodes_on_another_branch=True,
     ),
     SortKeysCase(
-        name="update_time_last", fields=("device__name__value", "node_metadata__updated_at"), groups_nodes=True
+        name="label_of_a_peer_first",
+        fields=("device__status__label", "name__value"),
+        groups_nodes_on_default_branch=False,
+        groups_nodes_on_another_branch=False,
+    ),
+    SortKeysCase(
+        name="attribute_first",
+        fields=("name__value", "device__name__value"),
+        groups_nodes_on_default_branch=False,
+        groups_nodes_on_another_branch=False,
+    ),
+    SortKeysCase(
+        name="creation_time_first",
+        fields=("node_metadata__created_at", "device__name__value"),
+        groups_nodes_on_default_branch=False,
+        groups_nodes_on_another_branch=False,
+    ),
+    SortKeysCase(
+        name="update_time_last",
+        fields=("device__name__value", "node_metadata__updated_at"),
+        groups_nodes_on_default_branch=True,
+        groups_nodes_on_another_branch=True,
     ),
     SortKeysCase(
         name="update_time_before_a_later_key",
         fields=("device__name__value", "node_metadata__updated_at", "name__value"),
-        groups_nodes=False,
+        groups_nodes_on_default_branch=True,
+        groups_nodes_on_another_branch=False,
     ),
     SortKeysCase(
         name="filter_on_the_update_time_and_a_later_key",
         fields=("device__name__value", "name__value"),
-        groups_nodes=False,
+        groups_nodes_on_default_branch=True,
+        groups_nodes_on_another_branch=False,
         filters={"node_metadata__updated_at__after": Timestamp("2020-01-01T00:00:00Z").to_datetime()},
     ),
     SortKeysCase(
         name="filter_on_the_user_of_the_last_update_and_a_later_key",
         fields=("device__name__value", "name__value"),
-        groups_nodes=False,
+        groups_nodes_on_default_branch=True,
+        groups_nodes_on_another_branch=False,
         filters={"node_metadata__updated_by__id": "any-user"},
     ),
 ]
@@ -430,6 +455,33 @@ class TestOrderByPeerAttribute:
             "port4",
         ]
 
+    async def test_ports_of_one_device_follow_the_time_of_their_last_update_and_then_their_name_on_the_default_branch(
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, dataset: PeerOrderDataset
+    ) -> None:
+        order = OrderModel(
+            by=(
+                OrderByEntry(field="device__name__value", direction=OrderDirection.ASC),
+                OrderByEntry(field="node_metadata__updated_at", direction=OrderDirection.DESC),
+                OrderByEntry(field="name__value", direction=OrderDirection.ASC),
+            )
+        )
+
+        ports = await NodeManager.query(db=db, schema=PORT_KIND, branch=default_branch_scope_class, order=order)
+
+        assert [port.get_attribute("name").value for port in ports] == [
+            "port9",
+            "a-created-last",
+            "z-created-first",
+            "port6",
+            "port5",
+            "port7",
+            "port3",
+            "port2",
+            "port1",
+            "port8",
+            "port4",
+        ]
+
     async def test_a_second_attribute_of_the_device_sorts_the_ports_that_the_first_leaves_equal(
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, dataset: PeerOrderDataset
     ) -> None:
@@ -512,13 +564,20 @@ class TestOrderByPeerAttribute:
         ]
 
     @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in SORT_KEYS_CASES])
-    async def test_the_sort_keys_and_the_filters_decide_if_the_nodes_are_grouped_by_their_peers(
-        self, db: InfrahubDatabase, default_branch_scope_class: Branch, dataset: PeerOrderDataset, case: SortKeysCase
+    @pytest.mark.parametrize("on_feature_branch", [False, True])
+    async def test_the_sort_keys_the_filters_and_the_branch_decide_if_the_nodes_are_grouped_by_their_peers(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        dataset: PeerOrderDataset,
+        case: SortKeysCase,
+        on_feature_branch: bool,
     ) -> None:
+        branch = dataset.feature_branch if on_feature_branch else default_branch_scope_class
         query = await NodeGetListQuery.init(
             db=db,
-            branch=default_branch_scope_class,
-            schema=registry.schema.get_node_schema(name=PORT_KIND, branch=default_branch_scope_class, duplicate=False),
+            branch=branch,
+            schema=registry.schema.get_node_schema(name=PORT_KIND, branch=branch, duplicate=False),
             filters=case.filters,
             order=OrderModel(by=tuple(OrderByEntry(field=field) for field in case.fields)),
             limit=2,
@@ -526,8 +585,8 @@ class TestOrderByPeerAttribute:
 
         operators = await explain_plan_operators(db=db, query=query)
 
-        reads_of_grouped_nodes = [operator for operator in operators if operator.startswith("Unwind")]
-        assert bool(reads_of_grouped_nodes) is case.groups_nodes, operators
+        expected = case.groups_nodes_on_another_branch if on_feature_branch else case.groups_nodes_on_default_branch
+        assert bool(operators_comparing(operators=operators, variable="peer_paths")) is expected, operators
 
     @pytest.mark.parametrize("direction", list(OrderDirection))
     async def test_neo4j_reads_a_later_sort_key_after_it_sorts_the_nodes_by_the_first(

@@ -2421,11 +2421,13 @@ WITH %(tracked_vars)s,
             far for far in field_requirements if far.is_order and not far.is_filter and not far.is_metadata
         ]
         reads_later_keys = len(sort_keys_to_read) > 1
-        reads_last_update = any(
+        is_default_or_global = self.branch.is_default or self.branch.is_global
+        reads_last_update_from_edges = not is_default_or_global and any(
             far.is_metadata and far.field_name in METADATA_UPDATED_FIELDS for far in field_requirements
         )
-        # Neo4j 2026.05 loses rows of the last update when it reads later keys from rows that are already sorted.
-        can_group_by_peers = not (reads_later_keys and reads_last_update)
+        # Neo4j 2026.05 loses rows of the subquery that reads the last update from the edges when it reads later keys
+        # from rows that are already sorted.
+        can_group_by_peers = not (reads_later_keys and reads_last_update_from_edges)
         for far in field_requirements:
             # Skip metadata ordering - handled by _add_metadata_subqueries
             if far.is_metadata or not far.is_order:

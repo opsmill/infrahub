@@ -132,7 +132,7 @@ LIMIT 13
 
 On the pipelined runtime, Neo4j 2026.05.0 Enterprise returns 344 for item 3 in every run, which is the last change of its fourth field, not of its fifth. It returns 355 on the slotted and the parallel runtime, and Neo4j 2026.10.1 Enterprise returns 355 on all three, with the same plan on the pipelined runtime. The result depends on the `LIMIT`: with 10 in place of 13, it is correct on both versions.
 
-`NodeGetListQuery` (`backend/infrahub/core/query/node.py`) reads the last update of each node with such a subquery. `_add_node_order_attributes` therefore does not group the nodes by their peers when the query must read a later sort key and also sorts or filters by the last update: some nodes got an earlier time as their last update, and the pages were wrong. Remove the condition `can_group_by_peers` when Infrahub no longer supports Neo4j 2026.05.
+On a branch other than the default and the global branch, `NodeGetListQuery` (`backend/infrahub/core/query/node.py`) reads the last update of each node with such a subquery. There, `_add_node_order_attributes` therefore does not group the nodes by their peers when the query must read a later sort key and also sorts or filters by the last update: some nodes got an earlier time as their last update, and the pages were wrong. On the default and the global branch, the node itself stores its last update, so the query has no such subquery and groups the nodes. Remove the condition `can_group_by_peers` when Infrahub no longer supports Neo4j 2026.05.
 
 ## What write subqueries and `Eager` operators cost on the pipelined runtime
 
