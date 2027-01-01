@@ -220,3 +220,61 @@ def test_graphql_relationship_add_then_remove(
         variables=lambda: {"id": fleet.car_ids[3], "tags": [{"id": tag_id} for tag_id in tag_ids]},
         check=check,
     )
+
+
+@pytest.fixture(scope="module")
+async def group_id(db: InfrahubDatabase, fleet: Fleet) -> str:
+    """A group with all cars except the last two, so that a round can change a member and leave hundreds unchanged."""
+    group = await Node.init(db=db, schema="CoreStandardGroup", branch=fleet.branch)
+    await group.new(db=db, name="large-group", members=fleet.car_ids[:-2])
+    await group.save(db=db)
+    return group.id
+
+
+def test_graphql_update_replaces_one_member_of_a_large_group(
+    exec_async: Callable[..., Any],
+    run_mutation: Callable[..., Any],
+    db: InfrahubDatabase,
+    fleet: Fleet,
+    group_id: str,
+) -> None:
+    """Send the complete list of members, of which one differs from the stored list."""
+    source = """
+    mutation ($id: String, $members: [RelatedNodeInput]) {
+        CoreStandardGroupUpdate(data: {id: $id, members: {peers: $members}}) { ok }
+    }
+    """
+    last_members = itertools.cycle(fleet.car_ids[-2:])
+
+    def check(data: dict[str, Any]) -> None:
+        assert data["CoreStandardGroupUpdate"]["ok"] is True
+        group = exec_async(NodeManager.get_one, db=db, id=group_id, branch=fleet.branch)
+        members = exec_async(group.members.get_relationships, db=db)
+        assert {member.peer_id for member in members} == set(fleet.car_ids[:-1])
+
+    run_mutation(
+        source=source,
+        variables=lambda: {
+            "id": group_id,
+            "members": [{"id": car_id} for car_id in [*fleet.car_ids[:-2], next(last_members)]],
+        },
+        check=check,
+    )
+
+
+def test_graphql_relationship_add_then_remove_of_a_large_group(
+    run_mutation: Callable[..., Any], fleet: Fleet, group_id: str
+) -> None:
+    """Add a member and remove it again, so that every round starts from the same state."""
+    source = """
+    mutation ($id: String, $members: [RelatedNodeInput]) {
+        RelationshipAdd(data: {id: $id, name: "members", nodes: $members}) { ok }
+        RelationshipRemove(data: {id: $id, name: "members", nodes: $members}) { ok }
+    }
+    """
+
+    def check(data: dict[str, Any]) -> None:
+        assert data["RelationshipAdd"]["ok"] is True
+        assert data["RelationshipRemove"]["ok"] is True
+
+    run_mutation(source=source, variables=lambda: {"id": group_id, "members": [{"id": fleet.car_ids[-1]}]}, check=check)
