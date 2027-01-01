@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from infrahub.core.branch.models import Branch
-from infrahub.core.constants import BranchSupportType, MetadataOptions
+from infrahub.core.constants import BranchSupportType
 from infrahub.core.grouped_attribute_read import GroupedAttributeReadPolicy
 from infrahub.core.manager import NodeManager
 from infrahub.core.metadata.model import MetadataQueryOptions
@@ -124,7 +124,6 @@ class ComputedLabelDataLoader(NodeDataLoader):
             query_params=GetManyParams(
                 branch=self.query_params.branch,
                 at=self.query_params.at,
-                include_metadata=MetadataQueryOptions.at_every_level(MetadataOptions.LINKED_NODES),
                 branch_agnostic=schema.branch is BranchSupportType.AGNOSTIC,
             ),
         )

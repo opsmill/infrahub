@@ -1219,7 +1219,7 @@ class NodeManager:
         """Return a list of nodes based on their IDs.
 
         When `fields` is set, `attributes_if_valid` names more attributes to read. A node is loaded without them when its
-        schema does not allow one of their values.
+        schema does not allow one of their values. Without `fields`, all attributes are read and it has no effect.
 
         Without `raise_on_too_many_peers`, a relationship of cardinality one that has several peers is not loaded.
 
@@ -1325,7 +1325,7 @@ class NodeManager:
                 schema=node.schema,
                 at=at,
                 data=new_node_data,
-                attributes_if_valid=attributes_if_valid,
+                attributes_if_valid=attributes_if_valid if fields else (),
             )
             item._set_created_at(node.created_at)
             item._set_created_by(node.created_by)
