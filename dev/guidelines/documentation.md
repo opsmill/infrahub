@@ -104,6 +104,7 @@ agents with a job to finish.
 - Before citing a concrete name — a test function, a flow or automation's registered name, a config key, a file path from the repository root — grep for it and copy it verbatim: a near-miss name sends the reader (and every grep) to nothing. Label not-yet-written coverage as planned/unverified instead of naming a test that isn't there
 - Run every command a doc tells the reader to run, as written and from the stated starting point. The recurring failures are a missing required subcommand, a service name the compose file doesn't define, `cd`s that compound when a block is pasted as one, and an env var that expands on the host when the value only exists inside the container (wrap it in `docker compose exec <svc> sh -c '...'`)
 - Before restating a claim inherited from working notes, a spec, or a code comment, re-verify the behavior against the current code, including when resources are acquired and released: a source recording the claim does not confirm the claim is still true
+- When a statement depends on how a dependency behaves internally, name the version you checked and say to check it again at the next upgrade: "In Prefect 3.9.8, neither the worker nor the server makes a decision based on this state. Check this again when you upgrade Prefect"
 
 ### Don't
 
