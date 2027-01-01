@@ -69,7 +69,7 @@ Follow BDD structure consistently:
 
 ## The test has to fail when the behavior breaks
 
-Before you call a test done, ask what would make it fail. Four shapes pass when the component is wrong:
+Before you call a test done, ask what would make it fail. Five shapes pass when the component is wrong:
 
 - **A name that promises more than the assertions check.** Assert every outcome the name states, or
   rename the test:
@@ -94,6 +94,17 @@ Before you call a test done, ask what would make it fail. Four shapes pass when 
   names the wrong artifact or branch. Assert both the exact arguments with `toHaveBeenCalledWith` and
   the count with `toHaveBeenCalledTimes(1)`. When the call loads data, make the mock return it and assert
   what the user then sees.
+- **A call that an earlier step already made.** When the lists reload at the start of a deletion and
+  again at its end, `toHaveBeenCalled()` passes without the second reload. Hold the task open, clear
+  the mock, end the task, then assert:
+
+  ```tsx
+  // The first reload is over. The key leaves out the check of the task, which is still running.
+  await expect.poll(() => queryClient.isFetching({ queryKey: branchesQueryKeys.all })).toBe(0);
+  vi.mocked(getBranchesFromApi).mockClear();
+  endTask();
+  await expect.poll(() => vi.mocked(getBranchesFromApi).mock.calls.length).toBe(1);
+  ```
 
 A behavior change needs a test that exercises the new behavior, not the old default: replacing a
 hardcoded `"main"` with a `is_default` lookup is only covered by a case whose default branch *isn't*
@@ -318,6 +329,24 @@ describe("TaskStatus", () => {
 });
 ```
 
+### Keep mocks and fixtures type-checked
+
+Do not cast a mock or a fixture with `as unknown as`: the cast hides the fields it leaves out, and the
+ones added to the type later. Pass `{ partial: true }` to `vi.mocked` when the component reads only part
+of a large result, such as a query, and give a fixture the type that the real function returns.
+
+```tsx
+// ❌ Hides that `pageParams` is missing
+vi.mocked(useGetBranchesPaginated).mockReturnValue({
+  data: { pages: [branches] },
+} as unknown as ReturnType<typeof useGetBranchesPaginated>);
+
+// ✅ `data` can be the only field, but it must be complete
+vi.mocked(useGetBranchesPaginated, { partial: true }).mockReturnValue({
+  data: { pages: [branches], pageParams: [0] },
+});
+```
+
 ## Test Isolation
 
 Isolation is each file's own job: do not register a global `setupFiles` hook in `vitest.config.ts` to reset state for everyone — a test that needs an initial condition sets it up and restores it in its own file, as below.
@@ -341,62 +370,6 @@ Colocate tests with components using `.test.tsx` extension:
 ```text
 src/entities/schema/components/status-badge.tsx
 src/entities/schema/components/status-badge.test.tsx
-```
-
-## Example: Complete Test File
-
-```tsx
-import { describe, expect, test } from "vitest";
-import { userEvent } from "vitest/browser";
-
-import { render } from "../../../../tests/components/render";
-import { List } from "./list";
-
-describe("List Component", () => {
-  test("renders empty list state correctly", async () => {
-    // GIVEN
-    const defaultValue: string[] = [];
-
-    // WHEN
-    const component = await render(<List defaultValue={defaultValue} />);
-
-    // THEN
-    await expect.element(component.getByPlaceholder("Add a new item + hit 'enter'")).toBeVisible();
-    await expect.element(component.getByText("Empty list")).toBeVisible();
-  });
-
-  test("adds new item when pressing enter", async () => {
-    // GIVEN
-    let items: string[] = [];
-    const component = await render(<List onChange={(newItems) => (items = newItems)} />);
-    const input = component.getByPlaceholder("Add a new item + hit 'enter'");
-
-    // WHEN
-    await input.fill("test item");
-    await userEvent.keyboard("{enter}");
-
-    // THEN
-    await expect.element(component.getByText("test item")).toBeVisible();
-    await expect.element(input).toHaveValue("");
-    expect(items).toEqual(["test item"]);
-  });
-
-  test("removes item when clicking delete button", async () => {
-    // GIVEN
-    let items: string[] = ["test item"];
-    const component = await render(
-      <List defaultValue={items} onChange={(newItems) => (items = newItems)} />
-    );
-
-    // WHEN
-    await component.getByRole("button", { name: "Remove" }).click();
-
-    // THEN
-    await expect.element(component.getByText("Empty list")).toBeVisible();
-    await expect.element(component.baseElement).not.toMatchTextContent("test item");
-    expect(items).toEqual([]);
-  });
-});
 ```
 
 ## The suite runs as a dev build
@@ -486,7 +459,7 @@ Before submitting your component tests:
 - [ ] Test file is colocated with component (`.test.tsx` next to `.tsx`)
 - [ ] Test names state the behavior, and the assertions cover every outcome the name states
 - [ ] Tests don't test third-party library behavior
-- [ ] Test file type-checks cleanly — no implicit `any` in render-helper signatures, mock callbacks, or wrapper components. The project has pre-existing `tsc` errors unrelated to your work, but new test files must not add to the count. Verify with `pnpm exec tsc --noEmit -p tsconfig.json` before committing.
+- [ ] Test file type-checks cleanly — no `as unknown as` on a mock or a fixture, no implicit `any` in render-helper signatures, mock callbacks, or wrapper components. The project has pre-existing `tsc` errors unrelated to your work, but new test files must not add to the count. Verify with `pnpm exec tsc --noEmit -p tsconfig.json` before committing.
 
 ## Related Resources
 

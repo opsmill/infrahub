@@ -2,7 +2,7 @@
 
 > Part of: `dev/guidelines/frontend/`
 
-Rules for structuring detail pages with nested routes, tab bars, and parent-loaded data. These exist because the path-based tab routing migration (PR for branch `ple-infp-554-qsp`) shipped four similar migrations whose patterns drifted (some tab bars had `<nav aria-label="Tabs">`, some didn't; some children re-fetched parent data, some used outlet context; ~16 untyped `useParams() as { … }` casts proliferated).
+Rules for structuring detail pages with nested routes, tab bars, and parent-loaded data.
 
 ## Detail-page route shape
 

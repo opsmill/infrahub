@@ -31,7 +31,7 @@ For a worked decision process, see [Choosing tests](../../guides/backend/choosin
 
 ### Where a test goes
 
-A unit test mirrors the source path: `backend/infrahub/core/node/standard.py` → `backend/tests/unit/core/node/test_standard.py`. A component test goes in the topic directory of its area — a node metadata query in `backend/tests/component/graphql/metadata/`, not appended to `test_graphql_query.py` — and starts a new module there when no module fits, so the next coverage check finds it beside the tests of the same feature.
+A unit test mirrors the source path: `backend/infrahub/core/node/standard.py` → `backend/tests/unit/core/node/test_standard.py`. A component test goes in the topic directory of its area — a GraphQL query of node metadata in `backend/tests/component/graphql/metadata/`, not appended to `test_graphql_query.py` — and starts a new module there when no module fits, so the next coverage check finds it beside the tests of the same feature.
 
 For local Docker-suite setup, see
 [Running integration_docker tests locally](../../guides/backend/choosing-tests.md#running-integration_docker-tests-locally).

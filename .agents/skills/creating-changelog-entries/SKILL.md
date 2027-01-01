@@ -163,7 +163,15 @@ uv run towncrier create -c "Migrated the frontend build to pnpm workspaces" +pnp
   regression: use `fixed` and name the release that introduced it, not `changed`.
 - **Calling a populated instance a "node".** A fragment follows *Infrahub Terminology* in `docs/AGENTS.md`.
 - **Wrong tense or multiple sentences.** One past-tense sentence, plus the contributor credit when
-  one applies.
+  one applies. For a changed default, name the setting, the old value and the new value. The reason,
+  the deployments that keep the old value and the steps to take go in the documentation or
+  the pull request description:
+
+  ```text
+  ✅ Changed the default of `<SETTING>` from `<old path>` to `<new path>`.
+  ❌ Changed the default of `<SETTING>` from `<old path>` to `<new path>`, the file in which the image
+     already sets ..., so a task worker no longer fails .... Deployments that set the variable keep ....
+  ```
 - **Dropping the credit of a taken-over contribution.** A PR that finishes an external
   contributor's PR still credits that contributor; see
   [Crediting External Contributors](#crediting-external-contributors).
