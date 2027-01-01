@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Protocol, TypeVar, cast, overload
+from typing import TYPE_CHECKING, Any, ClassVar, Protocol, TypeVar, cast, overload
 
 from infrahub_sdk.template.exceptions import JinjaTemplateError
 from infrahub_sdk.utils import is_valid_uuid
@@ -69,7 +69,7 @@ from .base import BaseNode, BaseNodeMeta, BaseNodeOptions
 from .node_property_attribute import DisplayLabel, HumanFriendlyIdentifier
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Collection, Sequence
     from typing import Self
 
     from infrahub.core.branch import Branch
@@ -151,6 +151,9 @@ def _owner_path(field_name: str) -> str:
 
 
 class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
+    ATTRIBUTES_OF_COMPUTED_FIELDS: ClassVar[dict[str, tuple[str, ...]]] = {}
+    """For each field that this class computes for a GraphQL response, the attributes from which it computes the value."""
+
     @classmethod
     def __init_subclass_with_meta__(
         cls, _meta: BaseNodeOptions | None = None, default_filter: None = None, **options: dict[str, Any]
@@ -339,6 +342,15 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
             HumanFriendlyIdentifier(node_schema=self._schema, template=self._schema.human_friendly_id),
         )
         return any(name in definition.node_relationships for definition in label_definitions)
+
+    def get_labels_to_compute(self, fields: Collection[str]) -> list[HumanFriendlyIdentifier | DisplayLabel]:
+        """Return the definitions of the labels that `fields` requests and that have no stored value."""
+        labels: list[HumanFriendlyIdentifier | DisplayLabel] = []
+        if "hfid" in fields and self.hfid_needs_read():
+            labels.append(HumanFriendlyIdentifier(node_schema=self._schema, template=self._schema.human_friendly_id))
+        if "display_label" in fields and self.display_label_needs_read():
+            labels.append(DisplayLabel(node_schema=self._schema, template=self._schema.display_label))
+        return labels
 
     async def compute_labels(self, db: InfrahubDatabase) -> None:
         """Recompute the display label and HFID from the node's current fields, without saving them."""

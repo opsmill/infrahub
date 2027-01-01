@@ -6,28 +6,29 @@ from typing import TYPE_CHECKING, Any
 
 from infrahub.database import retry_db_transaction
 from infrahub.graphql.field_extractor import extract_graphql_fields
-from infrahub.graphql.loaders.node import GetManyParams, NodeDataLoader
+from infrahub.graphql.loaders.node import ComputedLabelDataLoader, GetManyParams, NodeDataLoader
 from infrahub.graphql.metadata import build_metadata_query_options
 
 if TYPE_CHECKING:
     from graphql import GraphQLResolveInfo
 
     from infrahub.core.branch.models import Branch
+    from infrahub.core.node import Node
     from infrahub.core.timestamp import Timestamp
     from infrahub.database import InfrahubDatabase
     from infrahub.graphql.initialization import GraphqlContext
 
 
 class ObjectByIdResolver:
-    """Load the objects the fields of one request name by id, in batches, each object once.
+    """Load the nodes that the fields of one request name by id, together for all nodes of a page.
 
-    One loader serves every field read with the same branch, time and sub-selection, whichever field it
-    is, so a page of objects costs one read for everything its fields name, and an object named by
-    several fields is loaded once.
+    Fields with the same branch, time and sub-selection share their reads, so a node that several of these fields name
+    is read once. A node whose requested `hfid` or `display_label` has no stored value is read a second time, with
+    the attributes and the peers that this label uses.
     """
 
     def __init__(self) -> None:
-        self._data_loader_instances: dict[GetManyParams, NodeDataLoader] = {}
+        self._data_loader_instances: dict[tuple[type[NodeDataLoader], GetManyParams], NodeDataLoader] = {}
 
     def _get_or_create_loader(
         self,
@@ -35,16 +36,43 @@ class ObjectByIdResolver:
         branch: Branch,
         at: Timestamp | None,
         fields: dict[str, Any],
+        loader_class: type[NodeDataLoader] = NodeDataLoader,
+        attributes_if_valid: frozenset[str] = frozenset(),
     ) -> NodeDataLoader:
         query_params = GetManyParams(
             fields=fields,
             at=at,
             branch=branch,
             include_metadata=build_metadata_query_options(node_fields=fields),
+            raise_on_too_many_peers=False,
+            attributes_if_valid=attributes_if_valid,
         )
-        if query_params not in self._data_loader_instances:
-            self._data_loader_instances[query_params] = NodeDataLoader(db=db, query_params=query_params)
-        return self._data_loader_instances[query_params]
+        key = (loader_class, query_params)
+        if key not in self._data_loader_instances:
+            self._data_loader_instances[key] = loader_class(db=db, query_params=query_params)
+        return self._data_loader_instances[key]
+
+    async def _load(self, graphql_context: GraphqlContext, object_id: str, fields: dict[str, Any]) -> Node | None:
+        loader = self._get_or_create_loader(
+            db=graphql_context.db, branch=graphql_context.branch, at=graphql_context.at, fields=fields
+        )
+        obj = await loader.load(object_id)
+        if obj is None:
+            return None
+        labels = obj.get_labels_to_compute(fields=fields)
+        if not labels:
+            return obj
+
+        # A label without a stored value is computed from attributes that the query does not have to select.
+        loader = self._get_or_create_loader(
+            db=graphql_context.db,
+            branch=graphql_context.branch,
+            at=graphql_context.at,
+            fields=fields,
+            loader_class=ComputedLabelDataLoader,
+            attributes_if_valid=frozenset(name for label in labels for name in label.node_attributes),
+        )
+        return await loader.load(object_id)
 
     async def resolve(self, parent: dict[str, Any], info: GraphQLResolveInfo) -> dict[str, Any] | None:
         """Resolve a field whose parent dict holds `{"id": ...}` under the field's name, or None."""
@@ -56,15 +84,11 @@ class ObjectByIdResolver:
         fields = extract_graphql_fields(info=info)
         if "hfid" in fields:
             fields["human_friendly_id"] = None
-        loader = self._get_or_create_loader(
-            db=graphql_context.db, branch=graphql_context.branch, at=graphql_context.at, fields=fields
-        )
-        obj = await loader.load(reference["id"])
+        obj = await self._load(graphql_context=graphql_context, object_id=reference["id"], fields=fields)
         if obj is None:
             return None
-        return await obj.to_graphql(
-            db=graphql_context.db, fields=fields, related_node_ids=graphql_context.related_node_ids
-        )
+        async with graphql_context.db.start_session(read_only=True) as db:
+            return await obj.to_graphql(db=db, fields=fields, related_node_ids=graphql_context.related_node_ids)
 
 
 @retry_db_transaction(name="object_by_id_resolver")

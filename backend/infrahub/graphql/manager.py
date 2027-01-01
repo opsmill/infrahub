@@ -824,7 +824,7 @@ class GraphQLSchemaManager:
         main_attrs = {
             "is_protected": graphene.Boolean(required=False, deprecation_reason=LINK_IS_PROTECTED_DEPRECATION_REASON),
             "updated_at": graphene.DateTime(required=False),
-            "source": graphene.Field(data_source),
+            "source": graphene.Field(data_source, resolver=object_by_id_resolver),
             "owner": graphene.Field(data_owner, deprecation_reason=LINK_OWNER_DEPRECATION_REASON),
             "Meta": type("Meta", (object,), meta_attrs),
         }

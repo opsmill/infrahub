@@ -1,19 +1,19 @@
 from dataclasses import dataclass, field
 from typing import Any
 
-from aiodataloader import DataLoader
-
 from infrahub.core.branch.models import Branch
 from infrahub.core.grouped_attribute_read import GroupedAttributeReadPolicy
 from infrahub.core.manager import NodeManager
 from infrahub.core.metadata.model import MetadataQueryOptions
+from infrahub.core.node import Node
 from infrahub.core.order import OrderModel
 from infrahub.core.relationship.model import Relationship
 from infrahub.core.schema.relationship_schema import RelationshipSchema
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
 
-from .shared import to_frozen_set
+from .node import GetManyParams, NodeDataLoader
+from .shared import ErrorIsolatingDataLoader, to_frozen_set
 
 
 @dataclass
@@ -51,7 +51,12 @@ class QueryPeerParams:
         return hash(hash_str)
 
 
-class PeerRelationshipsDataLoader(DataLoader[str, list[Relationship]]):
+class PeerRelationshipsDataLoader(ErrorIsolatingDataLoader[list[Relationship]]):
+    """Read the relationships of nodes together, then the different peers of these relationships together.
+
+    The error of a peer that cannot be read is raised for each node that leads to it, and for no other node.
+    """
+
     def __init__(
         self,
         db: InfrahubDatabase,
@@ -63,30 +68,42 @@ class PeerRelationshipsDataLoader(DataLoader[str, list[Relationship]]):
         super().__init__(*args, **kwargs)
         self.query_params = query_params
         self.db = db
-        self.grouped_attribute_read_policy = grouped_attribute_read_policy
+        self.peer_loader = NodeDataLoader(
+            db=db,
+            query_params=GetManyParams(
+                branch=query_params.branch,
+                fields=query_params.fields,
+                at=query_params.at,
+                include_metadata=query_params.include_metadata,
+                branch_agnostic=query_params.branch_agnostic,
+            ),
+            grouped_attribute_read_policy=grouped_attribute_read_policy,
+        )
 
-    async def batch_load_fn(self, keys: list[Any]) -> list[list[Relationship]]:
+    async def read(self, keys: list[str]) -> list[list[Relationship] | Exception]:
         async with self.db.start_session(read_only=True) as db:
-            peer_rels = await NodeManager.query_peers(
+            relationships = await NodeManager.query_peers(
                 db=db,
                 ids=keys,
                 source_kind=self.query_params.source_kind,
                 schema=self.query_params.schema,
                 filters=self.query_params.filters,
-                fields=self.query_params.fields,
                 at=self.query_params.at,
                 branch=self.query_params.branch,
                 branch_agnostic=self.query_params.branch_agnostic,
                 include_metadata=self.query_params.include_metadata,
-                fetch_peers=True,
                 order=self.query_params.order,
-                grouped_attribute_read_policy=self.grouped_attribute_read_policy,
             )
-        peer_rels_by_node_id: dict[str, list[Relationship]] = {}
-        for rel in peer_rels:
-            node_id = rel.node_id
-            if node_id not in peer_rels_by_node_id:
-                peer_rels_by_node_id[node_id] = []
-            peer_rels_by_node_id[node_id].append(rel)
+        peers = await self.peer_loader.read_each(keys=(relationship.get_peer_id() for relationship in relationships))
 
-        return [peer_rels_by_node_id.get(node_id, []) for node_id in keys]
+        relationships_by_node_id: dict[str, list[Relationship]] = {node_id: [] for node_id in keys}
+        errors: dict[str, Exception] = {}
+        for relationship in relationships:
+            peer_id = relationship.get_peer_id()
+            peer = peers[peer_id]
+            if isinstance(peer, Node):
+                relationship.set_peer(value=peer)
+                relationships_by_node_id[relationship.node_id].append(relationship)
+            else:
+                errors.setdefault(relationship.node_id, peer or KeyError(peer_id))
+        return [errors.get(node_id, relationships_by_node_id[node_id]) for node_id in keys]

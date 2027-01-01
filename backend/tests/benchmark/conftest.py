@@ -7,6 +7,7 @@ from types import FunctionType, MethodType
 from typing import Any
 
 import pytest
+from graphql import ExecutionResult
 from infrahub_testcontainers.otel import measure
 from opentelemetry import trace
 from opentelemetry.sdk.trace import TracerProvider
@@ -261,11 +262,20 @@ async def run_graphql(
 ) -> Callable[..., Any]:
     """Run a GraphQL operation once to check it, warm it up, then measure it.
 
-    The first run must return data and no error, so that a benchmark whose operation is rejected
-    fails instead of timing the error path. `check` receives the data of that first run.
+    The first run must return data and `expected_errors` errors, so that a benchmark whose operation is
+    rejected fails instead of timing the error path. `check` receives the data of that first run.
+
+    A GraphQL context keeps the relationships that it has read. With `new_context`, each run gets a
+    context of its own, so that a benchmark of relationships reads them from the database every time.
     """
 
-    def _run(source: str, check: Callable[[dict[str, Any]], None], variables: dict[str, Any] | None = None) -> None:
+    def _run(
+        source: str,
+        check: Callable[[dict[str, Any]], None],
+        variables: dict[str, Any] | None = None,
+        new_context: bool = False,
+        expected_errors: int = 0,
+    ) -> None:
         benchmark_branch.update_schema_hash()
         gql_params = exec_async(prepare_graphql_params, db=db, branch=benchmark_branch)
         arguments: dict[str, Any] = {
@@ -276,15 +286,21 @@ async def run_graphql(
             "variable_values": variables or {},
         }
 
-        result = exec_async(graphql, **arguments)
-        assert result.errors is None, result.errors
+        async def execute_in_new_context(**kwargs: Any) -> ExecutionResult:
+            new_params = await prepare_graphql_params(db=db, branch=benchmark_branch)
+            kwargs["context_value"] = new_params.context
+            return await graphql(**kwargs)
+
+        execute = execute_in_new_context if new_context else graphql
+        result = exec_async(execute, **arguments)
+        assert len(result.errors or []) == expected_errors, result.errors
         assert result.data
         check(result.data)
 
         for _ in range(NBR_WARMUP):
-            exec_async(graphql, **arguments)
+            exec_async(execute, **arguments)
 
-        aio_benchmark(graphql, **arguments)
+        aio_benchmark(execute, **arguments)
 
     return _run
 

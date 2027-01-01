@@ -13,6 +13,7 @@ from infrahub.core.constants import (
     RelationshipCardinality,
     RelationshipDirection,
 )
+from infrahub.core.constants.schema import DISPLAY_LABEL_ATTRIBUTE_NAME
 from infrahub.core.metadata.model import MetadataQueryOptions
 from infrahub.core.node import Node
 from infrahub.core.node.delete_validator import NodeDeleteValidator
@@ -44,11 +45,11 @@ from infrahub.core.schema import (
     TemplateSchema,
 )
 from infrahub.core.timestamp import Timestamp
-from infrahub.exceptions import NodeNotFoundError, ProcessingError, SchemaNotFoundError
+from infrahub.exceptions import NodeNotFoundError, ProcessingError, SchemaNotFoundError, ValidationError
 from infrahub.utilities.chunks import chunked
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable, Iterable
+    from collections.abc import Awaitable, Callable, Collection, Iterable
 
     from infrahub.core.branch import Branch
     from infrahub.core.constants import RelationshipHierarchyDirection
@@ -1152,6 +1153,40 @@ class NodeManager:
         return node
 
     @staticmethod
+    def _get_attributes_of_computed_fields(nodes: Iterable[NodeToProcess], fields: dict[str, Any]) -> set[str]:
+        """Return the attributes that the requested computed fields of these nodes need."""
+        nodes_by_kind = {node.schema.kind: node for node in nodes if node.schema is not None}
+        return {
+            attribute_name
+            for node in nodes_by_kind.values()
+            for field_name, attribute_names in identify_node_class(node=node).ATTRIBUTES_OF_COMPUTED_FIELDS.items()
+            if field_name in fields
+            for attribute_name in attribute_names
+        }
+
+    @staticmethod
+    async def _load_node(
+        db: InfrahubDatabase,
+        node: NodeToProcess,
+        schema: NodeSchema | ProfileSchema | TemplateSchema,
+        at: Timestamp,
+        data: dict[str, Any],
+        attributes_if_valid: Collection[str],
+    ) -> Node:
+        """Load a node, without `attributes_if_valid` when the schema does not allow one of its values."""
+        node_class = identify_node_class(node=node)
+        branch = await registry.get_branch(db=db, branch=node.branch)
+        item = await node_class.init(schema=schema, branch=branch, at=at, db=db)
+        try:
+            return await item.load(**data, db=db)
+        except ValidationError:
+            # A stored display label is loaded without a validation, so it cannot be the cause.
+            names_to_leave_out = set(attributes_if_valid) - {DISPLAY_LABEL_ATTRIBUTE_NAME}
+            data = {name: value for name, value in data.items() if name not in names_to_leave_out}
+        item = await node_class.init(schema=schema, branch=branch, at=at, db=db)
+        return await item.load(**data, db=db)
+
+    @staticmethod
     def _pool_tracked_attribute_names(
         schemas: Iterable[NodeSchema | ProfileSchema | TemplateSchema], fields: dict | None
     ) -> frozenset[str]:
@@ -1178,11 +1213,20 @@ class NodeManager:
         prefetch_relationships: bool = False,
         branch_agnostic: bool = False,
         grouped_attribute_read_policy: GroupedAttributeReadPolicy | None = None,
+        raise_on_too_many_peers: bool = True,
+        attributes_if_valid: Collection[str] = (),
     ) -> dict[str, Node]:
         """Return a list of nodes based on their IDs.
 
+        When `fields` is set, `attributes_if_valid` names more attributes to read. A node is loaded without them when its
+        schema does not allow one of their values. Without `fields`, all attributes are read and it has no effect.
+
+        Without `raise_on_too_many_peers`, a relationship of cardinality one that has several peers is not loaded.
+
         Raises:
             SchemaNotFoundError: When the schema associated with one of the nodes cannot be found.
+            ValueError: When a relationship of cardinality one has several peers, unless `raise_on_too_many_peers` is
+                False.
 
         """
         branch = await registry.get_branch(branch=branch, db=db)
@@ -1216,11 +1260,19 @@ class NodeManager:
                 schemas=[node.schema for node in nodes_info_by_id.values() if node.schema is not None], fields=fields
             )
 
+        fields_to_read = fields
+        if fields:
+            attributes_if_valid = {
+                *attributes_if_valid,
+                *cls._get_attributes_of_computed_fields(nodes=nodes_info_by_id.values(), fields=fields),
+            }.difference(fields)
+            fields_to_read = {name: {"value": None} for name in attributes_if_valid} | fields
+
         async def build_attribute_query(group_values: bool = False) -> NodeListGetAttributeQuery:
             return await NodeListGetAttributeQuery.init(
                 db=db,
                 ids=list(nodes_info_by_id.keys()),
-                fields=fields,
+                fields=fields_to_read,
                 branch=branch,
                 include_metadata=attribute_metadata_options,
                 tracking_pool_attribute_names=tracking_pool_attribute_names,
@@ -1230,7 +1282,7 @@ class NodeManager:
             )
 
         use_grouped_attributes = grouped_attribute_read_policy is not None and grouped_attribute_read_policy.applies(
-            fields=fields, nodes=nodes_info_by_id.values(), include_metadata=include_metadata
+            fields=fields_to_read, nodes=nodes_info_by_id.values(), include_metadata=include_metadata
         )
 
         query = await build_attribute_query(group_values=use_grouped_attributes)
@@ -1267,10 +1319,14 @@ class NodeManager:
             if node_id in node_attributes:
                 new_node_data.update(node_attributes[node_id])
 
-            node_class = identify_node_class(node=node)
-            node_branch = await registry.get_branch(db=db, branch=node.branch)
-            item = await node_class.init(schema=node.schema, branch=node_branch, at=at, db=db)
-            await item.load(**new_node_data, db=db)
+            item = await cls._load_node(
+                db=db,
+                node=node,
+                schema=node.schema,
+                at=at,
+                data=new_node_data,
+                attributes_if_valid=attributes_if_valid if fields else (),
+            )
             item._set_created_at(node.created_at)
             item._set_created_by(node.created_by)
             item._set_updated_at(node.updated_at)
@@ -1293,6 +1349,7 @@ class NodeManager:
             include_metadata=relationships_metadata_options,
             prefetch_relationships=prefetch_relationships,
             fields=fields,
+            raise_on_too_many_peers=raise_on_too_many_peers,
         )
 
         return nodes
@@ -1359,6 +1416,7 @@ class NodeManager:
         prefetch_relationships: bool,
         fields: dict[str, Any] | None,
         prefetch_relationship_names: set[str] | None = None,
+        raise_on_too_many_peers: bool = True,
     ) -> None:
         if not prefetch_relationships and not fields:
             return
@@ -1426,6 +1484,7 @@ class NodeManager:
                 cardinality_one_identifiers_by_kind=cardinality_one_identifiers_by_kind,
                 insert_peer_node=prefetch_relationships,
                 prefetch_relationship_names=prefetch_relationship_names,
+                raise_on_too_many_peers=raise_on_too_many_peers,
             )
 
     @classmethod
@@ -1438,6 +1497,7 @@ class NodeManager:
         cardinality_one_identifiers_by_kind: dict[str, dict[str, RelationshipDirection]] | None,
         insert_peer_node: bool,
         prefetch_relationship_names: set[str] | None = None,
+        raise_on_too_many_peers: bool = True,
     ) -> None:
         if not grouped_peer_nodes.has_node(node_id=node.get_id()):
             if insert_peer_node:
@@ -1483,6 +1543,8 @@ class NodeManager:
             else:
                 continue
             if rel_schema.cardinality is RelationshipCardinality.ONE and len(rel_peers) > 1:
+                if not raise_on_too_many_peers:
+                    continue
                 raise ValueError("At most, one relationship expected")
 
             rel_peers_with_metadata: list[PeerWithRelationshipMetadata] = []

@@ -16,10 +16,11 @@ from infrahub.core.query.relationship import RelationshipGetPeerQuery
 from infrahub.core.registry import registry
 from infrahub.core.relationship import Relationship
 from infrahub.core.schema import AttributeSchema, NodeSchema, SchemaRoot
+from infrahub.core.schema.attribute_parameters import TextAttributeParameters
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
-from infrahub.exceptions import NodeNotFoundError
+from infrahub.exceptions import NodeNotFoundError, ValidationError
 from tests.constants import TestKind
 from tests.helpers.db_query_counter import CountingInfrahubDatabase
 from tests.helpers.schema import DEVICE_SCHEMA
@@ -431,6 +432,17 @@ async def test_get_many(
 ) -> None:
     nodes = await NodeManager.get_many(db=db, ids=[criticality_low.id, criticality_medium.id])
     assert len(nodes) == 2
+
+
+async def test_get_many_without_fields_does_not_leave_out_a_value_that_the_schema_does_not_allow(
+    db: InfrahubDatabase, default_branch: Branch, criticality_low: Node
+) -> None:
+    schema = registry.schema.get_node_schema(name="TestCriticality", branch=default_branch, duplicate=True)
+    schema.get_attribute("name").parameters = TextAttributeParameters(regex="^[A-Z]+$")
+    registry.schema.set(name="TestCriticality", schema=schema, branch=default_branch.name)
+
+    with pytest.raises(ValidationError, match="low"):
+        await NodeManager.get_many(db=db, ids=[criticality_low.id], attributes_if_valid={"name"})
 
 
 async def test_get_many_with_parallel_runtime(
