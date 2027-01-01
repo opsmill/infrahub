@@ -67,7 +67,8 @@ UI, use a plain function instead.
 A run can wait in the queue while another run deletes a branch and a user creates a new one with the
 same name. A flow that finds its data by name then changes the new branch.
 
-- Pass the ID next to the name, as a required parameter. Do not make it optional to keep the runs
+- Pass the ID next to the name, as a required parameter, and compare it with the ID of the branch that
+  the flow loads by name. Do not make it optional to keep the runs
   that were queued before an upgrade working: a deletion that fails can be requested again, one that
   skips the check can delete the wrong branch.
 - When another run can change the same branch, take the lock first, check by ID that the branch still
@@ -76,17 +77,19 @@ same name. A flow that finds its data by name then changes the new branch.
 
 ```python
 # ❌ Bad - the ID can be missing, and the diffs found by name can belong to a new branch
-async def delete_branch(branch: str, branch_id: str | None = None) -> None: ...
+async def delete_branch(branch: str, branch_id: str | None = None) -> None:
+    obj = await Branch.get_by_name(db=db, name=branch)
+    await diff_freezer.freeze_diffs_for_branch(branch_name=obj.name)
+    async with lock_registry.get(name=obj.name, namespace="branch_delete", local=False):
+        await data_deleter.delete(branch=obj, user_id=user_id)
 
-await diff_freezer.freeze_diffs_for_branch(branch_name=branch.name)
-async with lock_registry.get(name=branch.name, namespace="branch_delete", local=False):
-    await data_deleter.delete(branch=branch, user_id=user_id)
-
-# ✅ Good - the ID is required, and everything found by name happens after the check under the lock
-async def delete_branch(branch: str, branch_id: str) -> None: ...
-
-async with lock_registry.get(name=branch.name, namespace="branch_delete", local=False):
-    if await data_deleter.branch_exists(branch=branch):
-        await diff_freezer.freeze_diffs_for_branch(branch_name=branch.name)
-    await data_deleter.delete(branch=branch, user_id=user_id)
+# ✅ Good - a new branch with the old name is refused, also when it is created while the flow waits for the lock
+async def delete_branch(branch: str, branch_id: str) -> None:
+    obj = await Branch.get_by_name(db=db, name=branch)
+    if str(obj.uuid) != branch_id:
+        raise BranchNotFoundError(identifier=branch)
+    async with lock_registry.get(name=obj.name, namespace="branch_delete", local=False):
+        if await data_deleter.branch_exists(branch=obj):  # looks the branch up by ID
+            await diff_freezer.freeze_diffs_for_branch(branch_name=obj.name)
+        await data_deleter.delete(branch=obj, user_id=user_id)
 ```

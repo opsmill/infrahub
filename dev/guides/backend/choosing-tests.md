@@ -49,7 +49,8 @@ An adapter can prove how the caller reacts to a failure; it cannot prove that a 
 failure, commits a transaction, or enforces a lock correctly.
 
 For a database query, execute the query class and assert its returned data at the component layer. Send
-a GraphQL request only to check what the resolver adds: a test that needs only the database goes in
+a GraphQL request only to check what the resolver adds: a test that needs only the database goes
+in the [topic directory](../../guidelines/backend/testing.md#where-a-test-goes) of the query, such as
 `backend/tests/component/core/`, not in `backend/tests/component/graphql/`. A unit
 test that assigns fabricated driver rows and checks a trivial accessor cannot detect a broken query.
 If the returned rows undergo an independently complex transformation, cover that transformation's

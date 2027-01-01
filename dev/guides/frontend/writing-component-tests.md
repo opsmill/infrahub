@@ -99,7 +99,8 @@ Before you call a test done, ask what would make it fail. Five shapes pass when 
   the mock, end the task, then assert:
 
   ```tsx
-  await expect.poll(() => queryClient.isFetching()).toBe(0); // the first reload is over
+  // The first reload is over. The key leaves out the check of the task, which is still running.
+  await expect.poll(() => queryClient.isFetching({ queryKey: branchesQueryKeys.all })).toBe(0);
   vi.mocked(getBranchesFromApi).mockClear();
   endTask();
   await expect.poll(() => vi.mocked(getBranchesFromApi).mock.calls.length).toBe(1);
