@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from infrahub.core.constants import InfrahubKind, RelationshipCardinality, RelationshipDirection
+from infrahub.core.constants import BranchSupportType, InfrahubKind, RelationshipCardinality, RelationshipDirection
 from infrahub.core.diff.coordinator import DiffCoordinator
 from infrahub.core.diff.merger.merger import DiffMerger
 from infrahub.core.initialization import create_branch
@@ -34,6 +34,7 @@ if TYPE_CHECKING:
 PROPERTIES = """
 properties { is_protected updated_at source { id display_label __typename } owner { id } }
 relationship_metadata { updated_at }
+node_metadata { created_at updated_at }
 """
 CARS_WITH_THEIR_OWNER = f"""
 query ($limit: Int) {{
@@ -99,7 +100,10 @@ RELATIONSHIPS_BEFORE_CHANGES = {
     "car-Cid": CarRelationship(person="Cid", source=None),
     "car-Dan": CarRelationship(person="Dan", source="retired"),
 }
-RELATIONSHIPS_ON_MAIN = RELATIONSHIPS_BEFORE_CHANGES | {"car-Dan": CarRelationship(person="Dan", source=None)}
+RELATIONSHIPS_ON_MAIN = RELATIONSHIPS_BEFORE_CHANGES | {
+    "car-Bea": CarRelationship(person="Bob", source="importer"),
+    "car-Dan": CarRelationship(person="Dan", source=None),
+}
 RELATIONSHIPS_ON_FEATURE_BRANCH = RELATIONSHIPS_ON_MAIN | {
     "car-Cid": CarRelationship(person="Ada", source="maintainer")
 }
@@ -118,7 +122,7 @@ RELATIONSHIP_READ_CASES = [
         name="default_branch", on_feature_branch=False, before_changes=False, expected=RELATIONSHIPS_ON_MAIN
     ),
     RelationshipReadCase(
-        name="default_branch_before_an_account_was_deleted",
+        name="default_branch_before_a_person_was_renamed_and_an_account_was_deleted",
         on_feature_branch=False,
         before_changes=True,
         expected=RELATIONSHIPS_BEFORE_CHANGES,
@@ -133,7 +137,9 @@ RELATIONSHIP_READ_CASES = [
 
 
 def _read_relationship(person: str, edge: dict[str, Any]) -> CarRelationship:
-    """Return the source of a relationship, after the check of the values that every relationship has."""
+    """Return the source of a relationship, after the check of the values that every relationship and peer has."""
+    assert edge["node_metadata"]["created_at"]
+    assert edge["node_metadata"]["updated_at"]
     properties = edge["properties"]
     assert properties["is_protected"] is True
     assert properties["updated_at"]
@@ -190,6 +196,9 @@ class TestPropertiesOfTheRelationshipsOfAPage:
         before_changes = Timestamp()
 
         await accounts["retired"].delete(db=db)
+        bea = await NodeManager.get_one(db=db, id=people["Bea"].id, branch=main, raise_on_error=True)
+        bea.get_attribute("name").value = "Bob"
+        await bea.save(db=db)
 
         feature_branch = await create_branch(branch_name="relationship-properties", db=db)
         car = await NodeManager.get_one(db=db, id=cars["car-Cid"].id, branch=feature_branch, raise_on_error=True)
@@ -297,7 +306,7 @@ class TestPropertiesOfTheRelationshipsOfAPage:
         )
 
         hfids = [edge["node"]["owner"]["node"]["hfid"] for edge in data["TestCar"]["edges"]]
-        assert sorted(hfids) == [["Ada"], ["Bea"], ["Cid"], ["Dan"]]
+        assert sorted(hfids) == [["Ada"], ["Bob"], ["Cid"], ["Dan"]]
 
 
 SITE_KIND = "TestSite"
@@ -910,3 +919,100 @@ class TestSourcesWithoutAStoredLabel:
         assert result.errors is not None
         assert len(result.errors) == 1
         assert isinstance(result.errors[0].original_error, NodeNotFoundError)
+
+
+SCANNER_KIND = "TestScanner"
+
+
+def _get_scanner_schema(human_friendly_id: list[str] | None) -> SchemaRoot:
+    return SchemaRoot(
+        nodes=[
+            NodeSchema(
+                name="Site", namespace="Test", attributes=[AttributeSchema(name="name", kind="Text", unique=True)]
+            ),
+            NodeSchema(
+                name="Scanner",
+                namespace="Test",
+                inherit_from=[InfrahubKind.LINEAGESOURCE],
+                human_friendly_id=human_friendly_id,
+                attributes=[AttributeSchema(name="name", kind="Text")],
+                relationships=[
+                    RelationshipSchema(
+                        name="site",
+                        peer=SITE_KIND,
+                        identifier="scanner__site",
+                        cardinality=RelationshipCardinality.ONE,
+                        optional=False,
+                        branch=BranchSupportType.AGNOSTIC,
+                    )
+                ],
+            ),
+        ]
+    )
+
+
+class TestSourcesWhoseLabelUsesOnlyAPeer:
+    @pytest.fixture(scope="class")
+    async def site_names(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        register_core_models_schema_scope_class: SchemaBranch,
+    ) -> list[str]:
+        """Create three sites on main, each with a scanner as the source of its name.
+
+        All scanners are moved from the site `depot` to the site `oslo`, which exists on another branch only. Their
+        relationship to the site is branch-agnostic, and their HFID is defined after they are saved.
+        """
+        main = default_branch_scope_class
+        registry.schema.register_schema(schema=_get_scanner_schema(human_friendly_id=None), branch=main.name)
+        depot = await Node.init(db=db, schema=SITE_KIND, branch=main)
+        await depot.new(db=db, name="depot")
+        await depot.save(db=db)
+        site_names = ["paris", "lyon", "berlin"]
+        scanners: list[Node] = []
+        for site_name in site_names:
+            scanner = await Node.init(db=db, schema=SCANNER_KIND, branch=main)
+            await scanner.new(db=db, name=f"scanner-{site_name}", site=depot)
+            await scanner.save(db=db)
+            scanners.append(scanner)
+            site = await Node.init(db=db, schema=SITE_KIND, branch=main)
+            await site.new(db=db, name={"value": site_name, "source": scanner.id})
+            await site.save(db=db)
+
+        branch = await create_branch(branch_name="adds-oslo", db=db)
+        oslo = await Node.init(db=db, schema=SITE_KIND, branch=branch)
+        await oslo.new(db=db, name="oslo")
+        await oslo.save(db=db)
+        for scanner in scanners:
+            await _move_to_site(db=db, node=scanner, branch=branch, site=oslo)
+
+        registry.schema.register_schema(
+            schema=_get_scanner_schema(human_friendly_id=["site__name__value"]), branch=main.name
+        )
+        return site_names
+
+    async def test_the_number_of_queries_does_not_depend_on_the_number_of_sources(
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, site_names: list[str]
+    ) -> None:
+        counting_db = CountingInfrahubDatabase.from_db(db=db)
+        query = """
+        query ($sites: [String]) {
+            TestSite(name__values: $sites) { edges { node { name { value source { hfid } } } } }
+        }
+        """
+
+        await _execute(
+            db=counting_db, branch=default_branch_scope_class, query=query, variables={"sites": site_names[:1]}
+        )
+        queries_for_one_source = dict(counting_db.query_counts)
+        counting_db.reset_counts()
+        data = await _execute(
+            db=counting_db, branch=default_branch_scope_class, query=query, variables={"sites": site_names}
+        )
+
+        assert dict(counting_db.query_counts) == queries_for_one_source
+        sites = [edge["node"] for edge in data["TestSite"]["edges"]]
+        assert {site["name"]["value"]: site["name"]["source"] for site in sites} == {
+            site_name: {"hfid": ["oslo"]} for site_name in site_names
+        }

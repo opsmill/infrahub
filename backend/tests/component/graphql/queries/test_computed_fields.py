@@ -24,6 +24,8 @@ from tests.helpers.graphql import graphql
 if TYPE_CHECKING:
     from collections.abc import Generator
 
+    from graphql import ExecutionResult
+
     from infrahub.core.branch import Branch
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
@@ -65,10 +67,14 @@ RACK_WITH_PREFIXES_SCHEMA = SchemaRoot(
 )
 
 
-async def _execute(db: InfrahubDatabase, branch: Branch, query: str) -> dict[str, Any]:
+async def _execute_with_errors(db: InfrahubDatabase, branch: Branch, query: str) -> ExecutionResult:
     branch.update_schema_hash()
     gql_params = await prepare_graphql_params(db=db, branch=branch)
-    result = await graphql(schema=gql_params.schema, source=query, context_value=gql_params.context, variable_values={})
+    return await graphql(schema=gql_params.schema, source=query, context_value=gql_params.context, variable_values={})
+
+
+async def _execute(db: InfrahubDatabase, branch: Branch, query: str) -> dict[str, Any]:
+    result = await _execute_with_errors(db=db, branch=branch, query=query)
     assert result.errors is None
     assert result.data
     return result.data
@@ -258,3 +264,17 @@ class TestIdentifierOfAPermission:
         )
 
         assert sorted(edge["node"]["identifier"]["value"] for edge in data[kind]["edges"]) == identifiers
+
+    @pytest.mark.parametrize("kind", [InfrahubKind.GLOBALPERMISSION, InfrahubKind.OBJECTPERMISSION])
+    async def test_a_selected_value_that_the_schema_does_not_allow_gives_an_error(
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, permissions: None, kind: str
+    ) -> None:
+        result = await _execute_with_errors(
+            db=db,
+            branch=default_branch_scope_class,
+            query=f"query {{ {kind} {{ edges {{ node {{ identifier {{ value }} action {{ value }} }} }} }} }}",
+        )
+
+        assert result.errors is not None
+        assert len(result.errors) == 1
+        assert result.errors[0].message.startswith("removed_action must be one of")
