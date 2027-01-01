@@ -122,3 +122,19 @@ async def test_an_exception_as_the_result_of_a_key_is_raised_without_another_rea
 
     assert await loader.load_all(["a", "b", "c"]) == ["A", error, "C"]
     assert loader.reads == [["a", "b", "c"]]
+
+
+class IncompleteDataLoader(RecordingDataLoader):
+    """Leave out the result of the last key, which a loader must not do."""
+
+    async def read(self, keys: list[str]) -> list[str | Exception]:
+        return (await super().read(keys=keys))[:-1]
+
+
+async def test_a_read_that_returns_too_few_results_fails_all_keys_without_another_read() -> None:
+    loader = IncompleteDataLoader(errors={})
+
+    with pytest.raises(ValueError, match="shorter than argument 1"):
+        await loader.read_each(keys=["a", "b", "c"])
+
+    assert loader.reads == [["a", "b", "c"]]

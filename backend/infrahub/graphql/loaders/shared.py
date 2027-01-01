@@ -45,13 +45,15 @@ class ErrorIsolatingDataLoader[ResultT](DataLoader[str, ResultT], ABC):
         while batches:
             batch = batches.pop()
             try:
-                results.update(zip(batch, await self.read(keys=batch), strict=True))
+                batch_results = await self.read(keys=batch)
             except UNREADABLE_NODE_ERRORS as exc:
                 if len(batch) == 1:
                     results[batch[0]] = exc
                     continue
                 middle = len(batch) // 2
                 batches.extend((batch[middle:], batch[:middle]))
+            else:
+                results.update(zip(batch, batch_results, strict=True))
         return results
 
     async def batch_load_fn(self, keys: list[str]) -> list[Any]:
