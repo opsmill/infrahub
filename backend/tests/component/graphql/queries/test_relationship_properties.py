@@ -953,29 +953,29 @@ def _get_scanner_schema(human_friendly_id: list[str] | None) -> SchemaRoot:
 
 class TestSourcesWhoseLabelUsesOnlyAPeer:
     @pytest.fixture(scope="class")
-    async def site_names(
+    async def places_of_scanners(
         self,
         db: InfrahubDatabase,
         default_branch_scope_class: Branch,
         register_core_models_schema_scope_class: SchemaBranch,
-    ) -> list[str]:
-        """Create three sites on main, each with a scanner as the source of its name.
+    ) -> dict[str, str]:
+        """Create three sites on main, each with a scanner as the source of its name, and return the place of each scanner.
 
-        All scanners are moved from the site `depot` to the site `oslo`, which exists on another branch only. Their
-        relationship to the site is branch-agnostic, and their HFID is defined after they are saved.
+        The relationship of a scanner to its place is branch-agnostic. Another branch moves two scanners to `oslo`, which
+        exists on that branch only, and deletes the third scanner. The HFID of the scanners is defined after they are saved.
         """
         main = default_branch_scope_class
         registry.schema.register_schema(schema=_get_scanner_schema(human_friendly_id=None), branch=main.name)
         depot = await Node.init(db=db, schema=SITE_KIND, branch=main)
         await depot.new(db=db, name="depot")
         await depot.save(db=db)
-        site_names = ["paris", "lyon", "berlin"]
-        scanners: list[Node] = []
-        for site_name in site_names:
+        places_of_scanners = {"paris": "oslo", "lyon": "oslo", "berlin": "depot"}
+        scanners: dict[str, Node] = {}
+        for site_name in places_of_scanners:
             scanner = await Node.init(db=db, schema=SCANNER_KIND, branch=main)
             await scanner.new(db=db, name=f"scanner-{site_name}", site=depot)
             await scanner.save(db=db)
-            scanners.append(scanner)
+            scanners[site_name] = scanner
             site = await Node.init(db=db, schema=SITE_KIND, branch=main)
             await site.new(db=db, name={"value": site_name, "source": scanner.id})
             await site.save(db=db)
@@ -984,16 +984,18 @@ class TestSourcesWhoseLabelUsesOnlyAPeer:
         oslo = await Node.init(db=db, schema=SITE_KIND, branch=branch)
         await oslo.new(db=db, name="oslo")
         await oslo.save(db=db)
-        for scanner in scanners:
-            await _move_to_site(db=db, node=scanner, branch=branch, site=oslo)
+        for site_name in ("paris", "lyon"):
+            await _move_to_site(db=db, node=scanners[site_name], branch=branch, site=oslo)
+        scanner = await NodeManager.get_one(db=db, id=scanners["berlin"].id, branch=branch, raise_on_error=True)
+        await scanner.delete(db=db)
 
         registry.schema.register_schema(
             schema=_get_scanner_schema(human_friendly_id=["site__name__value"]), branch=main.name
         )
-        return site_names
+        return places_of_scanners
 
     async def test_the_number_of_queries_does_not_depend_on_the_number_of_sources(
-        self, db: InfrahubDatabase, default_branch_scope_class: Branch, site_names: list[str]
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, places_of_scanners: dict[str, str]
     ) -> None:
         counting_db = CountingInfrahubDatabase.from_db(db=db)
         query = """
@@ -1002,17 +1004,18 @@ class TestSourcesWhoseLabelUsesOnlyAPeer:
         }
         """
 
-        await _execute(
-            db=counting_db, branch=default_branch_scope_class, query=query, variables={"sites": site_names[:1]}
-        )
+        await _execute(db=counting_db, branch=default_branch_scope_class, query=query, variables={"sites": ["paris"]})
         queries_for_one_source = dict(counting_db.query_counts)
         counting_db.reset_counts()
         data = await _execute(
-            db=counting_db, branch=default_branch_scope_class, query=query, variables={"sites": site_names}
+            db=counting_db,
+            branch=default_branch_scope_class,
+            query=query,
+            variables={"sites": list(places_of_scanners)},
         )
 
         assert dict(counting_db.query_counts) == queries_for_one_source
         sites = [edge["node"] for edge in data["TestSite"]["edges"]]
         assert {site["name"]["value"]: site["name"]["source"] for site in sites} == {
-            site_name: {"hfid": ["oslo"]} for site_name in site_names
+            site_name: {"hfid": [place]} for site_name, place in places_of_scanners.items()
         }
