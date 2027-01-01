@@ -13,7 +13,7 @@ Before you push a change to a query whose result depends on row order, run its t
 
 ## Which runtime a query runs on
 
-`InfrahubDatabase.execute_query_with_metadata` in `backend/infrahub/database/__init__.py` adds `CYPHER runtime = <runtime>` to the query when all of these hold:
+`InfrahubDatabase.get_query_runtime` in `backend/infrahub/database/__init__.py` returns the runtime of a query. On Neo4j, `execute_query_with_metadata` adds `CYPHER runtime = <runtime>` to the query when that runtime is not `DEFAULT`; on Memgraph, it adds nothing. On Neo4j, the configured runtime is used when all of these hold:
 
 - the query has the type `QueryType.READ`
 - a runtime other than `DEFAULT` is configured: the entry for the query name in `queries_names_to_config`, else `default_neo4j_runtime`
@@ -91,6 +91,48 @@ CALL (n, rel, peer) {
 - The slotted runtime runs the same query without the error. Neo4j Community does not have the pipelined runtime.
 
 Reproduced on Neo4j 2025.10.1, 2026.05.0, 2026.10.1 and 2026.11.0 Enterprise. `NodeListGetRelationshipsQuery` (`backend/infrahub/core/query/node.py`) sorts on `r.status` after `r.from` for this reason.
+
+## What the pipelined runtime of Neo4j 2026.05 can lose from a `CALL` subquery
+
+While Infrahub supports Neo4j 2026.05, do not put all of these parts in one query, because its pipelined runtime then loses rows of the subquery without an error:
+
+- a `CALL` subquery that sorts, filters the sorted rows, and ends with `LIMIT 1`
+- an `ORDER BY` after the subquery
+- a last `ORDER BY` that starts with the same key and has a `LIMIT`
+
+The plan shows the three parts as `Limit` above `Filter` above `Sort` in the subquery, and `PartialTop` above a second `Sort`. Neo4j can also choose this plan when the filter comes before the `ORDER BY` in the text. To check a version of Neo4j, run this on an empty database:
+
+```cypher
+UNWIND range(1, 10) AS i
+CREATE (n:Item {id: i})
+WITH n, i UNWIND range(1, 5) AS f
+CREATE (n)-[:HAS]->(field:Field)
+WITH i, f, field UNWIND range(1, f) AS e
+CREATE (field)-[:VALUE {from: 100 * i + 10 * f + e}]->(:Value)
+```
+
+```cypher
+// The last change of each item ends with 55: 155, 255, 355 and so on
+MATCH (n:Item)-[:HAS]->(field)
+CALL (field) {
+    MATCH (field)-[r:VALUE]->()
+    WITH r.from AS changed
+    ORDER BY changed DESC
+    WITH changed
+    WHERE changed > 0
+    RETURN changed
+    LIMIT 1
+}
+WITH n, max(changed) AS last_change
+ORDER BY n.kind
+RETURN n.id, last_change
+ORDER BY n.kind, last_change DESC
+LIMIT 13
+```
+
+On the pipelined runtime, Neo4j 2026.05.0 Enterprise returns 344 for item 3 in every run, which is the last change of its fourth field, not of its fifth. It returns 355 on the slotted and the parallel runtime, and Neo4j 2026.10.1 Enterprise returns 355 on all three, with the same plan on the pipelined runtime. The result depends on the `LIMIT`: with 10 in place of 13, it is correct on both versions.
+
+On a branch other than the default and the global branch, `NodeGetListQuery` (`backend/infrahub/core/query/node.py`) reads the last update of each node with such a subquery. There, `_add_node_order_attributes` therefore does not group the nodes by their peers when the query must read a later sort key and also sorts or filters by the last update: some nodes got an earlier time as their last update, and the pages were wrong. On the default and the global branch, the node itself stores its last update, so the query has no such subquery and groups the nodes. Remove the condition `can_group_by_peers` when Infrahub no longer supports Neo4j 2026.05.
 
 ## What write subqueries and `Eager` operators cost on the pipelined runtime
 

@@ -1,0 +1,1 @@
+Fixed slow lists that sort first by an attribute of a peer that many nodes share, such as interfaces sorted by the name of their device. When a node has several peers that were created at the same time and whose values were written at the same time, for example by the merge of the branch that created them, the list now always sorts this node by the highest of these values.
