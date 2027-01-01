@@ -30,6 +30,7 @@ from infrahub.core.utils import delete_all_nodes
 from infrahub.database import InfrahubDatabase
 from infrahub.graphql.initialization import prepare_graphql_params
 from tests.helpers.graphql import graphql
+from tests.helpers.planner_statistics import refresh_planner_statistics
 from tests.helpers.query_plan import profile_peak_memory
 
 NBR_WARMUP = int(os.getenv("INFRAHUB_BENCHMARK_NBR_WARMUP", "5"))
@@ -243,6 +244,7 @@ async def fleet(db: InfrahubDatabase) -> Fleet:
             data.car_ids.append(car.id)
             data.car_names.append(car_name)
 
+    await refresh_planner_statistics(db=db)
     return data
 
 

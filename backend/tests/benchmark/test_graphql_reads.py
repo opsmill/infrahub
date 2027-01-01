@@ -3,10 +3,19 @@
 from collections.abc import Callable
 from typing import Any
 
+from infrahub.constants.enums import OrderDirection
+from infrahub.core import registry
+from infrahub.core.order import OrderByEntry, OrderModel
+from infrahub.core.query import Query
+from infrahub.core.query.node import NodeGetListQuery
+from infrahub.database import InfrahubDatabase
 from tests.benchmark.conftest import CARS_PER_OWNER, Fleet
 
 PAGE_SIZE = 20
 LIMIT = {"limit": PAGE_SIZE}
+
+# In bytes, about twice what Neo4j Enterprise reports for the query on this data.
+ORDERED_PAGE_MEMORY_LIMIT = 250_000
 
 
 def test_paginated_list(run_graphql: Callable[..., Any], fleet: Fleet) -> None:
@@ -80,6 +89,40 @@ def test_list_ordered_by_attribute(run_graphql: Callable[..., Any], fleet: Fleet
     def check(data: dict[str, Any]) -> None:
         seats = [edge["node"]["nbr_seats"]["value"] for edge in data["TestCar"]["edges"]]
         assert seats == sorted(seats, reverse=True)
+
+    run_graphql(source=query, check=check, variables=LIMIT)
+
+
+def test_list_ordered_by_attribute_of_peer(
+    run_graphql: Callable[..., Any],
+    exec_async: Callable[..., Any],
+    check_peak_memory: Callable[[Query, int], None],
+    db: InfrahubDatabase,
+    fleet: Fleet,
+) -> None:
+    """Many cars share an owner, so the name of an owner sorts all the cars of that owner."""
+
+    async def build_query() -> Query:
+        return await NodeGetListQuery.init(
+            db=db,
+            branch=fleet.branch,
+            schema=registry.schema.get_node_schema(name="TestCar", branch=fleet.branch, duplicate=False),
+            order=OrderModel(by=(OrderByEntry(field="owner__name__value", direction=OrderDirection.DESC),)),
+            limit=PAGE_SIZE,
+        )
+
+    check_peak_memory(exec_async(build_query), ORDERED_PAGE_MEMORY_LIMIT)
+    query = """
+    query ($limit: Int) {
+        TestCar(limit: $limit, order: {by: [{field: "owner__name__value", direction: DESC}]}) {
+            edges { node { id owner { node { id name { value } } } } }
+        }
+    }
+    """
+
+    def check(data: dict[str, Any]) -> None:
+        owner_names = [edge["node"]["owner"]["node"]["name"]["value"] for edge in data["TestCar"]["edges"]]
+        assert owner_names == [max(fleet.owner_names)] * PAGE_SIZE
 
     run_graphql(source=query, check=check, variables=LIMIT)
 
